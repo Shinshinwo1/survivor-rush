@@ -132,6 +132,8 @@ interface Enemy {
   windup: number;
   enraged: boolean;
   elite: boolean;
+  sticky: number;
+  stickyDmg: number;
   skill3: number;
   fury: number;
   desperate: boolean;
@@ -215,6 +217,7 @@ interface Zone {
   maxLife: number;
   tick: number;
   evo: boolean;
+  kind?: 'chalk';
 }
 
 type PickupKind = 'gem' | 'coin' | 'heal' | 'magnet' | 'chest' | 'trophy';
@@ -264,15 +267,19 @@ const RULER_A0 = -0.85;
 const RULER_A1 = 0.6;
 const RULER_SWING = 0.16;
 const RULER_LIFE = 0.26;
-const rulerAngle = (t: number) => {
-  const prog = Math.min(1, t / RULER_SWING);
-  return RULER_A0 + (RULER_A1 - RULER_A0) * (1 - Math.pow(1 - prog, 3));
+const sweepAngle = (sw: { t: number; a0: number; a1: number; swing: number }) => {
+  const prog = Math.min(1, sw.t / sw.swing);
+  return sw.a0 + (sw.a1 - sw.a0) * (1 - Math.pow(1 - prog, 3));
 };
 
 interface Sweep {
   dir: number;
   offY: number;
   t: number;
+  a0: number;
+  a1: number;
+  swing: number;
+  life: number;
   prev: number;
   len: number;
   half: number;
@@ -306,7 +313,7 @@ interface Decal {
 }
 
 interface Fx {
-  kind: 'bolt' | 'ring' | 'corpse' | 'nova' | 'beam' | 'puff' | 'wave';
+  kind: 'bolt' | 'ring' | 'corpse' | 'nova' | 'beam' | 'puff' | 'wave' | 'chain';
   x: number;
   y: number;
   life: number;
@@ -550,6 +557,11 @@ export class Game {
   cleared = false;
   private orbitAngle = 0;
   private auraTick = 0;
+  private auraPulse = 3;
+  private trailTick = 0;
+  private projAngle = 0;
+  private projTick = 0;
+  private projOn = false;
   private heavenTimer = 3;
   private healBudget = 0;
   private flash = 0;
@@ -671,6 +683,9 @@ export class Game {
     this.limits = new Map();
     this.synergies = new Set();
     this.heavenTimer = 3;
+    this.auraPulse = 3;
+    this.trailTick = 0;
+    this.projOn = false;
     this.time = 0;
     this.kills = 0;
     this.gold = 0;
@@ -1000,6 +1015,7 @@ export class Game {
     this.updateWeapons(dt);
     this.updateTrophies(dt);
     this.updateSweeps(dt);
+    this.updateSticky();
     this.updateProjectiles(dt);
     this.updateEnemyShots(dt);
     this.updateHazards(dt);
@@ -1262,6 +1278,8 @@ export class Game {
       windup: 0,
       enraged: false,
       elite: false,
+      sticky: 0,
+      stickyDmg: 0,
       skill3: 5 + Math.random() * 3,
       fury: 2,
       desperate: false,
@@ -1847,6 +1865,7 @@ export class Game {
     if (e.dead) return;
     const crit = Math.random() < this.critChance;
     const chilled =
+      (this.evolved.has('frost') && e.frozen > this.time ? 2 : 1) *
       (this.synergies.has('superconduct') && e.slow > this.time ? 1.5 : 1) *
       (this.trait('frostmage') && (e.slow > this.time || e.frozen > this.time) ? 1.25 : 1) *
       (this.trait('berserker') && (e.kind === 'golem' || e.kind === 'reaper') ? 1.15 : 1);
@@ -1932,6 +1951,13 @@ export class Game {
         grav: 260,
         glow: false,
       });
+    }
+    // 화이트아웃: 굳은 채로 쓰러진 적은 테이프 조각으로 산산이 흩어진다
+    if (this.evolved.has('frost') && e.frozen > this.time && this.projectiles.length < 400) {
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + Math.random() * 0.5;
+        this.projectiles.push(this.mkProjectile('ice', 'frost', e.x, e.y, Math.cos(a) * 340, Math.sin(a) * 340, 6 * this.areaMult, 18, 2, 0.5, false));
+      }
     }
     const paper = PAPER_KINDS.has(e.kind) || (e.kind === 'reaper' && [0, 1, 2, 5, 6].includes(e.tier));
     if (paper) {
@@ -2041,7 +2067,12 @@ export class Game {
 
   private orbitParams(lv: number, evo: boolean) {
     const extra = this.amount + (this.synergies.has('bladestorm') ? 4 : 0);
-    if (evo) return { count: 8 + extra, dmg: 34, speed: 4.2, radius: 150 * this.areaMult, size: 1.6 };
+    if (evo) {
+      // 연필 토네이도(각성): 3초마다 회오리처럼 바깥으로 크게 퍼졌다가 돌아온다
+      const ph = this.time % 3;
+      const burst = ph < 1.1 ? Math.sin((ph / 1.1) * Math.PI) : 0;
+      return { count: 6 + extra, dmg: 30, speed: 4.4 + burst * 3, radius: (115 + burst * 220) * this.areaMult, size: 1.5 };
+    }
     return {
       count: [1, 2, 2, 3, 3, 4, 4, 5][lv - 1] + extra,
       dmg: 10 + (lv >= 3 ? 4 : 0) + (lv >= 5 ? 4 : 0) + (lv >= 7 ? 4 : 0),
@@ -2062,11 +2093,12 @@ export class Game {
     const wand = this.weapons.get('wand');
     if (wand) {
       const evo = this.evolved.has('wand');
-      const cd = evo ? 0.22 : Math.max(0.35, 1.0 - 0.07 * (wand - 1));
+      const cd = evo ? 0.4 : Math.max(0.35, 1.0 - 0.07 * (wand - 1));
       if (this.tickTimer('wand', dt, cd)) {
-        const count = (evo ? 4 : 1 + (wand >= 3 ? 1 : 0) + (wand >= 6 ? 1 : 0)) + this.amount + (this.synergies.has('prism') ? 2 : 0);
-        const dmg = 12 + 5 * (Math.min(wand, 2) - 1) + (wand >= 4 ? 5 : 0) + (wand >= 7 ? 5 : 0) + (evo ? 12 : 0);
-        const pierce = evo ? 6 : 1 + (wand >= 5 ? 1 : 0) + (wand >= 8 ? 1 : 0);
+        const count = (evo ? 3 : 1 + (wand >= 3 ? 1 : 0) + (wand >= 6 ? 1 : 0)) + this.amount + (this.synergies.has('prism') ? 2 : 0);
+        const dmg = 12 + 5 * (Math.min(wand, 2) - 1) + (wand >= 4 ? 5 : 0) + (wand >= 7 ? 5 : 0) + (evo ? 14 : 0);
+        // 황금 샤프(각성): 관통 대신 다음 적에게 튕긴다 (pierce = 튕길 수 있는 횟수)
+        const pierce = evo ? 7 : 1 + (wand >= 5 ? 1 : 0) + (wand >= 8 ? 1 : 0);
         const targets = this.nearestEnemies(count, 650);
         for (let i = 0; i < count; i++) {
           const t = targets[i] ?? targets[0];
@@ -2099,12 +2131,26 @@ export class Game {
       if (this.auraTick <= 0) {
         this.auraTick = 0.45;
         const r = this.auraRadius(aura, evo);
-        const dmg = (5 + 3 * aura) * (evo ? 1.6 : 1);
+        const dmg = (5 + 3 * aura) * (evo ? 1.3 : 1);
         this.query(p.x, p.y, r, (e) => {
           this.hitEnemy(e, dmg, p.x, p.y, 70, 'aura');
-          if (evo) this.lifesteal(0.5);
+          // 몰입의 경지(각성): 범위 안의 적은 느려진다
+          if (evo) this.chill(e, 0.6, 0);
         });
         this.fx.push({ kind: 'wave', x: p.x, y: p.y, life: 0.42, max: 0.42, dir: 0, len: 0, r, color: evo ? '255,140,210' : '110,232,192', seed: 0 });
+      }
+      if (evo) {
+        // 3초마다 음파 폭발: 크게 밀쳐내며 큰 피해
+        this.auraPulse -= dt;
+        if (this.auraPulse <= 0) {
+          this.auraPulse = 3;
+          const r = this.auraRadius(aura, evo) * 1.35;
+          this.query(p.x, p.y, r, (e) => this.hitEnemy(e, (5 + 3 * aura) * 6, p.x, p.y, 650, 'aura'));
+          this.fx.push({ kind: 'nova', x: p.x, y: p.y, life: 0.5, max: 0.5, dir: 0, len: 0, r, color: '#ff8ad0', seed: 0 });
+          for (let i = 0; i < 3; i++) this.fx.push({ kind: 'wave', x: p.x, y: p.y, life: 0.5 + i * 0.1, max: 0.5 + i * 0.1, dir: 0, len: 0, r, color: '255,120,200', seed: 0 });
+          this.shake = Math.max(this.shake, 6);
+          sfx.boom();
+        }
       }
     }
 
@@ -2127,10 +2173,10 @@ export class Game {
     const lightning = this.weapons.get('lightning');
     if (lightning) {
       const evo = this.evolved.has('lightning');
-      const cd = evo ? 0.8 : Math.max(0.9, 2.4 - 0.15 * lightning);
+      const cd = evo ? 1.0 : Math.max(0.9, 2.4 - 0.15 * lightning);
       if (this.tickTimer('lightning', dt, cd)) {
-        const strikes = 1 + (lightning >= 3 ? 1 : 0) + (lightning >= 5 ? 1 : 0) + (lightning >= 7 ? 1 : 0) + (lightning >= 8 ? 1 : 0) + (evo ? 4 : 0) + this.amount;
-        const dmg = (25 + 10 * (lightning - 1)) * (evo ? 1.6 : 1);
+        const strikes = 1 + (lightning >= 3 ? 1 : 0) + (lightning >= 5 ? 1 : 0) + (lightning >= 7 ? 1 : 0) + (lightning >= 8 ? 1 : 0) + this.amount;
+        const dmg = (25 + 10 * (lightning - 1)) * (evo ? 1.4 : 1);
         const r = (lightning >= 6 ? 55 : 40) * area * (evo ? 1.4 : 1);
         const vw = this.viewW / 2;
         const vh = this.viewH / 2;
@@ -2139,6 +2185,7 @@ export class Game {
         for (let i = 0; i < strikes && visible.length > 0; i++) {
           const t = visible.splice(Math.floor(Math.random() * visible.length), 1)[0];
           this.strike(t.x, t.y, r, dmg, 'lightning', evo);
+          if (evo) this.chainLightning(t, dmg * 0.6);
           if (this.synergies.has('superconduct')) this.query(t.x, t.y, r, (e) => this.chill(e, 2, 0.5));
           if (this.synergies.has('elements')) {
             this.query(t.x, t.y, r * 1.3, (e) => this.chill(e, 1.5, 0));
@@ -2162,9 +2209,13 @@ export class Game {
         const dmg = (15 + 6 * (whip - 1 - (whip >= 4 ? 1 : 0))) * (evo ? 1.7 : 1);
         const len = (140 + (whip >= 2 ? 20 : 0) + (whip >= 5 ? 20 : 0) + (whip >= 7 ? 20 : 0)) * area * (evo ? 1.2 : 1);
         const half = (whip >= 8 ? 34 : 24) * area * (evo ? 1.2 : 1);
-        const dirs = whip >= 4 ? [p.facing, -p.facing] : [p.facing];
-        dirs.forEach((dir, i) => {
-          this.sweeps.push({ dir, offY: -4 + i * 10, t: 0, prev: RULER_A0, len, half, dmg, evo, hit: new Set() });
+        // 1m 지휘봉(각성): 한 바퀴 크게 돌린다
+        const dirs = evo ? [p.facing] : whip >= 4 ? [p.facing, -p.facing] : [p.facing];
+        if (evo) {
+          const a0 = -Math.PI / 2 - 0.4;
+          this.sweeps.push({ dir: p.facing, offY: -4, t: 0, a0, a1: a0 + Math.PI * 2 + 0.4, swing: 0.3, life: 0.4, prev: a0, len, half, dmg, evo, hit: new Set() });
+        } else dirs.forEach((dir, i) => {
+          this.sweeps.push({ dir, offY: -4 + i * 10, t: 0, a0: RULER_A0, a1: RULER_A1, swing: RULER_SWING, life: RULER_LIFE, prev: RULER_A0, len, half, dmg, evo, hit: new Set() });
         });
         sfx.whip();
       }
@@ -2175,9 +2226,9 @@ export class Game {
       const evo = this.evolved.has('fire');
       const cd = fire >= 7 ? 2.4 : 3;
       if (this.tickTimer('fire', dt, cd)) {
-        const count = 1 + (fire >= 4 ? 1 : 0) + (fire >= 8 ? 1 : 0) + (evo ? 2 : 0) + this.amount;
-        const r = (45 + (fire >= 3 ? 12 : 0) + (fire >= 6 ? 12 : 0)) * area * (evo ? 1.5 : 1);
-        const dps = (16 + (fire >= 2 ? 8 : 0) + (fire >= 5 ? 8 : 0) + (fire >= 7 ? 8 : 0)) * (evo ? 1.6 : 1);
+        const count = 1 + (fire >= 4 ? 1 : 0) + (fire >= 8 ? 1 : 0) + this.amount;
+        const r = (45 + (fire >= 3 ? 12 : 0) + (fire >= 6 ? 12 : 0)) * area * (evo ? 1.3 : 1);
+        const dps = (16 + (fire >= 2 ? 8 : 0) + (fire >= 5 ? 8 : 0) + (fire >= 7 ? 8 : 0)) * (evo ? 1.4 : 1);
         const dur = (2.6 + (fire >= 2 ? 0.5 : 0) + (fire >= 5 ? 0.5 : 0) + (evo ? 1 : 0)) * this.durMult;
         const targets = this.nearestEnemies(14, 400);
         for (let i = 0; i < count; i++) {
@@ -2188,6 +2239,15 @@ export class Game {
           this.zones.push({ x, y, r, dps, life: dur, maxLife: dur, tick: 0, evo });
         }
         sfx.fire();
+      }
+      // 무지개 형광펜(각성): 걸어간 자리에 형광 자국이 길게 남는다
+      if (evo && p.moving) {
+        this.trailTick -= dt;
+        if (this.trailTick <= 0 && this.zones.length < 90) {
+          this.trailTick = 0.09;
+          const life = 2.4 * this.durMult;
+          this.zones.push({ x: p.x, y: p.y + 8, r: 30 * area, dps: 30, life, maxLife: life, tick: 0, evo: true });
+        }
       }
     }
 
@@ -2200,13 +2260,15 @@ export class Game {
         const dmg = (26 + (axe >= 2 ? 6 : 0) + (axe >= 3 ? 10 : 0) + (axe >= 6 ? 10 : 0) + (axe >= 8 ? 10 : 0)) * (evo ? 1.5 : 1);
         const size = (axe >= 8 ? 1.3 : 1) * (evo ? 1.4 : 1) * area * crusade;
         if (evo) {
-          const n = 8 + this.amount * 2;
-          const off = this.clock * 1.7;
+          // 백과사전 낙하(각성): 적 무리 위로 거대한 사전을 떨어뜨려 쿵!
+          const n = 3 + this.amount;
+          const targets = this.nearestEnemies(12, 520);
           for (let i = 0; i < n; i++) {
-            const a = off + (i / n) * Math.PI * 2;
-            const pr = this.mkProjectile('axe', 'axe', p.x, p.y, Math.cos(a) * 300, Math.sin(a) * 300, 14 * size, dmg, 999, 2.4, true);
-            pr.turn = 1.4;
-            this.projectiles.push(pr);
+            const t = targets.length ? targets[Math.floor(Math.random() * targets.length)] : null;
+            const a = Math.random() * Math.PI * 2;
+            const tx = t ? t.x : p.x + Math.cos(a) * 170;
+            const ty = t ? t.y : p.y + Math.sin(a) * 170;
+            this.bombs.push({ sx: p.x, sy: p.y - 10, tx, ty, t: 0, dur: 0.6 + i * 0.08, r: 105 * size * 0.75, dmg: dmg * 1.6, evo: false, mini: false, src: 'axe' });
           }
         } else {
           const n = 2 + (axe >= 5 ? 1 : 0) + this.amount;
@@ -2227,15 +2289,14 @@ export class Game {
       const evo = this.evolved.has('cross');
       if (this.tickTimer('cross', dt, evo ? 1.4 : 1.8)) {
         const dmg = (18 + (cross >= 2 ? 10 : 0) + (cross >= 5 ? 10 : 0) + (cross >= 7 ? 10 : 0)) * (evo ? 1.6 : 1);
-        const size = (cross >= 8 ? 1.3 : 1) * (evo ? 1.8 : 1) * area * crusade;
+        const size = (cross >= 8 ? 1.3 : 1) * (evo ? 1.5 : 1) * area * crusade;
         const speed = cross >= 4 ? 600 : 520;
         const span = cross >= 4 ? 1.6 : 1.4;
-        const n = (evo ? 4 : 1 + (cross >= 3 ? 1 : 0) + (cross >= 6 ? 1 : 0)) + this.amount;
+        const n = (evo ? 2 : 1 + (cross >= 3 ? 1 : 0) + (cross >= 6 ? 1 : 0)) + this.amount;
         const targets = this.nearestEnemies(n, 600);
         for (let i = 0; i < n; i++) {
           let a: number;
-          if (evo) a = this.clock * 0.9 + (i / n) * Math.PI * 2;
-          else if (targets[i]) a = Math.atan2(targets[i].y - p.y, targets[i].x - p.x);
+          if (targets[i]) a = Math.atan2(targets[i].y - p.y, targets[i].x - p.x);
           else a = Math.atan2(p.dirY, p.dirX) + (i - (n - 1) / 2) * 0.5;
           this.projectiles.push(this.mkProjectile('cross', 'cross', p.x, p.y - 4, Math.cos(a) * speed, Math.sin(a) * speed, 13 * size, dmg, 999, span * 1.15, evo));
         }
@@ -2247,7 +2308,7 @@ export class Game {
     if (frost) {
       const evo = this.evolved.has('frost');
       if (this.tickTimer('frost', dt, evo ? 1.1 : frost >= 7 ? 1.3 : 1.6)) {
-        const n = evo ? 20 : 6 + (frost >= 2 ? 2 : 0) + (frost >= 5 ? 2 : 0) + (frost >= 8 ? 2 : 0) + this.amount * 2;
+        const n = 6 + (frost >= 2 ? 2 : 0) + (frost >= 5 ? 2 : 0) + (frost >= 8 ? 2 : 0) + this.amount * 2;
         const dmg = (8 + (frost >= 3 ? 6 : 0) + (frost >= 6 ? 6 : 0) + (frost >= 8 ? 6 : 0)) * (evo ? 1.5 : 1);
         const pierce = evo ? 3 : 1 + (frost >= 6 ? 1 : 0);
         const off = this.clock * 2.3;
@@ -2260,25 +2321,59 @@ export class Game {
     }
 
     const beam = this.weapons.get('beam');
-    if (beam) {
-      const evo = this.evolved.has('beam');
-      if (this.tickTimer('beam', dt, evo ? 0.45 : beam >= 8 ? 1.8 : 2.2)) {
+    this.projOn = !!beam && this.evolved.has('beam');
+    if (beam && this.projOn) {
+      // 빔 프로젝터(각성): 목표를 따라 움직이는 굵은 빔 + 끝에서 스크린처럼 퍼지는 빛
+      const t = this.nearestEnemies(1, 650)[0];
+      const want = t ? Math.atan2(t.y - (p.y - 6), t.x - p.x) : this.projAngle;
+      let diff = want - this.projAngle;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      this.projAngle += Math.max(-3 * dt, Math.min(3 * dt, diff));
+      this.projTick -= dt;
+      if (this.projTick <= 0) {
+        this.projTick = 0.12;
+        const dmg = (20 + 8 * 3) * 0.32;
+        const { len, width, cone, coneLen } = this.projectorShape();
+        const ca = Math.cos(this.projAngle);
+        const sa = Math.sin(this.projAngle);
+        const ox = p.x;
+        const oy = p.y - 6;
+        const hit = new Set<number>();
+        for (let d = width; d < len; d += width * 1.2) {
+          this.query(ox + ca * d, oy + sa * d, width, (e) => {
+            if (hit.has(e.id)) return;
+            hit.add(e.id);
+            this.hitEnemy(e, dmg, ox, oy, 30, 'beam');
+          });
+        }
+        // 스크린(원뿔) 판정
+        const ex = ox + ca * len;
+        const ey = oy + sa * len;
+        this.query(ex + ca * coneLen * 0.5, ey + sa * coneLen * 0.5, coneLen * 0.75, (e) => {
+          if (hit.has(e.id)) return;
+          const rx = e.x - ex;
+          const ry = e.y - ey;
+          const along = rx * ca + ry * sa;
+          if (along < 0 || along > coneLen + e.r) return;
+          const perp = Math.abs(-rx * sa + ry * ca);
+          if (perp > along * Math.tan(cone) + width + e.r) return;
+          hit.add(e.id);
+          this.hitEnemy(e, dmg * 0.8, ox, oy, 40, 'beam');
+        });
+      }
+      if (Math.floor(this.clock * 3) % 3 === 0 && Math.random() < 0.05) sfx.beam();
+    } else if (beam) {
+      if (this.tickTimer('beam', dt, beam >= 8 ? 1.8 : 2.2)) {
         const prism = this.synergies.has('prism') ? 2 : 0;
-        const dmg = (20 + (beam >= 2 ? 8 : 0) + (beam >= 5 ? 8 : 0) + (beam >= 8 ? 8 : 0)) * (evo ? 0.6 : 1);
-        const len = (evo ? 520 : 300 + (beam >= 3 ? 80 : 0)) * area;
-        const width = (evo ? 22 : 10 + (beam >= 6 ? 6 : 0)) * area;
-        const n = (evo ? 4 : 1 + (beam >= 4 ? 1 : 0) + (beam >= 7 ? 1 : 0)) + prism + this.amount;
-        let base: number;
-        if (evo) base = this.clock * 1.2;
-        else {
-          const t = this.nearestEnemies(1, 600)[0];
-          base = t ? Math.atan2(t.y - p.y, t.x - p.x) : Math.atan2(p.dirY, p.dirX);
-        }
-        for (let i = 0; i < n; i++) {
-          const a = evo ? base + (i / n) * Math.PI * 2 : base + (i - (n - 1) / 2) * 0.35;
-          this.fireBeam(p.x, p.y - 6, a, len, width, dmg, evo);
-        }
-        if (!evo || Math.floor(this.clock * 2) % 2 === 0) sfx.beam();
+        const dmg = 20 + (beam >= 2 ? 8 : 0) + (beam >= 5 ? 8 : 0) + (beam >= 8 ? 8 : 0);
+        const len = (300 + (beam >= 3 ? 80 : 0)) * area;
+        const width = (10 + (beam >= 6 ? 6 : 0)) * area;
+        const n = 1 + (beam >= 4 ? 1 : 0) + (beam >= 7 ? 1 : 0) + prism + this.amount;
+        const t = this.nearestEnemies(1, 600)[0];
+        const base = t ? Math.atan2(t.y - p.y, t.x - p.x) : Math.atan2(p.dirY, p.dirX);
+        for (let i = 0; i < n; i++) this.fireBeam(p.x, p.y - 6, base + (i - (n - 1) / 2) * 0.35, len, width, dmg, false);
+        sfx.beam();
       }
     }
 
@@ -2286,11 +2381,9 @@ export class Game {
     if (spirit) {
       const evo = this.evolved.has('spirit');
       if (this.tickTimer('spirit', dt, evo ? 0.9 : 1.5)) {
-        const n =
-          (evo ? 8 : 1 + (spirit >= 2 ? 1 : 0) + (spirit >= 4 ? 1 : 0) + (spirit >= 6 ? 1 : 0) + (spirit >= 8 ? 2 : 0)) +
-          this.amount;
-        const dmg = (12 + (spirit >= 3 ? 5 : 0) + (spirit >= 7 ? 5 : 0)) * (evo ? 1.4 : 1);
-        const pierce = evo ? 2 : 1 + (spirit >= 5 ? 1 : 0);
+        const n = 1 + (spirit >= 2 ? 1 : 0) + (spirit >= 4 ? 1 : 0) + (spirit >= 6 ? 1 : 0) + (spirit >= 8 ? 2 : 0) + this.amount;
+        const dmg = (12 + (spirit >= 3 ? 5 : 0) + (spirit >= 7 ? 5 : 0)) * (evo ? 1.3 : 1);
+        const pierce = evo ? 1 : 1 + (spirit >= 5 ? 1 : 0);
         const sp = spirit >= 7 || evo ? 320 : 260;
         for (let i = 0; i < n; i++) {
           const a = (i / n) * Math.PI * 2 + Math.random() * 0.4;
@@ -2441,12 +2534,29 @@ export class Game {
     this.onChest(rewards, rewards.length > 1 ? '전리품 조합 발동!' : lv > 1 ? '전리품 강화!' : '보스 전리품 획득!');
   }
 
+  private updateSticky() {
+    for (const e of this.enemies) {
+      if (!e.sticky || e.dead || e.sticky > this.time) continue;
+      e.sticky = 0;
+      const r = 72 * this.areaMult;
+      const dmg = e.stickyDmg;
+      this.query(e.x, e.y, r, (o) => this.hitEnemy(o, dmg, e.x, e.y, 260, 'spirit'));
+      this.fx.push({ kind: 'nova', x: e.x, y: e.y, life: 0.3, max: 0.3, dir: 0, len: 0, r, color: '#ff8ac0', seed: 0 });
+      for (let i = 0; i < 8 && this.particles.length < 800; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const sp = 80 + Math.random() * 140;
+        this.particles.push({ x: e.x, y: e.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 40, life: 0.7, max: 0.8, color: Math.random() < 0.5 ? '#ff8ac0' : '#ffe35a', size: 6, grav: 180, glow: false, rot: Math.random() * 6, spin: (Math.random() - 0.5) * 16 });
+      }
+      sfx.boom();
+    }
+  }
+
   private updateSweeps(dt: number) {
     const p = this.player;
     for (const sw of this.sweeps) {
       sw.t += dt;
-      const ang = rulerAngle(sw.t);
-      if (sw.prev < RULER_A1 - 1e-4 || sw.t <= dt) {
+      const ang = sweepAngle(sw);
+      if (sw.prev < sw.a1 - 1e-4 || sw.t <= dt) {
         const px = p.x;
         const py = p.y + sw.offY;
         const lo = sw.prev;
@@ -2458,16 +2568,49 @@ export class Game {
           const dist = Math.hypot(rx, ry);
           // 적의 크기와 자의 두께만큼 각도 여유를 준다
           const pad = dist < 1 ? Math.PI : Math.asin(Math.min(1, (e.r + sw.half * 0.35) / dist));
-          const a = Math.atan2(ry, rx);
-          if (a + pad < lo || a - pad > hi) return;
+          // 한 바퀴 도는 경우를 위해 각도를 휘두르는 구간 근처로 맞춘다
+          let a = Math.atan2(ry, rx);
+          while (a < lo - pad) a += Math.PI * 2;
+          if (a - pad > hi) return;
           sw.hit.add(e.id);
-          this.hitEnemy(e, sw.dmg, px, py, 200, 'whip');
+          this.hitEnemy(e, sw.dmg, px, py, sw.evo ? 320 : 200, 'whip');
           if (sw.evo) this.lifesteal(1);
         });
         sw.prev = ang;
       }
     }
-    this.sweeps = this.sweeps.filter((sw) => sw.t < RULER_LIFE);
+    this.sweeps = this.sweeps.filter((sw) => sw.t < sw.life);
+  }
+
+  // 밤샘 벼락치기: 맞은 자리에서 가까운 적 3명에게 차례로 튄다
+  private projectorShape() {
+    const area = this.areaMult;
+    const prism = this.synergies.has('prism');
+    return { len: 360 * area, width: 18 * area, cone: prism ? 0.55 : 0.4, coneLen: 200 * area };
+  }
+
+  private chainLightning(from: Enemy, dmg: number) {
+    const done = new Set<number>([from.id]);
+    let cur = { x: from.x, y: from.y };
+    for (let hop = 0; hop < 3; hop++) {
+      let best: Enemy | null = null;
+      let bd = 210 * 210;
+      this.query(cur.x, cur.y, 210, (o) => {
+        if (done.has(o.id)) return;
+        const d = (o.x - cur.x) ** 2 + (o.y - cur.y) ** 2;
+        if (d < bd) {
+          bd = d;
+          best = o;
+        }
+      });
+      const t = best as Enemy | null;
+      if (!t) break;
+      done.add(t.id);
+      const ang = Math.atan2(t.y - cur.y, t.x - cur.x);
+      this.fx.push({ kind: 'chain', x: cur.x, y: cur.y, life: 0.25, max: 0.25, dir: ang, len: Math.sqrt(bd), r: 0, color: NIGHT_BOLT, seed: Math.random() * 1000 });
+      this.hitEnemy(t, dmg, cur.x, cur.y, 60, 'lightning');
+      cur = { x: t.x, y: t.y };
+    }
   }
 
   private chill(e: Enemy, slow: number, freeze: number) {
@@ -2502,7 +2645,17 @@ export class Game {
       });
       if (b.src === 'bomb') this.fx.push({ kind: 'puff', x: b.tx, y: b.ty, life: 0.7, max: 0.7, dir: 0, len: 0, r: b.r, color: '#ffffff', seed: Math.random() * 1000 });
       else this.fx.push({ kind: 'nova', x: b.tx, y: b.ty, life: 0.35, max: 0.35, dir: 0, len: 0, r: b.r, color: '#ffb060', seed: 0 });
-      for (let k = 0; k < (b.mini ? 8 : 18) && this.particles.length < 800; k++) {
+      if (b.src === 'axe') {
+        // 사전이 떨어진 자리: 종이가 흩날리고 땅이 울린다
+        for (let k = 0; k < 14 && this.particles.length < 820; k++) {
+          const a = -Math.PI / 2 + (Math.random() - 0.5) * 3;
+          const sp = 80 + Math.random() * 200;
+          this.particles.push({ x: b.tx, y: b.ty, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.9, max: 1, color: Math.random() < 0.7 ? '#f6f2e4' : '#ffd36b', size: 6, grav: 200, glow: false, rot: Math.random() * 6, spin: (Math.random() - 0.5) * 16 });
+        }
+        this.decals.push({ x: b.tx, y: b.ty, r: b.r * 0.7, life: 4, seed: Math.random() * 1000 });
+        this.shake = Math.max(this.shake, 8);
+      }
+      for (let k = 0; k < (b.mini ? 8 : b.src === 'axe' ? 0 : 18) && this.particles.length < 800; k++) {
         const a = Math.random() * Math.PI * 2;
         const chalk = !!b.src;
         const s = chalk ? 30 + Math.random() * 120 : 80 + Math.random() * 260;
@@ -2522,6 +2675,10 @@ export class Game {
       if (this.synergies.has('napalm') && !b.mini && b.src === 'bomb') {
         const dur = 2 * this.durMult;
         this.zones.push({ x: b.tx, y: b.ty, r: b.r * 0.8, dps: 22, life: dur, maxLife: dur, tick: 0, evo: false });
+      }
+      if (b.evo && !b.mini && b.src === 'bomb') {
+        const life = 2.6 * this.durMult;
+        if (this.zones.length < 90) this.zones.push({ x: b.tx, y: b.ty, r: b.r * 0.9, dps: 16, life, maxLife: life, tick: 0, evo: false, kind: 'chalk' });
       }
       if (b.evo && !b.mini) {
         for (let i = 0; i < 4; i++) {
@@ -2640,6 +2797,15 @@ export class Game {
         if (!pr.turned && f < 0) {
           pr.turned = true;
           pr.hit.clear();
+          // 종이비행기 편대(각성): 되돌아오는 순간 세 대로 갈라진다
+          if (pr.evo && pr.span < 50) {
+            for (const off of [-0.5, 0, 0.5]) {
+              const a = Math.atan2(pr.dirY, pr.dirX) + off;
+              const kid = this.mkProjectile('cross', 'cross', pr.x, pr.y, Math.cos(a) * 520, Math.sin(a) * 520, pr.r * 0.6, pr.dmg * 0.6, 999, 0.75, false);
+              kid.span = 999;
+              this.projectiles.push(kid);
+            }
+          }
         }
       }
       pr.x += pr.vx * dt;
@@ -2657,16 +2823,51 @@ export class Game {
         if (pr.kind === 'ice') this.chill(e, this.weapons.get('frost')! >= 4 ? 2.5 : 1.5, pr.evo ? 1 : 0);
         if (pr.kind === 'wisp') {
           pr.target = null;
-          if (pr.evo) this.lifesteal(0.3);
+          // 포스트잇 폭풍(각성): 달라붙었다가 1초 뒤 펑!
+          if (pr.evo && e.sticky <= this.time) {
+            e.sticky = this.time + 1;
+            e.stickyDmg = pr.dmg * 2.6;
+          }
           if (this.synergies.has('ghostfire') && this.zones.length < 60) {
             const dur = 1.4 * this.durMult;
             this.zones.push({ x: e.x, y: e.y, r: 26 * this.areaMult, dps: 14, life: dur, maxLife: dur, tick: 0, evo: false });
           }
         }
         if (storm && pr.src === 'wand' && Math.random() < 0.25) this.strike(e.x, e.y, 40 * this.areaMult, 30, 'wand');
+        if (pr.kind === 'orb' && pr.evo && pr.pierce > 0) this.ricochet(pr, e);
       });
     }
     this.projectiles = this.projectiles.filter((pr) => pr.life > 0 && pr.pierce > 0);
+  }
+
+  // 황금 샤프: 가장 가까운, 아직 안 맞힌 적에게 방향을 꺾는다
+  private ricochet(pr: Projectile, from: Enemy) {
+    let best: Enemy | null = null;
+    let bd = 300 * 300;
+    this.query(from.x, from.y, 300, (o) => {
+      if (o === from || pr.hit.has(o.id)) return;
+      const d = (o.x - from.x) ** 2 + (o.y - from.y) ** 2;
+      if (d < bd) {
+        bd = d;
+        best = o;
+      }
+    });
+    const t = best as Enemy | null;
+    if (!t) {
+      pr.pierce = 0;
+      return;
+    }
+    const dx = t.x - from.x;
+    const dy = t.y - from.y;
+    const d = Math.hypot(dx, dy) || 1;
+    pr.x = from.x;
+    pr.y = from.y;
+    pr.vx = (dx / d) * pr.speed0;
+    pr.vy = (dy / d) * pr.speed0;
+    pr.life = Math.max(pr.life, 0.7);
+    for (let i = 0; i < 4 && this.particles.length < 760; i++) {
+      this.particles.push({ x: from.x, y: from.y, vx: (Math.random() - 0.5) * 160, vy: (Math.random() - 0.5) * 160, life: 0.2, max: 0.2, color: '#ffe9a0', size: 2, grav: 0, glow: true });
+    }
   }
 
   private updateEnemyShots(dt: number) {
@@ -2689,9 +2890,14 @@ export class Game {
       z.tick -= dt;
       if (z.tick <= 0) {
         z.tick = 0.3;
-        this.query(z.x, z.y, z.r, (e) => this.hitEnemy(e, z.dps * 0.3, z.x, z.y, 10, 'fire'));
+        if (z.kind === 'chalk') {
+          this.query(z.x, z.y, z.r, (e) => {
+            this.hitEnemy(e, z.dps * 0.3, z.x, z.y, 0, 'bomb');
+            this.chill(e, 0.5, 0);
+          });
+        } else this.query(z.x, z.y, z.r, (e) => this.hitEnemy(e, z.dps * 0.3, z.x, z.y, 10, 'fire'));
       }
-      if (this.particles.length < 750 && Math.random() < 0.35) {
+      if (z.kind !== 'chalk' && this.particles.length < 750 && Math.random() < 0.35) {
         const a = Math.random() * Math.PI * 2;
         const d = Math.sqrt(Math.random()) * z.r * 0.8;
         this.particles.push({
@@ -3019,6 +3225,21 @@ export class Game {
     // 형광펜: 납작한 펜촉으로 쓱쓱 그은 자국이 그려지듯 나타난다
     const ctx = this.ctx;
     for (const z of this.zones) {
+      if (z.kind === 'chalk') {
+        // 분필 가루 구름: 천천히 일렁이는 흰 구름
+        const fade = Math.min(1, z.life / 0.6, (z.maxLife - z.life) / 0.2);
+        const seed = Math.abs(Math.floor(z.x * 3 + z.y * 5));
+        for (let i = 0; i < 6; i++) {
+          const a = hash2(seed, i) * Math.PI * 2 + this.clock * 0.3;
+          const d = z.r * 0.45 * hash2(i, seed);
+          ctx.globalAlpha = 0.28 * fade;
+          ctx.fillStyle = CHALK[i % CHALK.length];
+          ctx.beginPath();
+          ctx.arc(z.x + Math.cos(a) * d, z.y + Math.sin(a) * d * 0.6, z.r * (0.45 + hash2(i + 3, seed) * 0.2), 0, Math.PI * 2);
+          ctx.fill();
+        }
+        continue;
+      }
       const age = z.maxLife - z.life;
       const fade = Math.min(1, z.life / 0.5);
       const seed = Math.abs(Math.floor(z.x * 7 + z.y * 13));
@@ -3175,6 +3396,20 @@ export class Game {
         ctx.fillRect(ex - 2, ey, 4, 11);
         ctx.fillRect(ex - 2, ey + 15, 4, 4);
       }
+      if (e.sticky > this.time) {
+        // 붙어 있는 포스트잇 (터지기 직전 깜빡임)
+        const left = e.sticky - this.time;
+        if (left > 0.3 || Math.floor(this.clock * 20) % 2) {
+          const nx = Math.round(e.x + 4);
+          const ny = Math.round(e.y - 6);
+          ctx.fillStyle = '#1a1424';
+          ctx.fillRect(nx - 7, ny - 7, 14, 14);
+          ctx.fillStyle = '#ff8ac0';
+          ctx.fillRect(nx - 6, ny - 6, 12, 12);
+          ctx.fillStyle = '#d85a98';
+          ctx.fillRect(nx - 6, ny - 6, 12, 3);
+        }
+      }
       if (e.kind === 'golem') this.hpBar(e, spr.h / 2 + 6, '#ffb347');
       if (e.elite) {
         // 우등생 왕관
@@ -3310,8 +3545,8 @@ export class Game {
     }
     // 30cm 자: 플레이어를 축으로 자가 부채꼴로 휙 휘둘러진다 (판정과 같은 궤적)
     for (const sw of this.sweeps) {
-      const t = 1 - sw.t / RULER_LIFE;
-      const ang = rulerAngle(sw.t);
+      const t = 1 - sw.t / sw.life;
+      const ang = sweepAngle(sw);
       const thick = Math.max(8, sw.half * 0.42) * (sw.evo ? 0.6 : 1);
       ctx.save();
       ctx.translate(this.player.x, this.player.y + sw.offY);
@@ -3320,7 +3555,7 @@ export class Game {
       ctx.fillStyle = sw.evo ? '#ffd08a' : '#cfeaff';
       ctx.beginPath();
       ctx.moveTo(0, 0);
-      ctx.arc(0, 0, sw.len, RULER_A0, ang);
+      ctx.arc(0, 0, sw.len, sw.a0, ang);
       ctx.closePath();
       ctx.fill();
       ctx.globalAlpha = Math.min(1, t * 3);
@@ -3479,6 +3714,27 @@ export class Game {
       ctx.beginPath();
       ctx.ellipse(b.tx, b.ty, b.r * t * 0.4, b.r * t * 0.25, 0, 0, Math.PI * 2);
       ctx.fill();
+      if (b.src === 'axe') {
+        // 백과사전 낙하: 크게 회전하며 떨어지는 사전
+        const k = (b.r / 80) * (0.8 + t * 0.4);
+        ctx.save();
+        ctx.translate(Math.round(x), Math.round(y - 40 * (1 - t)));
+        ctx.rotate(t * Math.PI * 3);
+        ctx.scale(k, k);
+        ctx.fillStyle = '#1a1424';
+        ctx.fillRect(-15, -19, 30, 38);
+        ctx.fillStyle = '#ffd36b';
+        ctx.fillRect(-14, -18, 23, 36);
+        ctx.fillStyle = '#c88a1a';
+        ctx.fillRect(-14, -18, 5, 36);
+        ctx.fillStyle = '#f4efe2';
+        ctx.fillRect(9, -17, 5, 34);
+        ctx.fillStyle = '#fff8d0';
+        ctx.fillRect(-6, -11, 12, 4);
+        ctx.fillRect(-6, 7, 12, 4);
+        ctx.restore();
+        continue;
+      }
       if (!b.src) {
         // 마감 폭탄 스위치: 동그란 폭탄
         ctx.fillStyle = '#1a1424';
@@ -3645,8 +3901,53 @@ export class Game {
     ctx.globalAlpha = 1;
   }
 
+  private drawProjector() {
+    if (!this.projOn || !this.running) return;
+    const ctx = this.ctx;
+    const p = this.player;
+    const { len, width, cone, coneLen } = this.projectorShape();
+    const ox = p.x;
+    const oy = p.y - 6;
+    const ca = Math.cos(this.projAngle);
+    const sa = Math.sin(this.projAngle);
+    const ex = ox + ca * len;
+    const ey = oy + sa * len;
+    const flick = 0.85 + Math.sin(this.clock * 30) * 0.15;
+    ctx.lineCap = 'round';
+    for (const [w, col] of [
+      [width * 2.6, `rgba(120,200,255,${0.28 * flick})`],
+      [width * 1.2, `rgba(200,235,255,${0.75 * flick})`],
+      [width * 0.45, `rgba(255,255,255,${flick})`],
+    ] as const) {
+      ctx.strokeStyle = col;
+      ctx.lineWidth = w;
+      ctx.beginPath();
+      ctx.moveTo(ox, oy);
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+    }
+    ctx.lineCap = 'butt';
+    // 스크린처럼 퍼지는 빛
+    const spread = Math.tan(cone) * coneLen + width;
+    ctx.fillStyle = `rgba(150,215,255,${0.32 * flick})`;
+    ctx.beginPath();
+    ctx.moveTo(ex - sa * width, ey + ca * width);
+    ctx.lineTo(ex + ca * coneLen - sa * spread, ey + sa * coneLen + ca * spread);
+    ctx.lineTo(ex + ca * coneLen + sa * spread, ey + sa * coneLen - ca * spread);
+    ctx.lineTo(ex + sa * width, ey - ca * width);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = `rgba(230,245,255,${0.5 * flick})`;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(ex + ca * coneLen - sa * spread, ey + sa * coneLen + ca * spread);
+    ctx.lineTo(ex + ca * coneLen + sa * spread, ey + sa * coneLen - ca * spread);
+    ctx.stroke();
+  }
+
   private drawGlows() {
     const ctx = this.ctx;
+    this.drawProjector();
     const ghost = this.synergies.has('ghostfire');
     for (const pr of this.projectiles) {
       if (pr.kind === 'axe') continue;
@@ -3671,6 +3972,7 @@ export class Game {
       ctx.drawImage(g, pr.x - s / 2, pr.y - s / 2, s, s);
     }
     for (const z of this.zones) {
+      if (z.kind === 'chalk') continue;
       const a = Math.min(1, z.life / 0.4);
       const flick = 0.95 + Math.sin(this.clock * 10 + z.x) * 0.05;
       ctx.globalAlpha = a * 0.3;
@@ -3786,6 +4088,29 @@ export class Game {
   private drawBolts() {
     const ctx = this.ctx;
     for (const f of this.fx) {
+      if (f.kind === 'chain') {
+        // 연쇄 번개: 적과 적 사이를 지그재그로 잇는다
+        const t = f.life / f.max;
+        const ca = Math.cos(f.dir);
+        const sa = Math.sin(f.dir);
+        const pts: [number, number][] = [];
+        for (let i = 0; i <= 6; i++) {
+          const j = i === 0 || i === 6 ? 0 : (hash2(i, Math.floor(f.seed + this.clock * 30)) - 0.5) * 26;
+          const d = (i / 6) * f.len;
+          pts.push([f.x + ca * d - sa * j, f.y + sa * d + ca * j]);
+        }
+        for (const [w, col] of [
+          [9, `rgba(120,100,255,${t * 0.55})`],
+          [2.5, `rgba(230,240,255,${t})`],
+        ] as const) {
+          ctx.strokeStyle = col;
+          ctx.lineWidth = w;
+          ctx.beginPath();
+          pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+          ctx.stroke();
+        }
+        continue;
+      }
       if (f.kind !== 'bolt') continue;
       const t = f.life / f.max;
       const pts: [number, number][] = [];
@@ -3890,6 +4215,11 @@ export class Game {
     }
     for (const z of this.zones) hole(z.x, z.y, z.r * 2.2, 0.9);
     for (const pr of this.projectiles) if (pr.kind !== 'axe') hole(pr.x, pr.y, pr.kind === 'wisp' ? 80 : 60, 0.5);
+    if (this.projOn && this.running) {
+      const { len, coneLen } = this.projectorShape();
+      hole(this.player.x + Math.cos(this.projAngle) * (len + coneLen * 0.4), this.player.y + Math.sin(this.projAngle) * (len + coneLen * 0.4), 200, 0.8);
+      hole(this.player.x + Math.cos(this.projAngle) * len * 0.5, this.player.y + Math.sin(this.projAngle) * len * 0.5, 170, 0.6);
+    }
     for (const b of this.bombs) if (b.t >= b.dur - 0.05) hole(b.tx, b.ty, b.r * 2, 1);
     for (const f of this.fx) {
       if (f.kind === 'bolt') hole(f.x, f.y, 260 * (f.life / f.max), 1);

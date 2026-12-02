@@ -37,7 +37,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
       '피해량 +5, 재사용 대기시간 감소',
       '관통 +1, 샤프심 굵기 증가',
     ],
-    evo: { passive: 'haste', name: '황금 샤프', desc: '쉴 새 없이 관통 샤프심을 난사합니다.' },
+    evo: { passive: 'haste', name: '황금 샤프', desc: '샤프심이 적에게 맞으면 가장 가까운 다음 적에게 튕겨 최대 7번까지 연쇄합니다.' },
   },
   aura: {
     name: '헤드폰',
@@ -53,7 +53,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
       '범위 +10, 피해량 +3',
       '범위 +10, 피해량 +3',
     ],
-    evo: { passive: 'vitality', name: '몰입의 경지', desc: '집중 범위가 크게 넓어지고, 적을 밀어낼 때마다 체력을 흡수합니다.' },
+    evo: { passive: 'vitality', name: '몰입의 경지', desc: '범위가 넓어지고 안의 적이 느려지며, 3초마다 음파 폭발로 적을 크게 밀쳐내고 큰 피해를 줍니다.' },
   },
   orbit: {
     name: '회전 연필',
@@ -69,7 +69,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
       '피해량 +4, 회전 속도 증가',
       '연필 +1',
     ],
-    evo: { passive: 'area', name: '연필 토네이도', desc: '연필 8자루가 거대한 원을 그리며 모든 것을 그어버립니다.' },
+    evo: { passive: 'area', name: '연필 토네이도', desc: '3초마다 연필들이 회오리처럼 바깥으로 크게 휘몰아쳤다가 돌아옵니다.' },
   },
   lightning: {
     name: '벼락치기',
@@ -85,7 +85,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
       '벼락 +1',
       '피해량 +10, 벼락 +1',
     ],
-    evo: { passive: 'might', name: '밤샘 벼락치기', desc: '밤을 새운 집중력으로 벼락이 폭풍처럼 쏟아집니다.' },
+    evo: { passive: 'might', name: '밤샘 벼락치기', desc: '푸른 벼락이 맞은 적에게서 주변 적 3명에게 차례로 튀어 오릅니다.' },
   },
   whip: {
     name: '30cm 자',
@@ -101,7 +101,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
       '피해량 +6, 사거리 증가',
       '피해량 +6, 폭 증가',
     ],
-    evo: { passive: 'regen', name: '1m 지휘봉', desc: '피해량이 크게 늘고, 적중할 때마다 체력을 회복합니다.' },
+    evo: { passive: 'regen', name: '1m 지휘봉', desc: '지휘봉을 한 바퀴 크게 돌려 주변의 모든 적을 쳐내고, 적중할 때마다 체력을 회복합니다.' },
   },
   fire: {
     name: '형광펜',
@@ -117,7 +117,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
       '피해량 증가, 재사용 대기시간 감소',
       '형광펜 +1',
     ],
-    evo: { passive: 'armor', name: '무지개 형광펜', desc: '거대한 형광 자국이 바닥을 온통 뒤덮습니다.' },
+    evo: { passive: 'armor', name: '무지개 형광펜', desc: '걸어간 자리에 무지개 형광 자국이 길게 남아 따라오는 적을 태웁니다.' },
   },
   axe: {
     name: '두꺼운 사전',
@@ -133,7 +133,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
       '관통 +2',
       '피해량 +10, 크기 증가',
     ],
-    evo: { passive: 'luck', name: '백과사전 나선', desc: '백과사전이 나선을 그리며 사방으로 끝없이 퍼져나갑니다.' },
+    evo: { passive: 'luck', name: '백과사전 낙하', desc: '적 무리 위로 거대한 백과사전을 떨어뜨려 넓은 범위를 쿵! 내리찍습니다.' },
   },
   cross: {
     name: '종이비행기',
@@ -149,7 +149,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
       '피해량 +10',
       '크기 증가',
     ],
-    evo: { passive: 'amount', name: '종이비행기 편대', desc: '거대한 종이비행기 편대가 사방으로 날아갔다 되돌아옵니다.' },
+    evo: { passive: 'amount', name: '종이비행기 편대', desc: '커다란 종이비행기가 되돌아오는 순간 세 대로 갈라져 흩어집니다.' },
   },
   frost: {
     name: '수정테이프',
@@ -165,7 +165,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
       '재사용 대기시간 감소',
       '테이프 +2, 피해량 +6',
     ],
-    evo: { passive: 'speed', name: '화이트아웃', desc: '수정액 폭풍이 몰아쳐 맞은 적을 그 자리에 굳혀버립니다.' },
+    evo: { passive: 'speed', name: '화이트아웃', desc: '맞은 적을 굳히고, 굳은 적은 받는 피해가 2배가 되며 쓰러지면 테이프 조각이 사방으로 튑니다.' },
   },
   beam: {
     name: '레이저 포인터',
@@ -181,7 +181,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
       '레이저 +1',
       '피해량 +8, 재사용 대기시간 감소',
     ],
-    evo: { passive: 'duration', name: '빔 프로젝터', desc: '네 갈래의 거대한 빔이 회전하며 교실을 쓸어버립니다.' },
+    evo: { passive: 'duration', name: '빔 프로젝터', desc: '목표를 따라 움직이는 굵은 빔을 계속 비추고, 빔 끝에 스크린처럼 퍼지는 빛이 적을 태웁니다.' },
   },
   spirit: {
     name: '포스트잇',
@@ -197,7 +197,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
       '피해량 +5, 속도 증가',
       '포스트잇 +2',
     ],
-    evo: { passive: 'magnet', name: '포스트잇 폭풍', desc: '끝없는 포스트잇 행렬이 적을 쫓고, 적중할 때마다 체력을 흡수합니다.' },
+    evo: { passive: 'magnet', name: '포스트잇 폭풍', desc: '포스트잇이 적에게 달라붙고, 1초 뒤 펑 터져 주변에 큰 피해를 줍니다.' },
   },
   bomb: {
     name: '칠판지우개',
@@ -213,7 +213,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
       '지우개 +1',
       '피해량 +12, 폭발 범위 증가',
     ],
-    evo: { passive: 'wisdom', name: '분필 가루 폭풍', desc: '분필 가루가 사방으로 작은 폭발을 연쇄적으로 일으킵니다.' },
+    evo: { passive: 'wisdom', name: '분필 가루 폭풍', desc: '폭발이 사방으로 연쇄되고, 자리에 분필 가루 구름이 남아 적을 느리게 하며 피해를 줍니다.' },
   },
 };
 
