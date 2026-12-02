@@ -127,21 +127,31 @@ export const sfx = {
     [392, 330, 262, 196].forEach((f, i) => tone(`go${i}`, 0, f, 0.4, 'triangle', 0.07, undefined, i * 0.25));
   },
   victory: () => {
-    [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => tone(`vi${i}`, 0, f, 0.3, 'square', 0.04, undefined, i * 0.14));
+    bellChime([523.3, 659.3, 587.3, 392, 392, 587.3, 659.3, 523.3], 0.42);
+    [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => tone(`vi${i}`, 0, f, 0.3, 'square', 0.035, undefined, 3.6 + i * 0.14));
   },
+  // 학교 종: 딩동댕동
+  bell: () => bellChime([659.3, 523.3, 587.3, 392], 0.45),
 };
 
+function bellChime(notes: number[], gap: number) {
+  notes.forEach((f, i) => {
+    tone(`bell${i}`, 0, f, 1.1, 'sine', 0.09, undefined, i * gap);
+    tone(`bellh${i}`, 0, f * 2.01, 0.5, 'triangle', 0.025, undefined, i * gap);
+  });
+}
+
 // ---------- music ----------
-const BPM = 108;
+const BPM = 120;
 const STEP = 60 / BPM / 2;
-// A minor → F → G → E, one bar each, eighth-note arpeggios over a pulsing bass
+// 하굣길 같은 경쾌한 진행: A minor → F → C → G, one bar each, eighth-note arpeggios over a pulsing bass
 const PROGRESSION = [
   { bass: 55, arp: [220, 261.6, 329.6, 440, 329.6, 261.6, 220, 261.6] },
   { bass: 43.65, arp: [174.6, 220, 261.6, 349.2, 261.6, 220, 174.6, 220] },
+  { bass: 65.41, arp: [261.6, 329.6, 392, 523.3, 392, 329.6, 261.6, 329.6] },
   { bass: 49, arp: [196, 246.9, 293.7, 392, 293.7, 246.9, 196, 246.9] },
-  { bass: 41.2, arp: [164.8, 207.7, 246.9, 329.6, 246.9, 207.7, 164.8, 207.7] },
 ];
-const LEAD = [0, 0, 659, 0, 587, 0, 523, 494, 0, 0, 523, 0, 440, 0, 0, 0, 0, 0, 494, 0, 523, 0, 587, 659, 0, 0, 0, 0, 659, 0, 622, 0];
+const LEAD = [659, 0, 523, 0, 659, 0, 880, 784, 698, 0, 659, 0, 523, 0, 440, 0, 392, 0, 523, 0, 659, 0, 784, 659, 587, 0, 0, 494, 0, 587, 0, 0];
 
 let musicTimer: number | null = null;
 let nextTime = 0;

@@ -24,27 +24,27 @@ export const MAX_PASSIVES = 6;
 
 export const WEAPONS: Record<WeaponId, WeaponDef> = {
   wand: {
-    name: '마법 지팡이',
-    color: '#7cc8ff',
+    name: '샤프',
+    color: '#7cb0ff',
     maxLevel: 8,
     levels: [
-      '가장 가까운 적에게 마법탄을 발사합니다.',
+      '가장 가까운 적에게 샤프심을 발사합니다.',
       '피해량 +5, 재사용 대기시간 감소',
-      '마법탄 +1',
+      '샤프심 +1',
       '피해량 +5, 재사용 대기시간 감소',
       '관통 +1',
-      '마법탄 +1',
+      '샤프심 +1',
       '피해량 +5, 재사용 대기시간 감소',
-      '관통 +1, 마법탄 크기 증가',
+      '관통 +1, 샤프심 굵기 증가',
     ],
-    evo: { passive: 'haste', name: '천벌의 홀', desc: '쉴 새 없이 관통 마법탄을 난사합니다.' },
+    evo: { passive: 'haste', name: '황금 샤프', desc: '쉴 새 없이 관통 샤프심을 난사합니다.' },
   },
   aura: {
-    name: '성수 결계',
-    color: '#9dffb0',
+    name: '헤드폰',
+    color: '#6ee8c0',
     maxLevel: 8,
     levels: [
-      '주변의 적에게 지속 피해를 주고 밀어냅니다.',
+      '음악으로 주변의 방해꾼에게 지속 피해를 주고 밀어냅니다.',
       '범위 +10, 피해량 +3',
       '범위 +10, 피해량 +3',
       '범위 +10, 피해량 +3',
@@ -53,46 +53,46 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
       '범위 +10, 피해량 +3',
       '범위 +10, 피해량 +3',
     ],
-    evo: { passive: 'vitality', name: '영혼 흡수', desc: '결계가 크게 넓어지고, 적을 태울 때마다 체력을 흡수합니다.' },
+    evo: { passive: 'vitality', name: '몰입의 경지', desc: '집중 범위가 크게 넓어지고, 적을 밀어낼 때마다 체력을 흡수합니다.' },
   },
   orbit: {
-    name: '수호 단검',
-    color: '#ffd36b',
+    name: '회전 연필',
+    color: '#ffd23f',
     maxLevel: 8,
     levels: [
-      '플레이어 주위를 도는 단검을 소환합니다.',
-      '단검 +1',
+      '내 주위를 빙글빙글 도는 연필을 꺼냅니다.',
+      '연필 +1',
       '피해량 +4, 회전 속도 증가',
-      '단검 +1',
+      '연필 +1',
       '피해량 +4, 회전 반경 증가',
-      '단검 +1',
+      '연필 +1',
       '피해량 +4, 회전 속도 증가',
-      '단검 +1',
+      '연필 +1',
     ],
-    evo: { passive: 'area', name: '천상의 칼날', desc: '단검 8자루가 거대한 원을 그리며 모든 것을 베어냅니다.' },
+    evo: { passive: 'area', name: '연필 토네이도', desc: '연필 8자루가 거대한 원을 그리며 모든 것을 그어버립니다.' },
   },
   lightning: {
-    name: '천둥 반지',
-    color: '#c9a6ff',
+    name: '벼락치기',
+    color: '#ffe04a',
     maxLevel: 8,
     levels: [
-      '화면 안의 무작위 적에게 번개를 내리칩니다.',
+      '화면 안의 무작위 적에게 벼락을 내리칩니다.',
       '피해량 +10, 재사용 대기시간 감소',
-      '번개 +1',
+      '벼락 +1',
       '피해량 +10, 재사용 대기시간 감소',
-      '번개 +1',
+      '벼락 +1',
       '피해량 +10, 폭발 범위 증가',
-      '번개 +1',
-      '피해량 +10, 번개 +1',
+      '벼락 +1',
+      '피해량 +10, 벼락 +1',
     ],
-    evo: { passive: 'might', name: '뇌신의 분노', desc: '하늘이 갈라지며 번개가 폭풍처럼 쏟아집니다.' },
+    evo: { passive: 'might', name: '밤샘 벼락치기', desc: '밤을 새운 집중력으로 벼락이 폭풍처럼 쏟아집니다.' },
   },
   whip: {
-    name: '가죽 채찍',
-    color: '#ff8a7a',
+    name: '30cm 자',
+    color: '#8ad0ff',
     maxLevel: 8,
     levels: [
-      '바라보는 방향으로 채찍을 휘두릅니다.',
+      '바라보는 방향으로 자를 휘두릅니다.',
       '피해량 +6, 사거리 증가',
       '피해량 +6, 재사용 대기시간 감소',
       '반대 방향으로도 휘두릅니다.',
@@ -101,135 +101,135 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
       '피해량 +6, 사거리 증가',
       '피해량 +6, 폭 증가',
     ],
-    evo: { passive: 'regen', name: '피의 채찍', desc: '피해량이 크게 늘고, 적중할 때마다 체력을 회복합니다.' },
+    evo: { passive: 'regen', name: '1m 지휘봉', desc: '피해량이 크게 늘고, 적중할 때마다 체력을 회복합니다.' },
   },
   fire: {
-    name: '화염병',
-    color: '#ff9f43',
+    name: '형광펜',
+    color: '#e8f04a',
     maxLevel: 8,
     levels: [
-      '적 근처에 불타는 장판을 만듭니다.',
+      '적 근처를 형광펜으로 칠해 지속 피해를 줍니다.',
       '피해량 증가, 지속시간 증가',
       '범위 증가',
-      '화염병 +1',
+      '형광펜 +1',
       '피해량 증가, 지속시간 증가',
       '범위 증가',
       '피해량 증가, 재사용 대기시간 감소',
-      '화염병 +1',
+      '형광펜 +1',
     ],
-    evo: { passive: 'armor', name: '지옥불', desc: '거대한 지옥불이 대지를 뒤덮습니다.' },
+    evo: { passive: 'armor', name: '무지개 형광펜', desc: '거대한 형광 자국이 바닥을 온통 뒤덮습니다.' },
   },
   axe: {
-    name: '전투 도끼',
-    color: '#e8a060',
+    name: '두꺼운 사전',
+    color: '#e8785a',
     maxLevel: 8,
     levels: [
-      '도끼 두 자루를 높이 던져 포물선을 그리며 떨어뜨립니다.',
+      '사전 두 권을 높이 던져 포물선을 그리며 떨어뜨립니다.',
       '피해량 +6',
       '피해량 +10',
       '관통 +2',
-      '도끼 +1',
+      '사전 +1',
       '피해량 +10',
       '관통 +2',
       '피해량 +10, 크기 증가',
     ],
-    evo: { passive: 'luck', name: '죽음의 나선', desc: '도끼가 나선을 그리며 사방으로 끝없이 퍼져나갑니다.' },
+    evo: { passive: 'luck', name: '백과사전 나선', desc: '백과사전이 나선을 그리며 사방으로 끝없이 퍼져나갑니다.' },
   },
   cross: {
-    name: '은빛 십자가',
-    color: '#e0e8ff',
+    name: '종이비행기',
+    color: '#d8e4ff',
     maxLevel: 8,
     levels: [
-      '가까운 적에게 십자가를 던지면 다시 되돌아옵니다.',
+      '가까운 적에게 종이비행기를 날리면 다시 되돌아옵니다.',
       '피해량 +10',
-      '십자가 +1',
+      '종이비행기 +1',
       '사거리 증가, 속도 증가',
       '피해량 +10',
-      '십자가 +1',
+      '종이비행기 +1',
       '피해량 +10',
       '크기 증가',
     ],
-    evo: { passive: 'amount', name: '천상의 십자가', desc: '거대한 십자가들이 사방으로 날아갔다 되돌아옵니다.' },
+    evo: { passive: 'amount', name: '종이비행기 편대', desc: '거대한 종이비행기 편대가 사방으로 날아갔다 되돌아옵니다.' },
   },
   frost: {
-    name: '서리 결정',
-    color: '#9ae8ff',
+    name: '수정테이프',
+    color: '#9ad8ff',
     maxLevel: 8,
     levels: [
-      '사방으로 얼음 조각을 흩뿌려 맞은 적을 느리게 만듭니다.',
-      '얼음 조각 +2',
+      '사방으로 수정테이프를 뿌려 맞은 적을 느리게 만듭니다.',
+      '테이프 +2',
       '피해량 +6',
       '둔화 시간 증가',
-      '얼음 조각 +2',
+      '테이프 +2',
       '피해량 +6, 관통 +1',
       '재사용 대기시간 감소',
-      '얼음 조각 +2, 피해량 +6',
+      '테이프 +2, 피해량 +6',
     ],
-    evo: { passive: 'speed', name: '절대 영도', desc: '얼음 폭풍이 몰아쳐 맞은 적을 그 자리에 얼려버립니다.' },
+    evo: { passive: 'speed', name: '화이트아웃', desc: '수정액 폭풍이 몰아쳐 맞은 적을 그 자리에 굳혀버립니다.' },
   },
   beam: {
-    name: '성광의 구슬',
-    color: '#fff0a0',
+    name: '레이저 포인터',
+    color: '#ff6a78',
     maxLevel: 8,
     levels: [
-      '가장 가까운 적을 향해 모든 것을 꿰뚫는 광선을 쏩니다.',
+      '가장 가까운 적을 향해 모든 것을 꿰뚫는 레이저를 쏩니다.',
       '피해량 +8',
-      '광선 길이 증가',
-      '광선 +1',
+      '레이저 길이 증가',
+      '레이저 +1',
       '피해량 +8',
-      '광선 굵기 증가',
-      '광선 +1',
+      '레이저 굵기 증가',
+      '레이저 +1',
       '피해량 +8, 재사용 대기시간 감소',
     ],
-    evo: { passive: 'duration', name: '심판의 빛', desc: '네 갈래의 거대한 광선이 회전하며 전장을 쓸어버립니다.' },
+    evo: { passive: 'duration', name: '빔 프로젝터', desc: '네 갈래의 거대한 빔이 회전하며 교실을 쓸어버립니다.' },
   },
   spirit: {
-    name: '원혼 등불',
-    color: '#b8ff9a',
+    name: '포스트잇',
+    color: '#ffe35a',
     maxLevel: 8,
     levels: [
-      '적을 쫓아가는 도깨비불을 날려 보냅니다.',
-      '도깨비불 +1',
+      '적을 쫓아가 달라붙는 포스트잇을 날려 보냅니다.',
+      '포스트잇 +1',
       '피해량 +5',
-      '도깨비불 +1',
+      '포스트잇 +1',
       '관통 +1',
-      '도깨비불 +1',
+      '포스트잇 +1',
       '피해량 +5, 속도 증가',
-      '도깨비불 +2',
+      '포스트잇 +2',
     ],
-    evo: { passive: 'magnet', name: '영혼의 행렬', desc: '끝없는 도깨비불 행렬이 적을 쫓고, 적중할 때마다 체력을 흡수합니다.' },
+    evo: { passive: 'magnet', name: '포스트잇 폭풍', desc: '끝없는 포스트잇 행렬이 적을 쫓고, 적중할 때마다 체력을 흡수합니다.' },
   },
   bomb: {
-    name: '화약 주머니',
-    color: '#ff7a5a',
+    name: '칠판지우개',
+    color: '#8a9ae8',
     maxLevel: 8,
     levels: [
-      '적 무리에 폭탄을 던져 넓은 범위를 폭파합니다.',
+      '적 무리에 칠판지우개를 던져 분필 가루로 넓은 범위를 터뜨립니다.',
       '피해량 +12',
       '폭발 범위 증가',
-      '폭탄 +1',
+      '지우개 +1',
       '피해량 +12',
       '재사용 대기시간 감소',
-      '폭탄 +1',
+      '지우개 +1',
       '피해량 +12, 폭발 범위 증가',
     ],
-    evo: { passive: 'wisdom', name: '연쇄 폭뢰', desc: '폭발이 사방으로 작은 폭발을 연쇄적으로 일으킵니다.' },
+    evo: { passive: 'wisdom', name: '분필 가루 폭풍', desc: '분필 가루가 사방으로 작은 폭발을 연쇄적으로 일으킵니다.' },
   },
 };
 
 export const PASSIVES: Record<PassiveId, PassiveDef> = {
-  might: { name: '분노의 심장', color: '#ff5d6c', maxLevel: 5, desc: '모든 피해량 +10%' },
-  haste: { name: '빈 시계', color: '#6be4ff', maxLevel: 5, desc: '무기 재사용 대기시간 -8%' },
-  speed: { name: '날개 장화', color: '#d0a070', maxLevel: 5, desc: '이동 속도 +10%' },
-  vitality: { name: '거인의 심장', color: '#ff6b8a', maxLevel: 5, desc: '최대 체력 +20' },
-  armor: { name: '강철 방패', color: '#b8c2d4', maxLevel: 5, desc: '받는 피해 -1' },
-  magnet: { name: '끌어당김 부적', color: '#ff6b6b', maxLevel: 5, desc: '아이템 획득 범위 +30%' },
-  regen: { name: '피의 성배', color: '#ffcf4a', maxLevel: 5, desc: '초당 체력 회복 +0.4' },
-  area: { name: '확장의 서', color: '#b89aff', maxLevel: 5, desc: '공격 범위 +10%' },
-  luck: { name: '행운의 클로버', color: '#7dff7a', maxLevel: 5, desc: '치명타 확률 +4%' },
-  amount: { name: '복제의 거울', color: '#d0b0ff', maxLevel: 2, desc: '모든 발사체 수 +1' },
-  duration: { name: '영원의 모래', color: '#e8c87a', maxLevel: 5, desc: '효과 지속시간 +12%' },
-  wisdom: { name: '지혜의 서', color: '#7ab8ff', maxLevel: 5, desc: '경험치 획득 +8%' },
+  might: { name: '필승 머리띠', color: '#ff5d6c', maxLevel: 5, desc: '모든 피해량 +10%' },
+  haste: { name: '아이스 아메리카노', color: '#c8905a', maxLevel: 5, desc: '무기 재사용 대기시간 -8%' },
+  speed: { name: '운동화', color: '#ff7a6a', maxLevel: 5, desc: '이동 속도 +10%' },
+  vitality: { name: '든든한 급식', color: '#ffb04a', maxLevel: 5, desc: '최대 체력 +20' },
+  armor: { name: '책가방', color: '#6a8ae8', maxLevel: 5, desc: '받는 피해 -1' },
+  magnet: { name: '자석', color: '#ff6b6b', maxLevel: 5, desc: '아이템 획득 범위 +30%' },
+  regen: { name: '비타민', color: '#ff9a3a', maxLevel: 5, desc: '초당 체력 회복 +0.4' },
+  area: { name: '돋보기', color: '#7ac8f0', maxLevel: 5, desc: '공격 범위 +10%' },
+  luck: { name: '네잎클로버', color: '#6adf6a', maxLevel: 5, desc: '치명타 확률 +4%' },
+  amount: { name: '복사기', color: '#b8c4e8', maxLevel: 2, desc: '모든 발사체 수 +1' },
+  duration: { name: '모래시계', color: '#e8c87a', maxLevel: 5, desc: '효과 지속시간 +12%' },
+  wisdom: { name: '오답노트', color: '#4ab87a', maxLevel: 5, desc: '경험치 획득 +8%' },
 };
 
 export interface SynergyDef {
@@ -240,20 +240,20 @@ export interface SynergyDef {
   desc: string;
 }
 
-// 재료 무기가 모두 최대 레벨이면 자동으로 발동
+// 콤보: 재료 무기가 모두 최대 레벨이면 자동으로 발동
 export const SYNERGIES: SynergyDef[] = [
-  { id: 'sanctuary', parts: ['aura', 'cross'], name: '성역', lore: '성수로 축복한 십자가가 땅을 정화한다', desc: '결계 범위 +20%, 결계 안의 적이 받는 모든 피해 +25%' },
-  { id: 'purgatory', parts: ['aura', 'fire'], name: '연옥', lore: '성수에 불이 붙어 죄를 태운다', desc: '결계 피해량 +50%' },
-  { id: 'crusade', parts: ['axe', 'cross'], name: '성전', lore: '십자가를 새긴 도끼를 든 십자군', desc: '도끼·십자가 피해량 +40%, 크기 +25%' },
-  { id: 'storm', parts: ['wand', 'lightning'], name: '뇌전 마탄', lore: '지팡이에 번개를 깃들인다', desc: '마법탄이 적중한 적에게 낙뢰가 떨어집니다.' },
-  { id: 'superconduct', parts: ['frost', 'lightning'], name: '초전도', lore: '얼어붙은 몸은 전기를 더 잘 통한다', desc: '번개가 적을 얼리고, 둔화된 적에게 피해 +50%' },
-  { id: 'prism', parts: ['beam', 'wand'], name: '프리즘', lore: '마력으로 빛을 여러 갈래로 쪼갠다', desc: '광선 +2, 마법탄 +2' },
-  { id: 'napalm', parts: ['bomb', 'fire'], name: '소이탄', lore: '화약에 기름을 섞는다', desc: '폭발한 자리에 화염 장판이 남습니다.' },
-  { id: 'ghostfire', parts: ['spirit', 'fire'], name: '귀화', lore: '등불의 원혼에 불을 옮겨 붙인다', desc: '도깨비불 피해량 +40%, 맞힌 자리에 불꽃이 남습니다.' },
-  { id: 'bladestorm', parts: ['orbit', 'whip'], name: '칼날 채찍', lore: '채찍 끝에 단검을 엮는다', desc: '단검 +4, 채찍 피해량 +30%' },
-  { id: 'heaven', parts: ['aura', 'cross', 'beam'], name: '천상 강림', lore: '성수·십자가·성광, 세 성물이 하늘을 연다', desc: '6초마다 하늘의 빛이 내려 주변의 모든 적에게 큰 피해를 주고 체력을 20 회복합니다.' },
-  { id: 'elements', parts: ['fire', 'frost', 'lightning'], name: '원소 폭주', lore: '불·얼음·번개가 하나로 뒤엉킨다', desc: '세 무기 피해량 +40%, 번개가 떨어진 자리에 불길과 냉기가 퍼집니다.' },
-  { id: 'armory', parts: ['orbit', 'axe', 'whip'], name: '강철 폭풍', lore: '단검·도끼·채찍을 한 몸처럼 다루는 무기의 달인', desc: '세 무기 피해량 +35%, 도끼·채찍 재사용 대기시간 -20%, 단검 회전 속도 +50%' },
+  { id: 'sanctuary', parts: ['aura', 'cross'], name: '나만의 공간', lore: '음악을 실은 종이비행기가 방해꾼을 막아준다', desc: '헤드폰 범위 +20%, 범위 안의 적이 받는 모든 피해 +25%' },
+  { id: 'purgatory', parts: ['aura', 'fire'], name: '형광 집중', lore: '형광펜을 쥐면 잡음이 사라진다', desc: '헤드폰 피해량 +50%' },
+  { id: 'crusade', parts: ['axe', 'cross'], name: '사전 비행기', lore: '사전을 찢어 접은 묵직한 종이비행기', desc: '사전·종이비행기 피해량 +40%, 크기 +25%' },
+  { id: 'storm', parts: ['wand', 'lightning'], name: '번개 필기', lore: '벼락치기 중인 샤프에 전기가 흐른다', desc: '샤프심이 적중한 적에게 벼락이 떨어집니다.' },
+  { id: 'superconduct', parts: ['frost', 'lightning'], name: '정전기', lore: '수정테이프를 당기면 찌릿한 정전기가 인다', desc: '벼락이 적을 굳히고, 둔화된 적에게 피해 +50%' },
+  { id: 'prism', parts: ['beam', 'wand'], name: '광속 필기', lore: '샤프심 끝에서 레이저가 갈라진다', desc: '레이저 +2, 샤프심 +2' },
+  { id: 'napalm', parts: ['bomb', 'fire'], name: '형광 분필', lore: '분필 가루에 형광 잉크가 섞인다', desc: '폭발한 자리에 형광 자국이 남습니다.' },
+  { id: 'ghostfire', parts: ['spirit', 'fire'], name: '형광 포스트잇', lore: '포스트잇마다 형광펜으로 별표를 친다', desc: '포스트잇 피해량 +40%, 맞힌 자리에 형광 자국이 남습니다.' },
+  { id: 'bladestorm', parts: ['orbit', 'whip'], name: '제도 세트', lore: '자와 연필을 함께 쥐면 선이 반듯해진다', desc: '연필 +4, 자 피해량 +30%' },
+  { id: 'heaven', parts: ['aura', 'cross', 'beam'], name: '점심시간', lore: '음악·종이비행기·레이저 포인터, 종이 울리면 모두 뛰쳐나간다', desc: '6초마다 점심시간 종이 울려 주변의 모든 적에게 큰 피해를 주고 체력을 20 회복합니다.' },
+  { id: 'elements', parts: ['fire', 'frost', 'lightning'], name: '시험 전날 밤', lore: '형광펜·수정테이프·벼락치기, 밤샘의 삼위일체', desc: '세 무기 피해량 +40%, 벼락이 떨어진 자리에 형광 자국과 수정액이 퍼집니다.' },
+  { id: 'armory', parts: ['orbit', 'axe', 'whip'], name: '필통 대폭발', lore: '연필·사전·자를 한 몸처럼 다루는 필기의 달인', desc: '세 무기 피해량 +35%, 사전·자 재사용 대기시간 -20%, 연필 회전 속도 +50%' },
 ];
 
 export function synergyReady(s: SynergyDef, weapons: Map<WeaponId, number>) {
@@ -268,16 +268,16 @@ export interface RelicDef {
   color: string;
 }
 
-// 두 패시브가 모두 최대 레벨이면 합성 가능
+// 꿀템: 두 패시브가 모두 최대 레벨이면 합성 가능
 export const RELICS: Record<RelicId, RelicDef> = {
-  berserk: { a: 'might', b: 'luck', name: '광전사의 인장', desc: '치명타 확률 +10%, 치명타 피해 3배', color: '#ff5d6c' },
-  hourglass: { a: 'haste', b: 'amount', name: '시간술사의 모래시계', desc: '재사용 대기시간 -15%, 발사체 +1', color: '#6be4ff' },
-  phoenix: { a: 'vitality', b: 'regen', name: '불사조의 심장', desc: '초당 체력 회복 +2, 부활 +1회', color: '#ff9a4a' },
-  gale: { a: 'armor', b: 'speed', name: '질풍의 갑옷', desc: '방어 +2, 이동 속도 +15%', color: '#b8c2d4' },
-  compass: { a: 'magnet', b: 'area', name: '별의 나침반', desc: '공격 범위 +20%, 획득 범위 2배', color: '#b89aff' },
-  eclipse: { a: 'duration', b: 'area', name: '일식의 왕관', desc: '지속시간 +30%, 공격 범위 +10%', color: '#e8c87a' },
-  sage: { a: 'wisdom', b: 'magnet', name: '현자의 돌', desc: '경험치 획득 +25%, 골드 획득 +25%', color: '#7ab8ff' },
-  gambler: { a: 'luck', b: 'speed', name: '도박사의 주사위', desc: '치명타 확률 +8%, 이동 속도 +10%', color: '#7dff7a' },
+  berserk: { a: 'might', b: 'luck', name: '합격 엿', desc: '치명타 확률 +10%, 치명타 피해 3배', color: '#ff8a4a' },
+  hourglass: { a: 'haste', b: 'amount', name: '시간 관리 플래너', desc: '재사용 대기시간 -15%, 발사체 +1', color: '#6ac8f0' },
+  phoenix: { a: 'vitality', b: 'regen', name: '엄마표 홍삼', desc: '초당 체력 회복 +2, 재시험 +1회', color: '#e8504a' },
+  gale: { a: 'armor', b: 'speed', name: '체육복', desc: '방어 +2, 이동 속도 +15%', color: '#4a7ae8' },
+  compass: { a: 'magnet', b: 'area', name: '마인드맵', desc: '공격 범위 +20%, 획득 범위 2배', color: '#b89aff' },
+  eclipse: { a: 'duration', b: 'area', name: '독서실 칸막이', desc: '지속시간 +30%, 공격 범위 +10%', color: '#d8a860' },
+  sage: { a: 'wisdom', b: 'magnet', name: '전교 1등의 노트', desc: '경험치 획득 +25%, 용돈 획득 +25%', color: '#4ab87a' },
+  gambler: { a: 'luck', b: 'speed', name: '찍기 연필', desc: '치명타 확률 +8%, 이동 속도 +10%', color: '#ffd23f' },
 };
 
 export function fusableRelics(passives: Map<PassiveId, number>, relics: Set<RelicId>): RelicId[] {
@@ -305,14 +305,15 @@ export interface CharacterDef {
   armor: number;
 }
 
+// palette: H/h 머리카락, R/r 교복 상의, B 넥타이·리본, b 바지·치마
 export const CHARACTERS: CharacterDef[] = [
   {
     id: 'knight',
-    name: '레온',
-    title: '방랑 기사',
+    name: '강민',
+    title: '체육부장',
     desc: '튼튼한 몸으로 버티는 근접형. 최대 체력 +30, 방어 +1',
     weapon: 'whip',
-    palette: { H: '#9aa4b8', h: '#d0d8e4', R: '#c32a40', r: '#7c1428', B: '#3550a0', b: '#24366e' },
+    palette: { H: '#2a2228', h: '#4a3a44', R: '#2f6ad0', r: '#1f4a98', B: '#f4f4f8', b: '#1f4a98' },
     maxHp: 30,
     might: 1,
     cd: 1,
@@ -321,11 +322,11 @@ export const CHARACTERS: CharacterDef[] = [
   },
   {
     id: 'mage',
-    name: '아리아',
-    title: '견습 마법사',
-    desc: '빠른 시전의 원거리형. 재사용 대기시간 -10%, 피해량 +10%',
+    name: '서연',
+    title: '전교 1등',
+    desc: '빠른 필기의 원거리형. 재사용 대기시간 -10%, 피해량 +10%',
     weapon: 'wand',
-    palette: { H: '#5b3a9a', h: '#8a62d0', R: '#3a2a6a', r: '#24184a', B: '#7a4ac8', b: '#4e2c8a' },
+    palette: { H: '#1e1820', h: '#3e3448', R: '#2a3a6a', r: '#1c284c', B: '#d83a4a', b: '#3a4a7a', long: true },
     maxHp: -10,
     might: 1.1,
     cd: 0.9,
@@ -334,11 +335,11 @@ export const CHARACTERS: CharacterDef[] = [
   },
   {
     id: 'hunter',
-    name: '카이',
-    title: '그림자 사냥꾼',
-    desc: '날렵하게 치고 빠지는 유격형. 이동 속도 +15%',
+    name: '준호',
+    title: '지각 대장',
+    desc: '매일 아침 전력 질주로 단련된 유격형. 이동 속도 +15%',
     weapon: 'orbit',
-    palette: { H: '#2f6b3a', h: '#4f9a5a', R: '#2a4a2a', r: '#183018', B: '#6b4a2a', b: '#4a321a' },
+    palette: { H: '#7a4a2a', h: '#a8703a', R: '#5a6878', r: '#3e4a58', B: '#3a9a5a', b: '#34343e' },
     maxHp: 0,
     might: 1,
     cd: 1,
@@ -347,11 +348,11 @@ export const CHARACTERS: CharacterDef[] = [
   },
   {
     id: 'berserker',
-    name: '브론',
-    title: '북방 전사',
+    name: '태식',
+    title: '유도부 주장',
     desc: '묵직한 한 방의 투척형. 피해량 +15%, 최대 체력 +10, 이동 속도 -5%',
     weapon: 'axe',
-    palette: { H: '#c84a2a', h: '#e87a4a', R: '#5a3a2a', r: '#3a2418', B: '#8a2a2a', b: '#5a1a1a' },
+    palette: { H: '#262222', h: '#3e3838', R: '#f2eee2', r: '#c8c0ae', B: '#1a1a1e', b: '#e4ddcc' },
     maxHp: 10,
     might: 1.15,
     cd: 1,
@@ -360,11 +361,11 @@ export const CHARACTERS: CharacterDef[] = [
   },
   {
     id: 'frostmage',
-    name: '세린',
-    title: '서리 마녀',
+    name: '하린',
+    title: '꼼꼼한 반장',
     desc: '적의 발을 묶는 통제형. 재사용 대기시간 -5%, 최대 체력 -5',
     weapon: 'frost',
-    palette: { H: '#d8f4ff', h: '#ffffff', R: '#2a6a9a', r: '#184a70', B: '#4aa0d8', b: '#2a70a8' },
+    palette: { H: '#4a2e20', h: '#6e4a34', R: '#8a2a3a', r: '#5e1a28', B: '#ffd36b', b: '#4a2a3a', long: true },
     maxHp: -5,
     might: 1,
     cd: 0.95,
@@ -373,11 +374,11 @@ export const CHARACTERS: CharacterDef[] = [
   },
   {
     id: 'lampkeeper',
-    name: '노아',
-    title: '등불지기',
-    desc: '원혼을 부리는 추적형. 피해량 +5%, 이동 속도 +5%',
+    name: '지우',
+    title: '다꾸 장인',
+    desc: '포스트잇을 부리는 추적형. 피해량 +5%, 이동 속도 +5%',
     weapon: 'spirit',
-    palette: { H: '#3a3a4a', h: '#5a5a70', R: '#6a8a3a', r: '#4a6a28', B: '#3a4a3a', b: '#283428' },
+    palette: { H: '#e88ab0', h: '#ffb8d0', R: '#f8d8e4', r: '#d8a8bc', B: '#ff6aa8', b: '#6a6a8a', long: true },
     maxHp: 0,
     might: 1.05,
     cd: 1,
@@ -386,11 +387,11 @@ export const CHARACTERS: CharacterDef[] = [
   },
   {
     id: 'bomber',
-    name: '고든',
-    title: '광산 폭파공',
-    desc: '광역을 날려버리는 폭발형. 최대 체력 +20, 이동 속도 -5%',
+    name: '동현',
+    title: '이번 주 주번',
+    desc: '칠판지우개를 터는 광역형. 최대 체력 +20, 이동 속도 -5%',
     weapon: 'bomb',
-    palette: { H: '#e8b030', h: '#ffd860', R: '#6a4a2a', r: '#4a321a', B: '#8a6a3a', b: '#5a4424' },
+    palette: { H: '#3a2a1e', h: '#5a4230', R: '#4a7a3a', r: '#32562a', B: '#f4f4f8', b: '#34343e' },
     maxHp: 20,
     might: 1,
     cd: 1,
@@ -410,14 +411,14 @@ export interface MetaDef {
 }
 
 export const META: Record<MetaId, MetaDef> = {
-  might: { name: '힘', icon: 'might', desc: '피해량 +5%', max: 5, base: 120 },
-  hp: { name: '체력', icon: 'vitality', desc: '최대 체력 +10', max: 5, base: 100 },
-  speed: { name: '민첩', icon: 'speed', desc: '이동 속도 +4%', max: 3, base: 150 },
-  magnet: { name: '자력', icon: 'magnet', desc: '획득 범위 +15%', max: 3, base: 100 },
-  growth: { name: '성장', icon: 'growth', desc: '경험치 획득 +8%', max: 5, base: 140 },
-  gold: { name: '탐욕', icon: 'gold', desc: '골드 획득 +15%', max: 4, base: 110 },
-  reroll: { name: '변덕', icon: 'reroll', desc: '선택지 새로고침 +1회', max: 3, base: 200 },
-  revive: { name: '부활', icon: 'revive', desc: '쓰러지면 한 번 되살아납니다', max: 1, base: 900 },
+  might: { name: '집중력 특강', icon: 'might', desc: '피해량 +5%', max: 5, base: 120 },
+  hp: { name: '체력 단련반', icon: 'vitality', desc: '최대 체력 +10', max: 5, base: 100 },
+  speed: { name: '줄넘기 교실', icon: 'speed', desc: '이동 속도 +4%', max: 3, base: 150 },
+  magnet: { name: '이해력 특강', icon: 'magnet', desc: '획득 범위 +15%', max: 3, base: 100 },
+  growth: { name: '암기법 특강', icon: 'growth', desc: '경험치 획득 +8%', max: 5, base: 140 },
+  gold: { name: '용돈 협상술', icon: 'gold', desc: '용돈 획득 +15%', max: 4, base: 110 },
+  reroll: { name: '찍기 비법', icon: 'reroll', desc: '선택지 다시 고르기 +1회', max: 3, base: 200 },
+  revive: { name: '재시험 신청', icon: 'revive', desc: '쓰러지면 한 번 다시 일어납니다', max: 1, base: 900 },
 };
 
 export function metaCost(id: MetaId, level: number) {
@@ -445,10 +446,10 @@ export interface ChoiceView {
 
 export function describeChoice(c: Choice, weapons: Map<WeaponId, number>, passives: Map<PassiveId, number>): ChoiceView {
   if (c.kind === 'heal') {
-    return { name: '구운 닭다리', icon: 'heal', color: '#ff9a6a', desc: '체력을 40 회복합니다.', tag: '회복', level: 0, max: 0 };
+    return { name: '바나나우유', icon: 'heal', color: '#ffd84a', desc: '체력을 40 회복합니다.', tag: '회복', level: 0, max: 0 };
   }
   if (c.kind === 'gold') {
-    return { name: '금화 주머니', icon: 'gold', color: '#ffd04a', desc: '골드 25를 얻습니다.', tag: '골드', level: 0, max: 0 };
+    return { name: '비상금', icon: 'gold', color: '#ffd04a', desc: '용돈 25원을 받습니다.', tag: '용돈', level: 0, max: 0 };
   }
   if (c.kind === 'fuse') {
     const r = RELICS[c.id];
@@ -457,7 +458,7 @@ export function describeChoice(c: Choice, weapons: Map<WeaponId, number>, passiv
       icon: `relic-${c.id}`,
       color: r.color,
       desc: r.desc,
-      tag: '유물 합성',
+      tag: '꿀템 합성',
       level: 0,
       max: 0,
       hint: `${PASSIVES[r.a].name} + ${PASSIVES[r.b].name}`,
@@ -465,7 +466,7 @@ export function describeChoice(c: Choice, weapons: Map<WeaponId, number>, passiv
   }
   if (c.kind === 'limit') {
     return {
-      name: `${WEAPONS[c.id].name} 초월`,
+      name: `${WEAPONS[c.id].name} 심화 학습`,
       icon: c.id,
       color: '#ffd36b',
       desc: LIMIT_DESC,
@@ -479,14 +480,14 @@ export function describeChoice(c: Choice, weapons: Map<WeaponId, number>, passiv
     let hint: string | undefined;
     if (c.nextLevel === def.maxLevel) {
       hint = passives.has(def.evo.passive)
-        ? `진화 준비 완료 · 보물 상자에서 「${def.evo.name}」`
-        : `진화 조건: ${PASSIVES[def.evo.passive].name}`;
+        ? `각성 준비 완료 · 족보를 얻으면 「${def.evo.name}」`
+        : `각성 조건: ${PASSIVES[def.evo.passive].name}`;
       const next = new Map(weapons).set(c.id, def.maxLevel);
       const syns = SYNERGIES.filter((s) => s.parts.includes(c.id) && synergyReady(s, next));
-      if (syns.length) hint += ` · 공명 ${syns.map((s) => `「${s.name}」`).join(' ')} 발동`;
+      if (syns.length) hint += ` · 콤보 ${syns.map((s) => `「${s.name}」`).join(' ')} 발동`;
     } else if (c.nextLevel === 1) {
       const owned = SYNERGIES.filter((s) => s.parts.includes(c.id) && s.parts.some((w) => w !== c.id && weapons.has(w)));
-      if (owned.length) hint = `공명 재료 · ${owned.map((s) => `「${s.name}」`).join(' ')}`;
+      if (owned.length) hint = `콤보 재료 · ${owned.map((s) => `「${s.name}」`).join(' ')}`;
     }
     return {
       name: def.name,
@@ -502,8 +503,8 @@ export function describeChoice(c: Choice, weapons: Map<WeaponId, number>, passiv
   const def = PASSIVES[c.id];
   const evoFor = (Object.keys(WEAPONS) as WeaponId[]).find((w) => WEAPONS[w].evo.passive === c.id && weapons.has(w));
   const relic = (Object.values(RELICS) as RelicDef[]).find((r) => r.a === c.id || r.b === c.id);
-  let hint = evoFor && c.nextLevel === 1 ? `「${WEAPONS[evoFor].name}」 진화 재료` : undefined;
-  if (!hint && relic && c.nextLevel === def.maxLevel) hint = `유물 「${relic.name}」 합성 재료`;
+  let hint = evoFor && c.nextLevel === 1 ? `「${WEAPONS[evoFor].name}」 각성 재료` : undefined;
+  if (!hint && relic && c.nextLevel === def.maxLevel) hint = `꿀템 「${relic.name}」 합성 재료`;
   return {
     name: def.name,
     icon: c.id,

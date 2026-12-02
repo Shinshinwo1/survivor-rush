@@ -1,7 +1,7 @@
 import './style.css';
 import fontUrl from 'galmuri/dist/Galmuri11-Bold.woff2?url';
 import { isMusicOn, isSfxOn, setMusic, setSfx, sfx, startMusic, stopMusic, unlockAudio } from './audio';
-import { Game, VICTORY_TIME, type ChestReward, type HudState, type RunResult } from './game';
+import { BOSS_TIMES, Game, VICTORY_TIME, type ChestReward, type HudState, type RunResult } from './game';
 import { heroPortrait, iconUrl } from './sprites';
 import {
   CHARACTERS,
@@ -68,25 +68,28 @@ app.innerHTML = `
       </div>
       <div class="hud-center">
         <div class="clock">00:00</div>
-        <div class="boss-bar" hidden><span>죽음의 사신</span><div><i></i></div></div>
+        <div class="boss-bar" hidden><span class="boss-name"></span><div><i></i></div></div>
       </div>
       <div class="hud-right">
         <div class="counter"><img src="${iconUrl('gold')}" alt="" /><b class="gold-count">0</b></div>
-        <div class="counter kills-row"><span class="skull">☠</span><b class="kill-count">0</b></div>
-        <button class="icon-btn pause-btn" aria-label="일시정지">❚❚</button>
+        <div class="counter kills-row"><img src="${iconUrl('kills')}" alt="" /><b class="kill-count">0</b></div>
+        <button class="icon-btn pause-btn" aria-label="쉬는 시간">❚❚</button>
       </div>
     </div>
   </div>
 
   <section class="screen title-screen">
     <div class="title-wrap">
-      <p class="eyebrow">NIGHT SURVIVOR</p>
-      <h1><span>밤의</span> 생존자</h1>
-      <p class="lead">끝없이 몰려오는 어둠의 무리 속에서 새벽까지 버텨라.<br />공격은 자동, 당신은 살아남기만 하면 된다.</p>
+      <div class="board">
+        <p class="eyebrow">HIGH SCHOOL SURVIVOR</p>
+        <h1><span>시험</span> 격파</h1>
+        <p class="lead">쏟아지는 숙제와 쪽지시험을 뚫고 방학까지 버텨라.<br />중간고사, 기말고사, 그리고 수능을 때려 부숴라!</p>
+        <p class="date">D-10분 · 방학까지</p>
+      </div>
       <div class="menu">
-        <button class="btn primary big start-btn">게임 시작</button>
-        <button class="btn shop-btn"><img src="${iconUrl('gold')}" alt="" />강화 상점 <b class="title-gold"></b></button>
-        <button class="btn book-btn"><img src="${iconUrl('synergy')}" alt="" />조합 도감</button>
+        <button class="btn primary big start-btn">등교하기</button>
+        <button class="btn shop-btn"><img src="${iconUrl('gold')}" alt="" />학원 등록 <b class="title-gold"></b></button>
+        <button class="btn book-btn"><img src="${iconUrl('synergy')}" alt="" />콤보 노트</button>
         <div class="toggles">
           <button class="chip sfx-toggle"></button>
           <button class="chip music-toggle"></button>
@@ -99,8 +102,8 @@ app.innerHTML = `
 
   <section class="screen select-screen" hidden>
     <div class="panel wide">
-      <p class="eyebrow">CHOOSE YOUR HERO</p>
-      <h2>생존자를 선택하세요</h2>
+      <p class="eyebrow">CHOOSE YOUR STUDENT</p>
+      <h2>오늘의 주인공은?</h2>
       <div class="heroes"></div>
       <button class="btn ghost back-btn">돌아가기</button>
     </div>
@@ -108,8 +111,8 @@ app.innerHTML = `
 
   <section class="screen shop-screen" hidden>
     <div class="panel wide">
-      <p class="eyebrow">PERMANENT UPGRADES</p>
-      <h2>강화 상점</h2>
+      <p class="eyebrow">AFTER-SCHOOL ACADEMY</p>
+      <h2>학원 등록</h2>
       <p class="wallet"><img src="${iconUrl('gold')}" alt="" /><b class="shop-gold">0</b></p>
       <div class="shop-grid"></div>
       <button class="btn ghost back-btn">돌아가기</button>
@@ -118,8 +121,8 @@ app.innerHTML = `
 
   <section class="screen book-screen" hidden>
     <div class="panel wide">
-      <p class="eyebrow">RECIPES</p>
-      <h2>조합 도감</h2>
+      <p class="eyebrow">STUDY NOTES</p>
+      <h2>콤보 노트</h2>
       <div class="book"></div>
       <button class="btn ghost back-btn">돌아가기</button>
     </div>
@@ -128,11 +131,11 @@ app.innerHTML = `
   <section class="screen modal levelup-screen" hidden>
     <div class="panel wide">
       <p class="eyebrow blue">LEVEL UP</p>
-      <h2>강화를 선택하세요</h2>
+      <h2>무엇을 챙길까?</h2>
       <div class="choices"></div>
       <div class="levelup-foot">
         <button class="btn ghost small reroll-btn"></button>
-        <span class="hint"><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> 선택 · <kbd>R</kbd> 새로고침</span>
+        <span class="hint"><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> 선택 · <kbd>R</kbd> 다시 고르기</span>
       </div>
     </div>
   </section>
@@ -140,21 +143,22 @@ app.innerHTML = `
   <section class="screen modal chest-screen" hidden>
     <div class="panel chest-panel">
       <div class="chest-rays"></div>
-      <p class="eyebrow gold">TREASURE</p>
-      <h2 class="chest-title">보물 상자</h2>
+      <p class="eyebrow gold">SECRET NOTES</p>
+      <h2 class="chest-title">족보 획득</h2>
       <div class="rewards"></div>
-      <button class="btn primary chest-btn">받기</button>
+      <button class="btn primary chest-btn">외웠다!</button>
     </div>
   </section>
 
   <section class="screen modal pause-screen" hidden>
     <div class="panel wide">
-      <h2>일시정지</h2>
+      <p class="eyebrow">PAUSED</p>
+      <h2>쉬는 시간</h2>
       <div class="pause-cols">
         <div>
-          <h3>무기</h3>
+          <h3>필기구</h3>
           <div class="slots big pause-weapons"></div>
-          <h3>패시브</h3>
+          <h3>소지품</h3>
           <div class="slots big pause-passives"></div>
           <div class="pause-combos"></div>
         </div>
@@ -168,21 +172,22 @@ app.innerHTML = `
         <button class="chip music-toggle"></button>
       </div>
       <div class="btn-row">
-        <button class="btn primary resume-btn">계속하기</button>
-        <button class="btn ghost quit-btn">포기하고 메뉴로</button>
+        <button class="btn primary resume-btn">수업 복귀</button>
+        <button class="btn ghost quit-btn">조퇴하기</button>
       </div>
     </div>
   </section>
 
   <section class="screen modal end-screen" hidden>
-    <div class="panel wide">
+    <div class="panel wide report">
+      <div class="grade"></div>
       <p class="eyebrow end-eyebrow"></p>
       <h2 class="end-title"></h2>
       <div class="stats"></div>
       <div class="damage-table"></div>
       <p class="best end-best"></p>
       <div class="btn-row two">
-        <button class="btn primary retry-btn">다시 도전</button>
+        <button class="btn primary retry-btn">재도전</button>
         <button class="btn ghost menu-btn">메인 메뉴</button>
       </div>
     </div>
@@ -237,7 +242,7 @@ syncToggles();
 // ---------- title ----------
 function renderTitle() {
   $('.title-gold').textContent = save.gold.toLocaleString();
-  $('.best').textContent = save.best ? `최고 기록 · ${fmt(save.best.time)} 생존 · ${save.best.kills.toLocaleString()} 처치` : '';
+  $('.best').textContent = save.best ? `최고 기록 · ${fmt(save.best.time)} 생존 · ${save.best.kills.toLocaleString()}개 격파` : '';
 }
 renderTitle();
 
@@ -283,7 +288,7 @@ function renderHeroes() {
         <span class="hero-title">${c.title}</span>
         <strong>${c.name}</strong>
         <span class="hero-desc">${c.desc}</span>
-        <span class="hero-weapon"><img src="${iconUrl(c.weapon)}" alt="" />시작 무기 · ${w.name}</span>
+        <span class="hero-weapon"><img src="${iconUrl(c.weapon)}" alt="" />주무기 · ${w.name}</span>
       </div>`;
     btn.addEventListener('click', () => startRun(c));
     wrap.appendChild(btn);
@@ -309,7 +314,7 @@ function renderShop() {
         <span>${def.desc}</span>
         <div class="pips">${Array.from({ length: def.max }, (_, i) => `<i class="${i < lv ? 'on' : ''}"></i>`).join('')}</div>
       </div>
-      <button class="btn small buy" ${maxed || save.gold < cost ? 'disabled' : ''}>${maxed ? '최대' : `<img src="${iconUrl('gold')}" alt="" />${cost}`}</button>`;
+      <button class="btn small buy" ${maxed || save.gold < cost ? 'disabled' : ''}>${maxed ? '수강 완료' : `<img src="${iconUrl('gold')}" alt="" />${cost}`}</button>`;
     card.querySelector('button')!.addEventListener('click', () => {
       if (maxed || save.gold < cost) return;
       save.gold -= cost;
@@ -342,7 +347,7 @@ function synergyRecipe(sy: (typeof SYNERGIES)[number]) {
     triple ? 'synergy3' : 'synergy',
     sy.name,
     sy.desc,
-    triple ? '#ffd36b' : '#7cc8ff',
+    triple ? '#e8a020' : '#3a7ad8',
     sy.lore,
   );
 }
@@ -351,7 +356,7 @@ function renderBook() {
     .map((id) => {
       const w = WEAPONS[id];
       const pa = PASSIVES[w.evo.passive];
-      return recipe(id, `${w.name} LV8`, w.evo.passive, pa.name, id, `★ ${w.evo.name}`, w.evo.desc, '#ffd36b');
+      return recipe(id, `${w.name} LV8`, w.evo.passive, pa.name, id, `★ ${w.evo.name}`, w.evo.desc, '#e8a020');
     })
     .join('');
   const syn = SYNERGIES.filter((sy) => sy.parts.length === 2).map(synergyRecipe).join('');
@@ -363,12 +368,12 @@ function renderBook() {
     })
     .join('');
   $('.book').innerHTML = `
-    <h3>무기 진화 <em>보물 상자를 열면 진화</em></h3>${evo}
-    <h3>공명 <em>두 무기가 모두 최대 레벨이면 자동 발동</em></h3>${syn}
-    <h3>삼중 공명 <em>세 무기가 모두 최대 레벨이면 자동 발동 · 2개 공명과 중복 적용</em></h3>${syn3}
-    <h3>유물 합성 <em>레벨업·보물 상자에서 합성</em></h3>${rel}
-    <h3>초월 <em>더 강화할 것이 없을 때</em></h3>
-    <div class="recipe" style="--c:#ffd36b"><div class="recipe-out">${ico('limit')}<span><strong>무기 초월</strong><small>최대 레벨 무기 ${LIMIT_DESC}</small></span></div></div>`;
+    <h3>필기구 각성 <em>족보를 얻으면 각성</em></h3>${evo}
+    <h3>콤보 <em>두 필기구가 모두 최대 레벨이면 자동 발동</em></h3>${syn}
+    <h3>트리플 콤보 <em>세 필기구가 모두 최대 레벨이면 자동 발동 · 2개 콤보와 중복 적용</em></h3>${syn3}
+    <h3>꿀템 합성 <em>레벨업·족보에서 합성</em></h3>${rel}
+    <h3>심화 학습 <em>더 공부할 것이 없을 때</em></h3>
+    <div class="recipe" style="--c:#e8a020"><div class="recipe-out">${ico('limit')}<span><strong>심화 학습</strong><small>최대 레벨 필기구 ${LIMIT_DESC}</small></span></div></div>`;
 }
 
 // ---------- run ----------
@@ -393,6 +398,7 @@ const killCount = $('.kill-count');
 const goldCount = $('.gold-count');
 const bossBar = $('.boss-bar');
 const bossFill = $('.boss-bar i');
+const bossName = $('.boss-name');
 
 interface SlotItem {
   icon: string;
@@ -423,7 +429,10 @@ game.onHud = (h) => {
   killCount.textContent = h.kills.toLocaleString();
   goldCount.textContent = h.gold.toLocaleString();
   bossBar.hidden = h.boss < 0;
-  if (h.boss >= 0) bossFill.style.width = `${h.boss * 100}%`;
+  if (h.boss >= 0) {
+    bossFill.style.width = `${h.boss * 100}%`;
+    bossName.textContent = h.bossName;
+  }
   const key = JSON.stringify([h.weapons, h.passives, h.relics]);
   if (key !== lastHudKey) {
     lastHudKey = key;
@@ -482,7 +491,7 @@ game.onLevelUp = (choices) => {
     wrap.appendChild(btn);
   });
   const rr = $<HTMLButtonElement>('.reroll-btn');
-  rr.innerHTML = `<img src="${iconUrl('reroll')}" alt="" />새로고침 ${game.rerolls}`;
+  rr.innerHTML = `<img src="${iconUrl('reroll')}" alt="" />다시 고르기 ${game.rerolls}`;
   rr.disabled = game.rerolls <= 0;
   show('levelup');
 };
@@ -504,7 +513,7 @@ $('.reroll-btn').addEventListener('click', () => {
 // ---------- chest ----------
 game.onChest = (rewards: ChestReward[]) => {
   const evo = rewards.some((r) => r.evo);
-  $('.chest-title').textContent = evo ? '무기 진화!' : rewards.length > 1 ? '전설의 보물 상자' : '보물 상자';
+  $('.chest-title').textContent = evo ? '필기구 각성!' : rewards.length > 1 ? '전설의 족보' : '족보 획득';
   screens.chest.classList.toggle('evo', evo);
   const wrap = $('.rewards');
   wrap.innerHTML = rewards
@@ -541,14 +550,14 @@ function togglePause(force?: boolean) {
     const syns = SYNERGIES.filter((sy) => lastHud!.synergies.includes(sy.id)).map(
       (sy) =>
         sy.parts.length === 3
-          ? `<li style="--c:#ffd36b">${ico('synergy3')}<span><strong>삼중 공명 · ${sy.name}</strong><small>${sy.desc}</small></span></li>`
-          : `<li style="--c:#7cc8ff">${ico('synergy')}<span><strong>공명 · ${sy.name}</strong><small>${sy.desc}</small></span></li>`,
+          ? `<li style="--c:#e8a020">${ico('synergy3')}<span><strong>트리플 콤보 · ${sy.name}</strong><small>${sy.desc}</small></span></li>`
+          : `<li style="--c:#3a7ad8">${ico('synergy')}<span><strong>콤보 · ${sy.name}</strong><small>${sy.desc}</small></span></li>`,
     );
     const limits = lastHud.weapons
       .filter(([, , , l]) => l > 0)
-      .map(([id, , , l]) => `<li style="--c:#ffd36b">${ico('limit')}<span><strong>${WEAPONS[id].name} 초월 ★${l}/${LIMIT_MAX}</strong><small>피해량 +${Math.round(l * LIMIT_BONUS * 100)}%</small></span></li>`);
+      .map(([id, , , l]) => `<li style="--c:#e8a020">${ico('limit')}<span><strong>${WEAPONS[id].name} 심화 학습 ★${l}/${LIMIT_MAX}</strong><small>피해량 +${Math.round(l * LIMIT_BONUS * 100)}%</small></span></li>`);
     const all = [...syns, ...relics, ...limits];
-    $('.pause-combos').innerHTML = all.length ? `<h3>조합 효과</h3><ul class="combo-list">${all.join('')}</ul>` : '';
+    $('.pause-combos').innerHTML = all.length ? `<h3>콤보 · 꿀템</h3><ul class="combo-list">${all.join('')}</ul>` : '';
     $('.stat-list').innerHTML = game.stats.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
   }
 }
@@ -563,6 +572,22 @@ $('.quit-btn').addEventListener('click', () => {
 });
 
 // ---------- end ----------
+function gradeFor(r: RunResult) {
+  if (r.victory) return 'A+';
+  if (r.time >= 540) return 'A';
+  if (r.time >= 360) return 'B';
+  if (r.time >= 180) return 'C';
+  if (r.time >= 60) return 'D';
+  return 'F';
+}
+
+function endTitle(time: number) {
+  if (time >= BOSS_TIMES[2]) return '수능에 깔렸다…';
+  if (time >= BOSS_TIMES[1]) return '기말고사에 깔렸다…';
+  if (time >= BOSS_TIMES[0]) return '중간고사에 깔렸다…';
+  return '숙제에 깔렸다…';
+}
+
 game.onEnd = (r: RunResult) => {
   stopMusic();
   hud.hidden = true;
@@ -571,17 +596,20 @@ game.onEnd = (r: RunResult) => {
   save.gold += r.gold;
   persist();
 
-  $('.end-eyebrow').textContent = r.victory ? 'DAWN HAS COME' : 'YOU HAVE FALLEN';
-  $('.end-title').textContent = r.victory ? '새벽이 밝았다!' : '어둠에 삼켜졌다';
+  const grade = gradeFor(r);
+  $('.end-eyebrow').textContent = r.victory ? "SCHOOL'S OUT" : 'REPORT CARD';
+  $('.end-title').textContent = r.victory ? '방학이다!' : endTitle(r.time);
+  $('.grade').textContent = grade;
+  $('.grade').dataset.grade = grade[0];
   screens.end.classList.toggle('victory', r.victory);
   $('.stats').innerHTML = `
-    <div><span>생존 시간</span><b>${fmt(r.time)}</b></div>
-    <div><span>처치 수</span><b>${r.kills.toLocaleString()}</b></div>
+    <div><span>버틴 시간</span><b>${fmt(r.time)}</b></div>
+    <div><span>격파 수</span><b>${r.kills.toLocaleString()}</b></div>
     <div><span>도달 레벨</span><b>${r.level}</b></div>
-    <div class="gold-stat"><span>획득 골드</span><b><img src="${iconUrl('gold')}" alt="" />${r.gold.toLocaleString()}</b></div>`;
+    <div class="gold-stat"><span>받은 용돈</span><b><img src="${iconUrl('gold')}" alt="" />${r.gold.toLocaleString()}</b></div>`;
   const max = Math.max(1, ...r.damage.map(([, d]) => d));
   $('.damage-table').innerHTML = r.damage.length
-    ? `<h3>무기별 피해량</h3>` +
+    ? `<h3>필기구별 피해량</h3>` +
       r.damage
         .map(
           ([id, d]) => `

@@ -30,18 +30,24 @@ interface EnemyDef {
   color: string;
 }
 
+// 내부 id는 그대로 두고 학교 테마로 보여준다:
+// bat 쪽지시험 · zombie 밀린 숙제 · skeleton 문제집 · ghost 졸음 · witch 학생주임 · slime 잔소리(분열)
+// knight 지각 알람시계(돌진) · golem 참고서 탑(엘리트) · reaper 시험(보스: 중간고사 → 기말고사 → 수능)
 const ENEMY_DEFS: Record<EnemyKind, EnemyDef> = {
-  bat: { r: 11, hp: 6, speed: 92, dmg: 3, xp: 1, knock: 1, color: '#7a4fb0' },
-  zombie: { r: 14, hp: 20, speed: 50, dmg: 6, xp: 2, knock: 0.8, color: '#6e9a55' },
-  skeleton: { r: 13, hp: 34, speed: 74, dmg: 10, xp: 3, knock: 0.9, color: '#e8e2d0' },
-  ghost: { r: 13, hp: 26, speed: 128, dmg: 8, xp: 3, knock: 1.2, color: '#cdeef8' },
-  witch: { r: 13, hp: 40, speed: 62, dmg: 6, xp: 5, knock: 0.8, color: '#b070ff' },
-  slime: { r: 15, hp: 30, speed: 58, dmg: 7, xp: 2, knock: 0.9, color: '#5adf8a' },
-  slimeling: { r: 9, hp: 9, speed: 92, dmg: 4, xp: 1, knock: 1.1, color: '#5adf8a' },
-  knight: { r: 15, hp: 95, speed: 52, dmg: 14, xp: 6, knock: 0.3, color: '#8a94a8' },
-  golem: { r: 28, hp: 320, speed: 46, dmg: 15, xp: 25, knock: 0.15, color: '#b0a090' },
+  bat: { r: 11, hp: 6, speed: 92, dmg: 3, xp: 1, knock: 1, color: '#f4f1e6' },
+  zombie: { r: 14, hp: 20, speed: 50, dmg: 6, xp: 2, knock: 0.8, color: '#f4f1e6' },
+  skeleton: { r: 13, hp: 34, speed: 74, dmg: 10, xp: 3, knock: 0.9, color: '#e8742a' },
+  ghost: { r: 13, hp: 26, speed: 128, dmg: 8, xp: 3, knock: 1.2, color: '#cbbcf2' },
+  witch: { r: 13, hp: 40, speed: 62, dmg: 6, xp: 5, knock: 0.8, color: '#2f8a5a' },
+  slime: { r: 15, hp: 30, speed: 58, dmg: 7, xp: 2, knock: 0.9, color: '#ffffff' },
+  slimeling: { r: 9, hp: 9, speed: 92, dmg: 4, xp: 1, knock: 1.1, color: '#ffffff' },
+  knight: { r: 15, hp: 95, speed: 52, dmg: 14, xp: 6, knock: 0.3, color: '#e03a3a' },
+  golem: { r: 28, hp: 320, speed: 46, dmg: 15, xp: 25, knock: 0.15, color: '#3a6ad8' },
   reaper: { r: 34, hp: 3000, speed: 76, dmg: 25, xp: 150, knock: 0, color: '#ff2a3d' },
 };
+
+export const BOSS_NAMES = ['중간고사', '기말고사', '수능'];
+const BOSS_SUBS = ['시험 범위: 1단원 ~ 3단원', '시험 범위: 교과서 전 범위', '12년 공부의 마지막 관문'];
 
 interface Enemy {
   id: number;
@@ -67,6 +73,7 @@ interface Enemy {
   dash: number;
   dx: number;
   dy: number;
+  tier: number;
 }
 
 interface Projectile {
@@ -199,6 +206,7 @@ export interface HudState {
   kills: number;
   gold: number;
   boss: number;
+  bossName: string;
   weapons: [WeaponId, number, boolean, number][];
   passives: [PassiveId, number][];
   relics: RelicId[];
@@ -230,8 +238,12 @@ export interface RunConfig {
 export const VICTORY_TIME = 600;
 const MAX_ENEMIES = 420;
 const CELL = 64;
-const BOSS_TIMES = [180, 360, 540];
+export const BOSS_TIMES = [180, 360, 540];
 const DECOR_CHUNK = 360;
+type DecorKind = 'desk' | 'books' | 'plant' | 'lamp';
+
+const CHALK = ['#ffffff', '#ffd8e4', '#d8ecff', '#fff4b0'];
+const BEAM_EVO = '#9ad8ff';
 
 const glowCache = new Map<string, HTMLCanvasElement>();
 function glow(color: string): HTMLCanvasElement {
@@ -256,40 +268,50 @@ function hash2(x: number, y: number) {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
 }
 
+// 교실 마룻바닥: 엇갈려 깔린 긴 나무 판자 (256px 타일이 끊김 없이 반복되도록 가장자리를 감싼다)
 function buildGround(): HTMLCanvasElement {
   const S = 256;
   const c = document.createElement('canvas');
   c.width = c.height = S;
   const g = c.getContext('2d')!;
   const px = 4;
-  const base = ['#1a2418', '#1c2719', '#1e291b', '#19221a', '#1b2618'];
-  for (let y = 0; y < S / px; y++) {
-    for (let x = 0; x < S / px; x++) {
-      const h = hash2(x * 7 + 3, y * 13 + 1);
-      g.fillStyle = base[Math.floor(h * base.length)];
-      g.fillRect(x * px, y * px, px, px);
-    }
+  const rowH = 32;
+  const woods = ['#86603e', '#8e6644', '#80593a', '#926a48', '#896240'];
+  const fill = (x: number, y: number, w: number, h: number, col: string) => {
+    g.fillStyle = col;
+    g.fillRect(x, y, w, h);
+    g.fillRect(x - S, y, w, h);
+  };
+  for (let row = 0; row < S / rowH; row++) {
+    const y0 = row * rowH;
+    const first = Math.floor(hash2(row, 7) * 16) * 16;
+    const seams = hash2(row, 9) > 0.4 ? [first, (first + 112 + Math.floor(hash2(row, 11) * 3) * 16) % S] : [first];
+    seams.sort((a, b) => a - b);
+    seams.forEach((start, b) => {
+      const end = b + 1 < seams.length ? seams[b + 1] : seams[0] + S;
+      fill(start, y0, end - start, rowH, woods[Math.floor(hash2(row * 5 + b, 3) * woods.length)]);
+      for (let i = 0; i < 9; i++) {
+        const gx = start + Math.floor(hash2(row * 13 + b, i) * ((end - start) / px)) * px;
+        const gy = y0 + 4 + Math.floor(hash2(i, row * 7 + b) * ((rowH - 10) / 2)) * 2;
+        const gl = (5 + Math.floor(hash2(i + 3, row + b) * 12)) * px;
+        fill(gx, gy, Math.min(gl, end - gx), 2, 'rgba(58,32,16,0.3)');
+      }
+      if (hash2(row, b + 40) > 0.6) {
+        const kx = start + 16 + Math.floor(hash2(row, b + 50) * ((end - start - 32) / px)) * px;
+        fill(kx, y0 + 12, px * 2, px, 'rgba(58,32,16,0.45)');
+      }
+      fill(start, y0, px, rowH - px, '#4a2e1a');
+    });
+    g.fillStyle = '#4a2e1a';
+    g.fillRect(0, y0 + rowH - px, S, px);
+    g.fillStyle = 'rgba(255,232,196,0.14)';
+    g.fillRect(0, y0, S, 2);
   }
-  for (let i = 0; i < 70; i++) {
-    const x = Math.floor(hash2(i, 91) * (S / px)) * px;
-    const y = Math.floor(hash2(i, 37) * (S / px)) * px;
-    g.fillStyle = hash2(i, 5) > 0.5 ? '#2a3c24' : '#24331f';
-    g.fillRect(x, y, px, px * 2);
-    g.fillRect(x - px, y + px, px, px);
-    g.fillRect(x + px, y, px, px);
-  }
-  for (let i = 0; i < 14; i++) {
-    const x = Math.floor(hash2(i, 191) * (S / px)) * px;
-    const y = Math.floor(hash2(i, 137) * (S / px)) * px;
-    g.fillStyle = '#262c28';
-    g.fillRect(x, y, px * 2, px);
-    g.fillStyle = '#1a1f1c';
-    g.fillRect(x, y + px, px * 2, px);
-  }
-  for (let i = 0; i < 6; i++) {
+  // stray eraser crumbs and pencil shavings
+  for (let i = 0; i < 10; i++) {
     const x = Math.floor(hash2(i, 311) * (S / px)) * px;
     const y = Math.floor(hash2(i, 277) * (S / px)) * px;
-    g.fillStyle = i % 2 ? '#6a3a5a' : '#7a6a3a';
+    g.fillStyle = i % 3 === 0 ? '#e8a0a8' : i % 3 === 1 ? '#d8cfc0' : '#e8c070';
     g.fillRect(x, y, px, px);
   }
   return c;
@@ -438,11 +460,12 @@ export class Game {
     this.flash = 0;
     this.revives = cfg.meta.revive;
     this.rerolls = 2 + cfg.meta.reroll;
-    this.banner = { text: '살아남아라', sub: '새벽까지 10분', life: 2.6, color: '#ffd36b' };
+    this.banner = { text: '시험을 격파하라!', sub: '방학까지 10분 · 중간고사 · 기말고사 · 수능', life: 2.8, color: '#ffe46a' };
     this.running = true;
     this.paused = false;
     this.ended = false;
     setIntensity(0);
+    sfx.bell();
     this.emitHud();
   }
 
@@ -483,7 +506,7 @@ export class Game {
   private fuse(id: RelicId) {
     this.relics.add(id);
     if (id === 'phoenix') this.revives++;
-    this.banner = { text: '유물 합성!', sub: RELICS[id].name, life: 2.4, color: RELICS[id].color };
+    this.banner = { text: '꿀템 합성!', sub: RELICS[id].name, life: 2.4, color: RELICS[id].color };
     this.flash = 0.4;
     sfx.evolve();
   }
@@ -494,7 +517,7 @@ export class Game {
       if (synergyReady(syn, this.weapons)) {
         this.synergies.add(syn.id);
         const triple = syn.parts.length === 3;
-        this.banner = { text: `${triple ? '삼중 공명' : '공명'} · ${syn.name}`, sub: syn.lore, life: triple ? 3.4 : 2.8, color: triple ? '#ffd36b' : '#7cc8ff' };
+        this.banner = { text: `${triple ? '트리플 콤보' : '콤보'} · ${syn.name}`, sub: syn.lore, life: triple ? 3.4 : 2.8, color: triple ? '#ffd36b' : '#8ad0ff' };
         this.flash = 0.4;
         sfx.evolve();
       }
@@ -731,7 +754,7 @@ export class Game {
     p.hp = p.maxHp * 0.6;
     p.iframes = 2.5;
     this.nova(p.x, p.y, 320, 9999, '#ffe9a0');
-    this.banner = { text: '부활!', sub: '빛이 당신을 다시 일으켰다', life: 2.4, color: '#ffe9a0' };
+    this.banner = { text: '재시험!', sub: '한 번 더 기회가 주어졌다', life: 2.4, color: '#ffe9a0' };
     sfx.evolve();
   }
 
@@ -774,6 +797,7 @@ export class Game {
   private emitHud() {
     const boss = this.enemies.find((e) => e.kind === 'reaper' && !e.dead);
     this.onHud({
+      bossName: boss ? BOSS_NAMES[boss.tier] : '',
       hp: this.player.hp,
       maxHp: this.player.maxHp,
       level: this.level,
@@ -845,6 +869,7 @@ export class Game {
       dash: 0,
       dx: 0,
       dy: 0,
+      tier: 0,
     };
     this.enemies.push(e);
     return e;
@@ -875,17 +900,19 @@ export class Game {
         const a = (i / n) * Math.PI * 2;
         this.spawnEnemy(kind, this.player.x + Math.cos(a) * d, this.player.y + Math.sin(a) * d);
       }
-      const label = { bat: '박쥐 떼가 몰려온다', skeleton: '해골 군단이 포위한다', ghost: '원혼들이 깨어난다' }[kind as 'bat'];
-      this.banner = { text: label, sub: '포위망을 뚫어라', life: 2.2, color: '#ff8a7a' };
+      const label = { bat: '쪽지시험이 쏟아진다', skeleton: '문제집 군단이 포위한다', ghost: '5교시 졸음이 몰려온다' }[kind as 'bat'];
+      this.banner = { text: label, sub: '포위망을 뚫어라', life: 2.2, color: '#ff9a8a' };
     }
 
     if (this.bossIdx < BOSS_TIMES.length && t >= BOSS_TIMES[this.bossIdx]) {
       this.bossIdx++;
       const boss = this.spawnEnemy('reaper');
+      boss.tier = this.bossIdx - 1;
       boss.maxHp = boss.hp = ENEMY_DEFS.reaper.hp * this.bossIdx * (1 + t / 240);
       boss.speed = ENEMY_DEFS.reaper.speed + this.bossIdx * 8;
-      this.banner = { text: '죽음의 사신', sub: `${this.bossIdx}번째 심판이 다가온다`, life: 3, color: '#ff4a5a' };
+      this.banner = { text: `${BOSS_NAMES[boss.tier]} 시작!`, sub: BOSS_SUBS[boss.tier], life: 3, color: '#ff4a5a' };
       this.shake = 12;
+      sfx.bell();
       sfx.boss();
       setIntensity(2);
     } else if (t > 60 && this.bossIdx === 0) {
@@ -1078,9 +1105,10 @@ export class Game {
     if (e.hp <= 0) this.killEnemy(e);
   }
 
-  private spriteFor(kind: EnemyKind): Sprite {
+  private spriteFor(e: Enemy): Sprite {
     const s = sprites();
-    return s[kind];
+    if (e.kind === 'reaper') return [s.reaper, s.reaper2, s.reaper3][e.tier] ?? s.reaper;
+    return s[e.kind];
   }
 
   private killEnemy(e: Enemy) {
@@ -1088,7 +1116,7 @@ export class Game {
     this.kills++;
     sfx.kill();
     const def = ENEMY_DEFS[e.kind];
-    const spr = this.spriteFor(e.kind);
+    const spr = this.spriteFor(e);
     this.fx.push({ kind: 'corpse', x: e.x, y: e.y, life: 0.18, max: 0.18, dir: 0, len: 0, r: 0, color: '', seed: 0, sprite: spr.white[0], flip: e.face });
     const n = e.kind === 'reaper' ? 60 : e.kind === 'golem' ? 24 : 7;
     for (let i = 0; i < n && this.particles.length < 800; i++) {
@@ -1101,7 +1129,7 @@ export class Game {
         vy: Math.sin(a) * s - 40,
         life: 0.5 + Math.random() * 0.3,
         max: 0.8,
-        color: Math.random() < 0.6 ? def.color : '#8a1a2a',
+        color: Math.random() < 0.6 ? def.color : Math.random() < 0.5 ? '#f4efe2' : '#9ab0d8',
         size: 2 + Math.random() * 3,
         grav: 260,
         glow: false,
@@ -1114,7 +1142,7 @@ export class Game {
     if (e.kind === 'reaper') {
       this.pickups.push(this.mkPickup(e.x, e.y, 'chest', 3));
       for (let i = 0; i < 12; i++) this.pickups.push(this.mkPickup(e.x + (Math.random() - 0.5) * 80, e.y + (Math.random() - 0.5) * 80, 'coin', 5));
-      this.banner = { text: '사신 처치!', sub: '전설의 보물 상자를 획득하세요', life: 3, color: '#ffd36b' };
+      this.banner = { text: `${BOSS_NAMES[e.tier]} 격파!`, sub: '전설의 족보를 획득하세요', life: 3, color: '#ffd36b' };
       this.shake = 18;
       this.flash = 0.8;
       setIntensity(1);
@@ -1311,7 +1339,7 @@ export class Game {
               if (evo) this.lifesteal(1);
             }
           });
-          this.fx.push({ kind: 'slash', x: p.x, y, life: 0.2, max: 0.2, dir, len, r: half, color: evo ? '#ff3a5a' : '#ffd8d0', seed: i });
+          this.fx.push({ kind: 'slash', x: p.x, y, life: 0.2, max: 0.2, dir, len, r: half, color: evo ? '#f0b860' : '#bfe4ff', seed: i });
         });
         sfx.whip();
       }
@@ -1502,7 +1530,7 @@ export class Game {
         this.hitEnemy(e, dmg, x, y, 90, 'beam');
       });
     }
-    this.fx.push({ kind: 'beam', x, y, life: evo ? 0.3 : 0.25 * this.durMult, max: evo ? 0.3 : 0.25 * this.durMult, dir: a, len, r: width, color: evo ? '#ffe9a0' : '#fff6c0', seed: 0 });
+    this.fx.push({ kind: 'beam', x, y, life: evo ? 0.3 : 0.25 * this.durMult, max: evo ? 0.3 : 0.25 * this.durMult, dir: a, len, r: width, color: evo ? BEAM_EVO : '#ff4050', seed: 0 });
   }
 
   private updateBombs(dt: number) {
@@ -1511,11 +1539,11 @@ export class Game {
       b.t += dt;
       if (b.t < b.dur) continue;
       this.query(b.tx, b.ty, b.r, (e) => this.hitEnemy(e, b.dmg, b.tx, b.ty, 300, 'bomb'));
-      this.fx.push({ kind: 'nova', x: b.tx, y: b.ty, life: 0.35, max: 0.35, dir: 0, len: 0, r: b.r, color: '#ffb060', seed: 0 });
+      this.fx.push({ kind: 'nova', x: b.tx, y: b.ty, life: 0.35, max: 0.35, dir: 0, len: 0, r: b.r, color: '#ffffff', seed: 0 });
       for (let k = 0; k < (b.mini ? 8 : 18) && this.particles.length < 800; k++) {
         const a = Math.random() * Math.PI * 2;
         const s = 80 + Math.random() * 260;
-        this.particles.push({ x: b.tx, y: b.ty, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.45, max: 0.45, color: Math.random() < 0.5 ? '#ffd060' : '#ff6a30', size: 3 + Math.random() * 3, grav: 0, glow: true });
+        this.particles.push({ x: b.tx, y: b.ty, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.5, max: 0.5, color: CHALK[Math.floor(Math.random() * CHALK.length)], size: 3 + Math.random() * 4, grav: 0, glow: true });
       }
       if (this.synergies.has('napalm') && !b.mini) {
         const dur = 2 * this.durMult;
@@ -1537,11 +1565,11 @@ export class Game {
 
   private strike(tx: number, ty: number, r: number, dmg: number, src: WeaponId) {
     this.query(tx, ty, r, (e) => this.hitEnemy(e, dmg, tx, ty, 120, src));
-    this.fx.push({ kind: 'bolt', x: tx, y: ty, life: 0.28, max: 0.28, dir: 0, len: 0, r, color: '#d9c2ff', seed: Math.random() * 1000 });
+    this.fx.push({ kind: 'bolt', x: tx, y: ty, life: 0.28, max: 0.28, dir: 0, len: 0, r, color: '#ffe46a', seed: Math.random() * 1000 });
     for (let k = 0; k < 10 && this.particles.length < 800; k++) {
       const a = Math.random() * Math.PI * 2;
       const s = 80 + Math.random() * 200;
-      this.particles.push({ x: tx, y: ty, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.3, max: 0.3, color: '#e8d8ff', size: 2, grav: 0, glow: true });
+      this.particles.push({ x: tx, y: ty, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.3, max: 0.3, color: '#fff2a0', size: 2, grav: 0, glow: true });
     }
   }
 
@@ -1625,7 +1653,7 @@ export class Game {
           pr.vy += ((dy / d) * pr.speed0 - pr.vy) * k;
         }
         if (this.particles.length < 700 && Math.random() < 0.5) {
-          this.particles.push({ x: pr.x, y: pr.y, vx: 0, vy: -20, life: 0.3, max: 0.3, color: pr.evo ? '#e8ffb0' : '#8aff7a', size: 3, grav: 0, glow: true });
+          this.particles.push({ x: pr.x, y: pr.y, vx: 0, vy: -20, life: 0.3, max: 0.3, color: this.synergies.has('ghostfire') ? '#d8ff4a' : pr.evo ? '#ffc0e0' : '#fff0a0', size: 3, grav: 0, glow: true });
         }
       } else if (pr.kind === 'cross') {
         const f = pr.speed0 * (1 - (2 * pr.age) / pr.span);
@@ -1640,7 +1668,7 @@ export class Game {
       pr.y += pr.vy * dt;
       pr.life -= dt;
       if (pr.kind === 'orb' && this.particles.length < 700 && Math.random() < 0.6) {
-        this.particles.push({ x: pr.x, y: pr.y, vx: 0, vy: 0, life: 0.18, max: 0.18, color: pr.evo ? '#ffe9a0' : '#7cc8ff', size: 3, grav: 0, glow: true });
+        this.particles.push({ x: pr.x, y: pr.y, vx: 0, vy: 0, life: 0.18, max: 0.18, color: pr.evo ? '#ffe9a0' : '#9ab8e8', size: 2, grav: 0, glow: true });
       }
       if (pr.pierce <= 0) continue;
       this.query(pr.x, pr.y, pr.r, (e) => {
@@ -1693,11 +1721,11 @@ export class Game {
             x: z.x + Math.cos(a) * d,
             y: z.y + Math.sin(a) * d * 0.7,
             vx: (Math.random() - 0.5) * 20,
-            vy: -40 - Math.random() * 60,
+            vy: -20 - Math.random() * 40,
             life: 0.5,
             max: 0.5,
-            color: Math.random() < 0.5 ? '#ffb040' : z.evo ? '#ff3a6a' : '#ff6a20',
-            size: 3 + Math.random() * 3,
+            color: z.evo ? (Math.random() < 0.5 ? '#ff8ad0' : '#8ae8ff') : Math.random() < 0.5 ? '#fff27a' : '#d8ff5a',
+            size: 2 + Math.random() * 3,
             grav: 0,
             glow: true,
           });
@@ -1782,7 +1810,7 @@ export class Game {
         this.relics.add(id);
         if (id === 'phoenix') this.revives++;
         anyEvo = true;
-        rewards.push({ icon: `relic-${id}`, name: `유물 합성 · ${RELICS[id].name}`, desc: RELICS[id].desc, color: RELICS[id].color, evo: true });
+        rewards.push({ icon: `relic-${id}`, name: `꿀템 합성 · ${RELICS[id].name}`, desc: RELICS[id].desc, color: RELICS[id].color, evo: true });
         continue;
       }
       const ups: (['w', WeaponId] | ['p', PassiveId])[] = [];
@@ -1803,7 +1831,7 @@ export class Game {
         }
       } else {
         this.gold += 60;
-        rewards.push({ icon: 'gold', name: '금화 더미', desc: '골드 +60', color: '#ffd04a', evo: false });
+        rewards.push({ icon: 'gold', name: '두둑한 용돈', desc: '용돈 +60원', color: '#ffd04a', evo: false });
       }
     }
     if (anyEvo) sfx.evolve();
@@ -1814,7 +1842,7 @@ export class Game {
 
   private dust(x: number, y: number) {
     if (this.particles.length > 700) return;
-    this.particles.push({ x: x + (Math.random() - 0.5) * 10, y, vx: (Math.random() - 0.5) * 20, vy: -10, life: 0.4, max: 0.4, color: '#3a4632', size: 3, grav: 0, glow: false });
+    this.particles.push({ x: x + (Math.random() - 0.5) * 10, y, vx: (Math.random() - 0.5) * 20, vy: -10, life: 0.4, max: 0.4, color: '#a07a56', size: 3, grav: 0, glow: false });
   }
 
   private updateParticles(dt: number) {
@@ -1851,7 +1879,7 @@ export class Game {
     const ctx = this.ctx;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.imageSmoothingEnabled = false;
-    ctx.fillStyle = '#10160f';
+    ctx.fillStyle = '#2a1c12';
     ctx.fillRect(0, 0, this.w, this.h);
 
     const sx = (Math.random() - 0.5) * this.shake;
@@ -1923,23 +1951,24 @@ export class Game {
   }
 
   private drawDecals() {
+    // 지우개 가루와 찢어진 종이 조각
     const ctx = this.ctx;
     for (const d of this.decals) {
-      ctx.globalAlpha = Math.min(1, d.life / 2) * 0.55;
-      ctx.fillStyle = '#4a0e18';
+      ctx.globalAlpha = Math.min(1, d.life / 2) * 0.6;
       const px = 3;
       for (let i = 0; i < 6; i++) {
         const a = hash2(Math.floor(d.seed), i) * Math.PI * 2;
         const rr = hash2(i, Math.floor(d.seed)) * d.r;
-        const s = (1 + Math.floor(hash2(i + 9, Math.floor(d.seed)) * 3)) * px;
+        const s = (1 + Math.floor(hash2(i + 9, Math.floor(d.seed)) * 2)) * px;
+        ctx.fillStyle = i % 3 === 0 ? '#f0a8b0' : '#e8e2d2';
         ctx.fillRect(Math.round((d.x + Math.cos(a) * rr) / px) * px, Math.round((d.y + Math.sin(a) * rr * 0.6) / px) * px, s, s);
       }
     }
     ctx.globalAlpha = 1;
   }
 
-  private decorItems(): { x: number; y: number; kind: 'tomb' | 'tree' | 'rock' | 'candle' }[] {
-    const items: { x: number; y: number; kind: 'tomb' | 'tree' | 'rock' | 'candle' }[] = [];
+  private decorItems(): { x: number; y: number; kind: DecorKind }[] {
+    const items: { x: number; y: number; kind: DecorKind }[] = [];
     const x0 = Math.floor((this.cam.x - this.viewW / 2 - 120) / DECOR_CHUNK);
     const x1 = Math.floor((this.cam.x + this.viewW / 2 + 120) / DECOR_CHUNK);
     const y0 = Math.floor((this.cam.y - this.viewH / 2 - 120) / DECOR_CHUNK);
@@ -1949,7 +1978,7 @@ export class Game {
         const n = Math.floor(hash2(cx, cy) * 4);
         for (let i = 0; i < n; i++) {
           const h = hash2(cx * 31 + i, cy * 17 - i);
-          const kind = h < 0.38 ? 'tomb' : h < 0.6 ? 'rock' : h < 0.82 ? 'tree' : 'candle';
+          const kind: DecorKind = h < 0.38 ? 'desk' : h < 0.6 ? 'books' : h < 0.82 ? 'plant' : 'lamp';
           items.push({
             x: cx * DECOR_CHUNK + hash2(cx + i * 7, cy - 3) * DECOR_CHUNK,
             y: cy * DECOR_CHUNK + hash2(cx - 5, cy + i * 11) * DECOR_CHUNK,
@@ -1965,34 +1994,52 @@ export class Game {
     const ctx = this.ctx;
     const s = sprites();
     for (const d of this.decorItems()) {
-      const spr = d.kind === 'candle' ? s.tomb : s[d.kind];
-      ctx.fillStyle = 'rgba(0,0,0,0.3)';
+      const spr = d.kind === 'lamp' ? s.desk : s[d.kind];
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
       ctx.beginPath();
-      ctx.ellipse(d.x, d.y + spr.h / 2 - 4, spr.w * 0.4, 6, 0, 0, Math.PI * 2);
+      ctx.ellipse(d.x, d.y + spr.h / 2 - 4, spr.w * 0.45, 7, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.drawImage(spr.frames[0], Math.round(d.x - spr.w / 2), Math.round(d.y - spr.h / 2));
-      if (d.kind === 'candle') {
-        const c = s.candle;
-        ctx.drawImage(c.frames[0], Math.round(d.x + 18), Math.round(d.y + spr.h / 2 - c.h));
-        ctx.drawImage(c.frames[0], Math.round(d.x - 18 - c.w), Math.round(d.y + spr.h / 2 - c.h + 3));
+      if (d.kind === 'desk' || d.kind === 'lamp') {
+        const c = s.chair;
+        ctx.drawImage(c.frames[0], Math.round(d.x - c.w / 2 + (hash2(Math.round(d.x), 3) - 0.5) * 16), Math.round(d.y + spr.h / 2 - c.h + 14));
+      }
+      if (d.kind === 'lamp') {
+        const l = s.lamp;
+        ctx.drawImage(l.frames[0], Math.round(d.x + 6), Math.round(d.y - spr.h / 2 - l.h + 6));
       }
     }
   }
 
   private drawZones() {
+    // 형광펜 자국
     const ctx = this.ctx;
     for (const z of this.zones) {
       const a = Math.min(1, z.life / 0.4) * Math.min(1, (z.maxLife - z.life) / 0.15);
-      ctx.globalAlpha = 0.35 * a;
-      ctx.fillStyle = z.evo ? '#5a0a1a' : '#4a1a08';
+      ctx.globalAlpha = 0.3 * a;
+      ctx.fillStyle = z.evo ? '#ff5ab8' : '#f0ff3a';
       ctx.beginPath();
       ctx.ellipse(z.x, z.y, z.r, z.r * 0.7, 0, 0, Math.PI * 2);
       ctx.fill();
+      ctx.globalAlpha = 0.45 * a;
+      ctx.strokeStyle = z.evo ? '#ff8ad0' : '#f6ff6a';
+      ctx.lineCap = 'round';
+      ctx.lineWidth = Math.max(6, z.r * 0.22);
+      for (let i = -1; i <= 1; i++) {
+        const yy = z.y + i * z.r * 0.36;
+        const half = z.r * (i === 0 ? 0.78 : 0.55);
+        ctx.beginPath();
+        ctx.moveTo(z.x - half, yy + half * 0.12);
+        ctx.lineTo(z.x + half, yy - half * 0.12);
+        ctx.stroke();
+      }
+      ctx.lineCap = 'butt';
     }
     ctx.globalAlpha = 1;
   }
 
   private drawAura() {
+    // 헤드폰: 음표가 도는 소리의 결계
     const lv = this.weapons.get('aura');
     if (!lv || !this.running) return;
     const evo = this.evolved.has('aura');
@@ -2000,18 +2047,37 @@ export class Game {
     const p = this.player;
     const r = this.auraRadius(lv, evo);
     const pulse = 1 + Math.sin(this.clock * 4) * 0.03;
-    ctx.fillStyle = evo ? 'rgba(255,80,120,0.08)' : 'rgba(130,255,170,0.07)';
-    ctx.strokeStyle = evo ? 'rgba(255,120,150,0.45)' : 'rgba(150,255,180,0.4)';
+    ctx.fillStyle = evo ? 'rgba(255,120,200,0.08)' : 'rgba(110,232,192,0.07)';
+    ctx.strokeStyle = evo ? 'rgba(255,150,210,0.45)' : 'rgba(130,240,200,0.4)';
     ctx.lineWidth = 2;
+    ctx.setLineDash([10, 8]);
     ctx.beginPath();
     ctx.arc(p.x, p.y, r * pulse, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = evo ? '#ff9ab0' : '#c8ffd8';
-    const n = 10;
+    ctx.setLineDash([]);
+    const col = evo ? '#ffb0e0' : '#b8ffe4';
+    const n = 8;
     for (let i = 0; i < n; i++) {
       const a = this.clock * 0.8 + (i / n) * Math.PI * 2;
-      ctx.fillRect(Math.round(p.x + Math.cos(a) * r * pulse) - 2, Math.round(p.y + Math.sin(a) * r * pulse) - 2, 4, 4);
+      const x = Math.round(p.x + Math.cos(a) * r * pulse);
+      const y = Math.round(p.y + Math.sin(a) * r * pulse + Math.sin(this.clock * 6 + i) * 3);
+      this.drawNote(x, y, col, i % 2 === 0);
+    }
+  }
+
+  private drawNote(x: number, y: number, col: string, double: boolean) {
+    const ctx = this.ctx;
+    ctx.fillStyle = '#1a1424';
+    ctx.fillRect(x - 5, y - 1, 7, 6);
+    ctx.fillRect(x, y - 11, 4, 12);
+    ctx.fillStyle = col;
+    ctx.fillRect(x - 4, y, 5, 4);
+    ctx.fillRect(x + 1, y - 10, 2, 11);
+    ctx.fillRect(x + 1, y - 10, 5, 2);
+    if (double) {
+      ctx.fillRect(x + 6, y - 10, 2, 9);
+      ctx.fillRect(x + 3, y - 2, 5, 3);
     }
   }
 
@@ -2022,7 +2088,7 @@ export class Game {
       let spr: Sprite;
       if (pk.kind === 'gem') spr = pk.value >= 20 ? s.gemRed : pk.value >= 3 ? s.gemGreen : s.gemBlue;
       else if (pk.kind === 'coin') spr = s.coin;
-      else if (pk.kind === 'heal') spr = s.chicken;
+      else if (pk.kind === 'heal') spr = s.milk;
       else if (pk.kind === 'magnet') spr = s.magnet;
       else spr = s.chest;
       const bob = pk.vacuum ? 0 : Math.sin(pk.bob) * 2;
@@ -2034,7 +2100,7 @@ export class Game {
     const ctx = this.ctx;
     this.enemies.sort((a, b) => a.y - b.y);
     for (const e of this.enemies) {
-      const spr = this.spriteFor(e.kind);
+      const spr = this.spriteFor(e);
       const frame = Math.floor(e.anim) % spr.frames.length;
       const img = e.flash > 0 ? spr.white[frame] : spr.frames[frame];
       const bob = spr.frames.length === 1 ? Math.abs(Math.sin(e.anim)) * 2 : 0;
@@ -2103,6 +2169,7 @@ export class Game {
   }
 
   private drawOrbit() {
+    // 회전 연필
     const lv = this.weapons.get('orbit');
     if (!lv || !this.running) return;
     const evo = this.evolved.has('orbit');
@@ -2116,19 +2183,32 @@ export class Game {
       const y = p.y + Math.sin(a) * o.radius;
       ctx.save();
       ctx.translate(x, y);
-      ctx.rotate(a + Math.PI);
-      ctx.fillStyle = evo ? '#fff3c0' : '#e8ecf8';
+      ctx.rotate(a + Math.PI / 2);
+      ctx.scale(k, k);
+      ctx.fillStyle = '#1a1424';
+      ctx.fillRect(-19, -4, 30, 8);
       ctx.beginPath();
-      ctx.moveTo(18 * k, 0);
-      ctx.lineTo(0, -5 * k);
-      ctx.lineTo(-6 * k, 0);
-      ctx.lineTo(0, 5 * k);
-      ctx.closePath();
+      ctx.moveTo(10, -4);
+      ctx.lineTo(21, 0);
+      ctx.lineTo(10, 4);
       ctx.fill();
-      ctx.fillStyle = evo ? '#ffb020' : '#8a92a8';
-      ctx.fillRect(-2 * k, -5 * k, 3 * k, 10 * k);
-      ctx.fillStyle = '#6a3a1a';
-      ctx.fillRect(-9 * k, -2 * k, 7 * k, 4 * k);
+      ctx.fillStyle = '#ff8aa0';
+      ctx.fillRect(-18, -3, 4, 6);
+      ctx.fillStyle = '#c0c4d0';
+      ctx.fillRect(-14, -3, 3, 6);
+      ctx.fillStyle = evo ? '#ffe9a0' : '#ffd23f';
+      ctx.fillRect(-11, -3, 21, 6);
+      ctx.fillStyle = evo ? '#ffb020' : '#d8a020';
+      ctx.fillRect(-11, 1, 21, 2);
+      ctx.fillStyle = '#f0c890';
+      ctx.beginPath();
+      ctx.moveTo(10, -3);
+      ctx.lineTo(17, -1);
+      ctx.lineTo(17, 1);
+      ctx.lineTo(10, 3);
+      ctx.fill();
+      ctx.fillStyle = '#2a2a2a';
+      ctx.fillRect(16, -1, 3, 2);
       ctx.restore();
     }
   }
@@ -2171,117 +2251,188 @@ export class Game {
   private drawProjectiles() {
     const ctx = this.ctx;
     for (const pr of this.projectiles) {
-      if (pr.kind === 'orb' || pr.kind === 'wisp') {
-        const ghost = pr.kind === 'wisp' && this.synergies.has('ghostfire');
-        ctx.fillStyle = pr.kind === 'wisp' ? (ghost ? '#ffe2b0' : pr.evo ? '#f4ffd0' : '#d8ffc8') : pr.evo ? '#fff6d0' : '#e8f6ff';
-        ctx.beginPath();
-        ctx.arc(pr.x, pr.y, pr.r * 0.7, 0, Math.PI * 2);
-        ctx.fill();
+      if (pr.kind === 'orb') {
+        // 샤프심
+        const a = Math.atan2(pr.vy, pr.vx);
+        const len = pr.r * 2.2;
+        ctx.save();
+        ctx.translate(pr.x, pr.y);
+        ctx.rotate(a);
+        ctx.fillStyle = '#1a1424';
+        ctx.fillRect(-len - 1, -pr.r * 0.4 - 1, len * 2 + 2, pr.r * 0.8 + 2);
+        ctx.fillStyle = pr.evo ? '#ffd36b' : '#5a6070';
+        ctx.fillRect(-len, -pr.r * 0.4, len * 2, pr.r * 0.8);
+        ctx.fillStyle = pr.evo ? '#fff6d0' : '#c8d0e0';
+        ctx.fillRect(-len, -pr.r * 0.4, len * 2, Math.max(1, pr.r * 0.25));
+        ctx.restore();
+        continue;
+      }
+      if (pr.kind === 'wisp') {
+        // 포스트잇
+        const ghost = this.synergies.has('ghostfire');
+        const s = pr.r * 1.1;
+        ctx.save();
+        ctx.translate(pr.x, pr.y);
+        ctx.rotate(Math.sin(pr.age * 8) * 0.35);
+        ctx.fillStyle = '#1a1424';
+        ctx.fillRect(-s - 1, -s - 1, s * 2 + 2, s * 2 + 2);
+        ctx.fillStyle = ghost ? '#d8ff4a' : pr.evo ? '#ff8ac0' : '#ffe35a';
+        ctx.fillRect(-s, -s, s * 2, s * 2);
+        ctx.fillStyle = ghost ? '#a8d020' : pr.evo ? '#d85a98' : '#d8b030';
+        ctx.fillRect(-s, -s, s * 2, s * 0.45);
+        ctx.fillRect(-s * 0.6, s * 0.05, s * 1.2, 1.5);
+        ctx.fillRect(-s * 0.6, s * 0.45, s * 0.9, 1.5);
+        ctx.restore();
         continue;
       }
       if (pr.kind === 'ice') {
+        // 수정테이프
         const a = Math.atan2(pr.vy, pr.vx);
         ctx.save();
         ctx.translate(pr.x, pr.y);
         ctx.rotate(a);
-        ctx.fillStyle = '#0c0910';
+        ctx.fillStyle = '#1a1424';
         ctx.fillRect(-pr.r * 1.4 - 1, -pr.r * 0.45 - 1, pr.r * 2.8 + 2, pr.r * 0.9 + 2);
-        ctx.fillStyle = pr.evo ? '#ffffff' : '#bff0ff';
+        ctx.fillStyle = '#ffffff';
         ctx.fillRect(-pr.r * 1.4, -pr.r * 0.45, pr.r * 2.8, pr.r * 0.9);
-        ctx.fillStyle = '#4ac8f0';
-        ctx.fillRect(-pr.r * 1.4, 0, pr.r * 2.8, pr.r * 0.45);
+        ctx.fillStyle = pr.evo ? '#c8ecff' : '#4a9ae8';
+        ctx.fillRect(-pr.r * 1.4, pr.r * 0.1, pr.r * 2.8, pr.r * 0.35);
         ctx.restore();
         continue;
       }
+      if (pr.kind === 'cross') {
+        // 종이비행기: 날아가는 방향을 바라본다
+        const k = pr.r / 13;
+        const a = Math.atan2(pr.vy, pr.vx);
+        ctx.save();
+        ctx.translate(pr.x, pr.y);
+        ctx.rotate(a);
+        ctx.scale(k, k);
+        ctx.fillStyle = '#1a1424';
+        ctx.beginPath();
+        ctx.moveTo(17, 0);
+        ctx.lineTo(-13, -12);
+        ctx.lineTo(-7, 0);
+        ctx.lineTo(-13, 12);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = pr.evo ? '#fff3c0' : '#f8f8ff';
+        ctx.beginPath();
+        ctx.moveTo(14, 0);
+        ctx.lineTo(-11, -9);
+        ctx.lineTo(-5, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = pr.evo ? '#f0c860' : '#b8c4e0';
+        ctx.beginPath();
+        ctx.moveTo(14, 0);
+        ctx.lineTo(-11, 9);
+        ctx.lineTo(-5, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+        continue;
+      }
+      // 두꺼운 사전
       const k = pr.r / 14;
       ctx.save();
       ctx.translate(pr.x, pr.y);
       ctx.rotate(pr.spin);
       ctx.scale(k, k);
-      if (pr.kind === 'axe') {
-        ctx.fillStyle = '#0c0910';
-        ctx.fillRect(-3, -14, 6, 28);
-        ctx.fillStyle = '#8a5a2a';
-        ctx.fillRect(-2, -13, 4, 26);
-        ctx.fillStyle = '#0c0910';
-        ctx.fillRect(1, -15, 13, 14);
-        ctx.fillStyle = pr.evo ? '#ffb0b8' : '#c8ccd8';
-        ctx.fillRect(2, -14, 11, 12);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(10, -14, 3, 12);
-      } else {
-        ctx.fillStyle = '#0c0910';
-        ctx.fillRect(-4, -15, 8, 30);
-        ctx.fillRect(-12, -7, 24, 8);
-        ctx.fillStyle = pr.evo ? '#fff3c0' : '#e8f0ff';
-        ctx.fillRect(-3, -14, 6, 28);
-        ctx.fillRect(-11, -6, 22, 6);
-        ctx.fillStyle = '#ffd36b';
-        ctx.fillRect(-2, -5, 4, 4);
-      }
+      ctx.fillStyle = '#1a1424';
+      ctx.fillRect(-12, -15, 24, 30);
+      ctx.fillStyle = pr.evo ? '#ffd36b' : '#c84a3a';
+      ctx.fillRect(-11, -14, 18, 28);
+      ctx.fillStyle = pr.evo ? '#c88a1a' : '#8a2a20';
+      ctx.fillRect(-11, -14, 4, 28);
+      ctx.fillStyle = '#f4efe2';
+      ctx.fillRect(7, -13, 4, 26);
+      ctx.fillStyle = pr.evo ? '#fff8d0' : '#ffd36b';
+      ctx.fillRect(-5, -9, 10, 3);
+      ctx.fillRect(-5, 6, 10, 3);
       ctx.restore();
     }
   }
 
   private drawBombs() {
+    // 칠판지우개
     const ctx = this.ctx;
     for (const b of this.bombs) {
       const t = Math.min(1, b.t / b.dur);
       const x = b.sx + (b.tx - b.sx) * t;
       const y = b.sy + (b.ty - b.sy) * t - Math.sin(t * Math.PI) * (b.mini ? 30 : 90);
-      const s = b.mini ? 5 : 8;
+      const s = b.mini ? 5 : 9;
       ctx.fillStyle = 'rgba(0,0,0,0.3)';
       ctx.beginPath();
       ctx.ellipse(b.tx, b.ty, b.r * t * 0.4, b.r * t * 0.25, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#0c0910';
-      ctx.fillRect(Math.round(x - s - 1), Math.round(y - s - 1), s * 2 + 2, s * 2 + 2);
-      ctx.fillStyle = '#4a4a5a';
-      ctx.fillRect(Math.round(x - s), Math.round(y - s), s * 2, s * 2);
-      ctx.fillStyle = '#9a9ab0';
-      ctx.fillRect(Math.round(x - s + 2), Math.round(y - s + 2), 3, 3);
-      ctx.fillStyle = Math.floor(this.clock * 20) % 2 ? '#ffd040' : '#ff6a30';
-      ctx.fillRect(Math.round(x + s - 2), Math.round(y - s - 4), 3, 3);
+      ctx.save();
+      ctx.translate(Math.round(x), Math.round(y));
+      ctx.rotate(t * Math.PI * 2);
+      ctx.fillStyle = '#1a1424';
+      ctx.fillRect(-s - 1, -s * 0.6 - 1, s * 2 + 2, s * 1.2 + 2);
+      ctx.fillStyle = '#4a5aa8';
+      ctx.fillRect(-s, -s * 0.6, s * 2, s * 0.7);
+      ctx.fillStyle = '#8a9ae0';
+      ctx.fillRect(-s, -s * 0.6, s * 2, 2);
+      ctx.fillStyle = '#c8c8d4';
+      ctx.fillRect(-s, s * 0.1, s * 2, s * 0.5);
+      ctx.restore();
+      if (Math.random() < 0.5 && this.particles.length < 700) {
+        this.particles.push({ x, y, vx: (Math.random() - 0.5) * 30, vy: (Math.random() - 0.5) * 30, life: 0.3, max: 0.3, color: '#ffffff', size: 3, grav: 0, glow: false });
+      }
     }
   }
 
   private drawEnemyShots() {
+    // 학생주임의 분필
     const ctx = this.ctx;
     for (const s of this.enemyShots) {
-      const g = glow('rgba(255,90,210,0.9)');
+      const g = glow('rgba(255,255,235,0.55)');
       ctx.globalCompositeOperation = 'lighter';
-      ctx.drawImage(g, s.x - 22, s.y - 22, 44, 44);
+      ctx.drawImage(g, s.x - 20, s.y - 20, 40, 40);
       ctx.globalCompositeOperation = 'source-over';
-      ctx.fillStyle = '#ffd0f4';
-      ctx.fillRect(Math.round(s.x) - 3, Math.round(s.y) - 3, 6, 6);
+      ctx.save();
+      ctx.translate(Math.round(s.x), Math.round(s.y));
+      ctx.rotate(Math.atan2(s.vy, s.vx) + s.life * 10);
+      ctx.fillStyle = '#1a1424';
+      ctx.fillRect(-8, -4, 16, 8);
+      ctx.fillStyle = '#fbfbf2';
+      ctx.fillRect(-7, -3, 14, 6);
+      ctx.fillStyle = '#d8d8cc';
+      ctx.fillRect(-7, 1, 14, 2);
+      ctx.restore();
     }
   }
 
   private drawGlows() {
     const ctx = this.ctx;
+    const ghost = this.synergies.has('ghostfire');
     for (const pr of this.projectiles) {
       if (pr.kind === 'axe') continue;
       const g = glow(
         pr.kind === 'cross'
-          ? 'rgba(200,220,255,0.18)'
+          ? 'rgba(220,230,255,0.16)'
           : pr.kind === 'ice'
-            ? 'rgba(120,220,255,0.45)'
+            ? 'rgba(160,210,255,0.4)'
             : pr.kind === 'wisp'
-              ? this.synergies.has('ghostfire')
-                ? 'rgba(255,150,70,0.85)'
-                : 'rgba(130,255,110,0.85)'
+              ? ghost
+                ? 'rgba(200,255,60,0.75)'
+                : pr.evo
+                  ? 'rgba(255,130,200,0.7)'
+                  : 'rgba(255,225,90,0.7)'
               : pr.evo
-                ? 'rgba(255,220,120,0.9)'
-                : 'rgba(110,190,255,0.9)',
+                ? 'rgba(255,220,120,0.8)'
+                : 'rgba(150,180,235,0.6)',
       );
-      const s = pr.r * (pr.kind === 'cross' ? 2.6 : pr.kind === 'ice' ? 3.5 : 6);
+      const s = pr.r * (pr.kind === 'cross' ? 2.6 : pr.kind === 'ice' ? 3.5 : pr.kind === 'wisp' ? 5 : 4.5);
       ctx.drawImage(g, pr.x - s / 2, pr.y - s / 2, s, s);
     }
     for (const z of this.zones) {
       const a = Math.min(1, z.life / 0.4);
-      const flick = 0.9 + Math.sin(this.clock * 18 + z.x) * 0.1;
-      ctx.globalAlpha = a * 0.7;
-      const g = glow(z.evo ? 'rgba(255,60,90,0.8)' : 'rgba(255,120,30,0.8)');
+      const flick = 0.95 + Math.sin(this.clock * 10 + z.x) * 0.05;
+      ctx.globalAlpha = a * 0.55;
+      const g = glow(z.evo ? 'rgba(255,90,190,0.7)' : 'rgba(230,255,60,0.6)');
       const s = z.r * 2.4 * flick;
       ctx.drawImage(g, z.x - s / 2, z.y - s / 2, s, s);
     }
@@ -2298,7 +2449,7 @@ export class Game {
     }
     for (const e of this.enemies) {
       if (e.kind === 'reaper') {
-        const g = glow('rgba(255,30,60,0.7)');
+        const g = glow('rgba(255,30,60,0.6)');
         const s = 200 + Math.sin(this.clock * 5) * 20;
         ctx.drawImage(g, e.x - s / 2, e.y - s / 2, s, s);
       }
@@ -2306,19 +2457,21 @@ export class Game {
     for (const f of this.fx) {
       if (f.kind === 'ring') {
         const t = f.life / f.max;
-        ctx.strokeStyle = `rgba(124,200,255,${t})`;
+        ctx.strokeStyle = `rgba(255,230,110,${t})`;
         ctx.lineWidth = 4;
         ctx.beginPath();
         ctx.arc(this.player.x, this.player.y, f.r * (1 - t) + 10, 0, Math.PI * 2);
         ctx.stroke();
       } else if (f.kind === 'beam') {
+        // 레이저 포인터 (각성: 빔 프로젝터)
         const t = f.life / f.max;
+        const proj = f.color === BEAM_EVO;
         const ex = f.x + Math.cos(f.dir) * f.len;
         const ey = f.y + Math.sin(f.dir) * f.len;
         ctx.lineCap = 'round';
         for (const [w, col] of [
-          [f.r * 2.4, `rgba(255,210,90,${t * 0.35})`],
-          [f.r * 1.1, `rgba(255,240,170,${t * 0.8})`],
+          [f.r * 2.4, proj ? `rgba(120,200,255,${t * 0.35})` : `rgba(255,30,50,${t * 0.35})`],
+          [f.r * 1.1, proj ? `rgba(200,235,255,${t * 0.8})` : `rgba(255,90,100,${t * 0.85})`],
           [f.r * 0.4, `rgba(255,255,255,${t})`],
         ] as const) {
           ctx.strokeStyle = col;
@@ -2331,7 +2484,7 @@ export class Game {
         ctx.lineCap = 'butt';
       } else if (f.kind === 'nova') {
         const t = f.life / f.max;
-        ctx.strokeStyle = `rgba(255,240,180,${t})`;
+        ctx.strokeStyle = `rgba(255,248,220,${t})`;
         ctx.lineWidth = 10 * t;
         ctx.beginPath();
         ctx.arc(f.x, f.y, f.r * (1 - t * t), 0, Math.PI * 2);
@@ -2365,8 +2518,8 @@ export class Game {
         pts.push([f.x + jitter, y]);
       }
       for (const [w, col] of [
-        [10, `rgba(160,120,255,${t * 0.5})`],
-        [3, `rgba(255,255,255,${t})`],
+        [10, `rgba(255,200,40,${t * 0.5})`],
+        [3, `rgba(255,255,230,${t})`],
       ] as const) {
         ctx.strokeStyle = col;
         ctx.lineWidth = w;
@@ -2374,24 +2527,25 @@ export class Game {
         pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
         ctx.stroke();
       }
-      const g = glow('rgba(200,170,255,0.9)');
+      const g = glow('rgba(255,225,110,0.9)');
       const s = f.r * 3 * (0.6 + t);
       ctx.drawImage(g, f.x - s / 2, f.y - s / 2, s, s);
     }
   }
 
   private drawFireflies() {
+    // 창문 빛에 떠다니는 분필 가루
     const ctx = this.ctx;
-    const g = glow('rgba(210,255,140,0.8)');
+    const g = glow('rgba(255,250,225,0.55)');
     const W = this.viewW + 200;
     const H = this.viewH + 200;
     for (const f of this.fireflies) {
       const fx = this.cam.x - W / 2 + ((((f.x * W + Math.sin(this.clock * 0.3 + f.p) * 60 - this.cam.x * 0.15) % W) + W) % W);
       const fy = this.cam.y - H / 2 + ((((f.y * H + Math.cos(this.clock * 0.4 + f.p) * 40 - this.cam.y * 0.15) % H) + H) % H);
-      const a = 0.4 + Math.sin(this.clock * 2 + f.p * 3) * 0.4;
+      const a = 0.35 + Math.sin(this.clock * 1.5 + f.p * 3) * 0.3;
       if (a <= 0.05) continue;
       ctx.globalAlpha = a;
-      ctx.drawImage(g, fx - 8, fy - 8, 16, 16);
+      ctx.drawImage(g, fx - 6, fy - 6, 12, 12);
     }
     ctx.globalAlpha = 1;
   }
@@ -2401,10 +2555,11 @@ export class Game {
     const lw = this.light.width;
     const lh = this.light.height;
     const k = 0.5;
-    const darkness = this.running ? Math.min(0.72, 0.5 + this.time / 2500) : 0.5;
+    // 해가 지며 점점 어두워지는 교실 (야자 시간)
+    const darkness = this.running ? Math.min(0.6, 0.28 + this.time / 1900) : 0.3;
     l.globalCompositeOperation = 'source-over';
     l.clearRect(0, 0, lw, lh);
-    l.fillStyle = `rgba(6,4,18,${darkness})`;
+    l.fillStyle = `rgba(14,14,38,${darkness})`;
     l.fillRect(0, 0, lw, lh);
     l.globalCompositeOperation = 'destination-out';
 
@@ -2425,7 +2580,7 @@ export class Game {
     if (this.running || this.ended) hole(this.player.x, this.player.y, 330);
     else hole(this.cam.x, this.cam.y, 420, 0.7);
     for (const d of this.decorItems()) {
-      if (d.kind === 'candle') hole(d.x, d.y + 20, 120 + Math.sin(this.clock * 9 + d.x) * 8, 0.8);
+      if (d.kind === 'lamp') hole(d.x + 18, d.y - 10, 150 + Math.sin(this.clock * 3 + d.x) * 4, 0.85);
     }
     for (const z of this.zones) hole(z.x, z.y, z.r * 2.2, 0.9);
     for (const pr of this.projectiles) if (pr.kind !== 'axe') hole(pr.x, pr.y, pr.kind === 'wisp' ? 80 : 60, 0.5);
@@ -2491,6 +2646,7 @@ export class Game {
   }
 
   private drawBanner() {
+    // 칠판 스타일 알림판
     if (!this.banner) return;
     const b = this.banner;
     const ctx = this.ctx;
@@ -2498,24 +2654,28 @@ export class Game {
     const a = Math.min(1, b.life * 2) * Math.min(1, inT + 0.2);
     const y = this.h * 0.24;
     ctx.globalAlpha = a;
-    ctx.fillStyle = 'rgba(0,0,0,0.55)';
-    const bw = Math.min(this.w, 560);
-    ctx.fillRect(this.w / 2 - bw / 2, y - 34, bw, 72);
-    ctx.fillStyle = b.color;
-    ctx.fillRect(this.w / 2 - bw / 2, y - 34, bw, 2);
-    ctx.fillRect(this.w / 2 - bw / 2, y + 36, bw, 2);
+    const bw = Math.min(this.w - 16, 560);
+    const x0 = this.w / 2 - bw / 2;
+    ctx.fillStyle = '#7a4e2a';
+    ctx.fillRect(x0 - 6, y - 40, bw + 12, 84);
+    ctx.fillStyle = '#1a1424';
+    ctx.fillRect(x0 - 2, y - 36, bw + 4, 76);
+    ctx.fillStyle = 'rgba(38,82,62,0.96)';
+    ctx.fillRect(x0, y - 34, bw, 72);
+    ctx.fillStyle = 'rgba(255,255,255,0.05)';
+    ctx.fillRect(x0, y - 34, bw, 24);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
     const size = Math.max(22, Math.min(36, this.w / 16));
     ctx.font = `${size}px Galmuri, monospace`;
     ctx.lineWidth = 6;
-    ctx.strokeStyle = '#0c0910';
+    ctx.strokeStyle = '#163024';
     ctx.strokeText(b.text, this.w / 2, y - 6);
     ctx.fillStyle = b.color;
     ctx.fillText(b.text, this.w / 2, y - 6);
     ctx.font = '13px Galmuri, monospace';
-    ctx.fillStyle = '#d8d0c8';
+    ctx.fillStyle = '#e4efe2';
     ctx.fillText(b.sub, this.w / 2, y + 22);
     ctx.globalAlpha = 1;
   }

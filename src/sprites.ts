@@ -44,23 +44,40 @@ function sprite(frames: string[][], pal: Palette, scale: number): Sprite {
   return { frames: f, white: w, w: f[0].width, h: f[0].height };
 }
 
-// ---------- characters ----------
+// ---------- characters (교복 입은 학생) ----------
 const HERO_TOP = [
   '....HHHHH....',
   '...HHhhhHH...',
-  '...HSSSSSH...',
-  '...SSESSES...',
-  '...SSSSSSS...',
-  '....SSSSS....',
-  '..rRRBBBRRr..',
-  '.rRRBBYBBRRr.',
-  '.rRBBBBBBBRr.',
-  '.rR.BBBBB.Rr.',
-  '.r..bBBBb..r.',
+  '..HHHHHHHHH..',
+  '..HHSSSSSHH..',
+  '..HSESSSESH..',
+  '...SpSSSpS...',
+  '....SSmSS....',
+  '...rRWBWRr...',
+  '..rRRWBWRRr..',
+  '..rRRRBRRRr..',
+  '..SrRRRRRrS..',
   '....bbbbb....',
 ];
-const HERO_A = [...HERO_TOP, '....DD.DD....', '....DD.DD....', '...DDD.DDD...'];
-const HERO_B = [...HERO_TOP, '....DDDD.....', '....DD.DD....', '...DD...DD...'];
+const HERO_A = [...HERO_TOP, '....bb.bb....', '....bb.bb....', '...KKK.KKK...'];
+const HERO_B = [...HERO_TOP, '....bbbb.....', '....bb.bb....', '...KK...KK...'];
+// 긴 머리 + 치마 교복
+const HERO_LONG_TOP = [
+  '....HHHHH....',
+  '...HHhhhHH...',
+  '..HHHHHHHHH..',
+  '..HHSSSSSHH..',
+  '..HSESSSESH..',
+  '..HSpSSSpSH..',
+  '..HHSSmSSHH..',
+  '..HrRWBWRrH..',
+  '..HRRWBWRRH..',
+  '..rRRRBRRRr..',
+  '..SrRRRRRrS..',
+  '...bbbbbbb...',
+];
+const HERO_LONG_A = [...HERO_LONG_TOP, '....SS.SS....', '....WW.WW....', '...KKK.KKK...'];
+const HERO_LONG_B = [...HERO_LONG_TOP, '....SSSS.....', '....WW.WW....', '...KK...KK...'];
 
 export interface HeroPalette {
   H: string;
@@ -69,385 +86,425 @@ export interface HeroPalette {
   r: string;
   B: string;
   b: string;
+  long?: boolean;
 }
 
 export function heroSprite(p: HeroPalette): Sprite {
-  return sprite([HERO_A, HERO_B], { ...p, S: '#f2c79b', E: '#1a1020', Y: '#ffd36b', D: '#3a2a20' }, 3);
+  const { long, ...cols } = p;
+  const frames = long ? [HERO_LONG_A, HERO_LONG_B] : [HERO_A, HERO_B];
+  return sprite(frames, { ...cols, S: '#f6cfa6', E: '#1a1020', p: '#f4a49a', m: '#c8604e', W: '#f4f4f8', K: '#2a2a34' }, 3);
 }
 
-// ---------- enemies ----------
-const BAT: Palette = { P: '#3f2360', p: '#7a4fb0', R: '#ff4040' };
-const ZOMBIE: Palette = { G: '#6e9a55', g: '#4c7038', Y: '#f0e060', T: '#7a5a3a', t: '#5a3f28', N: '#3a4a6a', k: '#1a1a1a' };
-const SKELETON: Palette = { W: '#e8e2d0', w: '#a8a090', k: '#141018', R: '#ff5040' };
-const GHOST: Palette = { C: '#cdeef8', c: '#86c4dc', k: '#20304a' };
-const GOLEM: Palette = { S: '#8a7a6a', s: '#5e5248', L: '#b0a090', O: '#ffb030', m: '#5a7a3a' };
-const REAPER: Palette = { k: '#1a0c16', K: '#3a2036', R: '#ff2a3d' };
-const SLIME: Palette = { G: '#5adf8a', g: '#2a9a5a', W: '#d8ffe8', k: '#0c2a18' };
-const KNIGHT: Palette = { S: '#5a6478', s: '#3a4254', L: '#8a94a8', R: '#ff3a4a', P: '#5a2a7a', k: '#141018' };
-const WITCH: Palette = { P: '#4a2a7a', p: '#2e1850', g: '#7cc068', Y: '#ffe040', H: '#6a4a2a', O: '#ff5ad0' };
+// ---------- enemies (학교생활의 적들) ----------
+const PAPER: Palette = { W: '#f4f1e6', w: '#c8c2ae', l: '#8aa4d4', k: '#1a1424', R: '#e8383f' };
+const WORKBOOK: Palette = { O: '#e8742a', o: '#a84a1a', Y: '#fff0a0', W: '#f4efe2', k: '#1a1424', R: '#ff3a3a' };
+const SLEEPY: Palette = { C: '#cbbcf2', c: '#8a78c8', k: '#2a2048', z: '#ffffff', p: '#ff9ab8' };
+const BOOKS: Palette = { B: '#3a6ad8', b: '#24449a', G: '#3aa860', g: '#226a3a', R: '#d84a3a', r: '#8a2a20', P: '#9a5ad8', p: '#5e3496', W: '#f4efe2', k: '#1a1424', Y: '#ffd23f' };
+const NAG: Palette = { W: '#ffffff', w: '#b8c0d0', R: '#e8383f', k: '#1a1424' };
+const CLOCK: Palette = { R: '#e03a3a', r: '#981e2a', Y: '#ffcf4a', W: '#fff8e8', k: '#1a1424', w: '#c8c0b0' };
+const TEACHER: Palette = { k: '#1e1a22', S: '#f2c79b', G: '#3a3a4a', g: '#bfe4ff', T: '#2f8a5a', t: '#1e5e3c', W: '#f4f4f8', P: '#2a3a5a', R: '#c83a3a' };
+
+function examPalette(header: string, headerDark: string): Palette {
+  return { W: '#f6f2e4', w: '#c8c2ae', H: header, h: headerDark, l: '#9ab0d8', k: '#1a1424', R: '#ff2a3d', r: '#e8383f' };
+}
+
+const EXAM = [
+  '.WWWWWWWWWWWWWW.',
+  'WHHHHHHHHHHHHHHw',
+  'WHWWhWWHHWWhWWHw',
+  'WHHHHHHHHHHHHHHw',
+  'WWWWWWWWWWWWWWWw',
+  'WWkkWWWWWWWWkkWw',
+  'WWWkkWWWWWWkkWWw',
+  'WWWRRkWWWWkRRWWw',
+  'WWWRRkWWWWkRRWWw',
+  'WWWWWWWWWWWWWWWw',
+  'WWkWkWkWkWkWkWWw',
+  'WWWkWkWkWkWkWWWw',
+  'WlllllllWWrrrWWw',
+  'WllllllWWrWWWrWw',
+  'WlllllllWrWWWrWw',
+  'WllllllWWWrrrWWw',
+  'wwwwwwwwwwwwwwww',
+];
 
 let cache: ReturnType<typeof buildAll> | null = null;
 
 function buildAll() {
   return {
+    // 쪽지시험: 펄럭이며 날아다니는 시험지
     bat: sprite(
       [
         [
-          'P............P',
-          'PP..........PP',
-          'PpP..pppp..PpP',
-          '.PpPpppppppPp.',
-          '..PPpRppRpPP..',
-          '....pppppp....',
-          '.....p..p.....',
-          '..............',
+          'WW..........WW',
+          'WlW.WWWWWW.WlW',
+          '.WWWWkWWkWWWW.',
+          '....WWWWWW....',
+          '....WRWWRW....',
+          '....WWRRWW....',
+          '....WllllW....',
+          '....wwwwww....',
         ],
         [
           '..............',
-          '......pp......',
-          '....pRppRp....',
-          '..PPppppppPP..',
-          '.PpPppppppPpP.',
-          'PpP..pppp..PpP',
-          'PP...p..p...PP',
-          'P............P',
+          '....WWWWWW....',
+          '....WkWWkW....',
+          '.WWWWWWWWWWWW.',
+          'WlW.WRWWRW.WlW',
+          'WW..WWRRWW..WW',
+          '....WllllW....',
+          '....wwwwww....',
         ],
       ],
-      BAT,
+      PAPER,
       3,
     ),
+    // 밀린 숙제: 팔을 뻗고 쫓아오는 숙제 종이
     zombie: sprite(
       [
         [
-          '....GGGG....',
-          '...GGGGGg...',
-          '...GGYGGY...',
-          '...GGGGGg...',
-          '...GGGkkg...',
-          '....GGGg....',
-          '...TTTTTTGGG',
-          '...TtTTTT...',
-          '...TtTTTTGGG',
-          '...TtTTTT...',
-          '...NNNNNN...',
-          '...NN..NN...',
-          '...NN..NN...',
-          '..ggg..ggg..',
+          '..WWWWWWWw..',
+          '..WllllllWw.',
+          '..WWWWWWWWw.',
+          '..WkWWWWkWw.',
+          '..WkWWWWkWw.',
+          '..WWWkkWWWw.',
+          '..WllllllWkk',
+          '..WWWWWWWWw.',
+          '..WllllllWkk',
+          '..WWWWWWWWw.',
+          '..wwwwwwwww.',
+          '...kk..kk...',
+          '...kk..kk...',
+          '..kkk..kkk..',
         ],
         [
-          '....GGGG....',
-          '...GGGGGg...',
-          '...GGYGGY...',
-          '...GGGGGg...',
-          '...GGGkkg...',
-          '....GGGg....',
-          '...TTTTTTGGG',
-          '...TtTTTT...',
-          '...TtTTTTGGG',
-          '...TtTTTT...',
-          '...NNNNNN...',
-          '...NN.NN....',
-          '..NN...NN...',
-          '.ggg...ggg..',
+          '..WWWWWWWw..',
+          '..WllllllWw.',
+          '..WWWWWWWWw.',
+          '..WkWWWWkWw.',
+          '..WkWWWWkWw.',
+          '..WWWkkWWWw.',
+          '..WllllllWkk',
+          '..WWWWWWWWw.',
+          '..WllllllWkk',
+          '..WWWWWWWWw.',
+          '..wwwwwwwww.',
+          '...kk.kk....',
+          '..kk...kk...',
+          '.kkk...kkk..',
         ],
       ],
-      ZOMBIE,
+      PAPER,
       3,
     ),
+    // 문제집: 두껍고 화난 문제집
     skeleton: sprite(
       [
         [
-          '....WWWW....',
-          '...WWWWWW...',
-          '...WkkWkkW..',
-          '...WRkWRkW..',
-          '...WWWWWW...',
-          '....WkWkW...',
-          '.....ww.....',
-          '...wWWWWw...',
-          '..w.WkWk.w..',
-          '..w.WWWW.w..',
-          '....wkkw....',
-          '....w..w....',
-          '....w..w....',
-          '...ww..ww...',
+          '..OOOOOOOOW.',
+          '..OYYYYYYOWW',
+          '..OOOOOOOOWW',
+          '..OkkOOkkOWW',
+          '..OORkOkROWW',
+          '..OOOOOOOOWW',
+          '..OOkkkkOOWW',
+          '.kOOOOOOOOWk',
+          'k.OYYYYYYOWk',
+          '..OOOOOOOOW.',
+          '..oooooooo..',
+          '...kk..kk...',
+          '...kk..kk...',
+          '..kkk..kkk..',
         ],
         [
-          '....WWWW....',
-          '...WWWWWW...',
-          '...WkkWkkW..',
-          '...WRkWRkW..',
-          '...WWWWWW...',
-          '....WkWkW...',
-          '.....ww.....',
-          '...wWWWWw...',
-          '..w.WkWk.w..',
-          '..w.WWWW.w..',
-          '....wkkw....',
-          '....w.w.....',
-          '...w...w....',
-          '..ww...ww...',
+          '..OOOOOOOOW.',
+          '..OYYYYYYOWW',
+          '..OOOOOOOOWW',
+          '..OkkOOkkOWW',
+          '..OORkOkROWW',
+          '..OOOOOOOOWW',
+          '..OOkkkkOOWW',
+          '.kOOOOOOOOWk',
+          'k.OYYYYYYOWk',
+          '..OOOOOOOOW.',
+          '..oooooooo..',
+          '...kk.kk....',
+          '..kk...kk...',
+          '.kkk...kkk..',
         ],
       ],
-      SKELETON,
+      WORKBOOK,
       3,
     ),
+    // 졸음: 꾸벅꾸벅 떠다니는 졸음 귀신
     ghost: sprite(
       [
         [
-          '....CCCC....',
-          '..CCCCCCCC..',
+          '....CCCC..zz',
+          '..CCCCCCC..z',
+          '.CCCCCCCCCzz',
           '.CCCCCCCCCc.',
-          '.CCkkCCkkCc.',
-          '.CCkkCCkkCc.',
+          '.CkkkCkkkCc.',
           '.CCCCCCCCCc.',
+          '.CpCCCCCpCc.',
           '.CCCCkkCCCc.',
-          '.CCCCCCCCCc.',
-          '.CCCCCCCCCc.',
+          '.CCCCkkCCCc.',
           '.cCCCCCCCCc.',
           '.cC.cCC.cCc.',
           '.c...c...c..',
         ],
         [
-          '....CCCC....',
-          '..CCCCCCCC..',
+          '....CCCC.z..',
+          '..CCCCCCCzz.',
+          '.CCCCCCCCC.z',
           '.CCCCCCCCCc.',
-          '.CCkkCCkkCc.',
-          '.CCkkCCkkCc.',
+          '.CkkkCkkkCc.',
           '.CCCCCCCCCc.',
+          '.CpCCCCCpCc.',
           '.CCCCkkCCCc.',
-          '.CCCCCCCCCc.',
-          '.CCCCCCCCCc.',
+          '.CCCCkkCCCc.',
           '.cCCCCCCCCc.',
           '..cC.cCC.cC.',
           '...c...c...c',
         ],
       ],
-      GHOST,
+      SLEEPY,
       3,
     ),
+    // 참고서 탑 (엘리트): 쌓아 올린 책 더미
     golem: sprite(
       [
         [
-          '......SSSS......',
-          '.....SLLSSs.....',
-          '.....SOSSOs.....',
-          '.....SSSSSs.....',
-          '..mSSSSSSSSSSm..',
-          '.SLLSSSSSSSSSSs.',
-          '.SLSSSmSSSSSSSs.',
-          '.SSS.SSSSSSS.Ss.',
-          '.sSS.SSSSSSs.ss.',
-          '.ss..SSSSSSs..s.',
-          '.....SSSSSSs....',
-          '.....SSs.SSs....',
-          '....SSSs.SSSs...',
-          '....sss..ssss...',
+          '.....BBBBBBb....',
+          '.....WWWWWWb....',
+          '....GGGGGGGGg...',
+          '....GYYYYYYGg...',
+          '....WWWWWWWWg...',
+          '...RRRRRRRRRRr..',
+          '..kRkkRRRRkkRrk.',
+          '.k.RRkYRRYkRRr.k',
+          'k..RRRRRRRRRRr..',
+          '...RRRkkkkRRRr..',
+          '...WWWWWWWWWWr..',
+          '..PPPPPPPPPPPPp.',
+          '..PYYYYYYYYYYPp.',
+          '..WWWWWWWWWWWWp.',
+          '....kkk..kkk....',
+          '...kkkk..kkkk...',
         ],
       ],
-      GOLEM,
+      BOOKS,
       4,
     ),
-    reaper: sprite(
-      [
-        [
-          '.....kkkk.....',
-          '....kKKKKk....',
-          '...kKkkkkKk...',
-          '...kKkRkRkKk..',
-          '...kKkkkkKk...',
-          '...kKKkkKKk...',
-          '..kKKKKKKKKk..',
-          '..kKKKKKKKKk..',
-          '.kKKKKKKKKKKk.',
-          '.kKKKKKKKKKKk.',
-          '.kKKKKKKKKKKk.',
-          'kKKKKKKKKKKKKk',
-          'kKKKKKKKKKKKKk',
-          'kKKkKKKkKKKkKk',
-          'k.k.k.kk.k.k.k',
-        ],
-      ],
-      REAPER,
-      5,
-    ),
+    // 시험 보스: 중간고사 · 기말고사 · 수능
+    reaper: sprite([EXAM], examPalette('#3a6ad8', '#24449a'), 5),
+    reaper2: sprite([EXAM], examPalette('#8a3ad8', '#5a2496'), 5),
+    reaper3: sprite([EXAM], examPalette('#2a2430', '#ff3a4a'), 5),
+    // 학생주임: 분필을 던지는 선생님
     witch: sprite(
       [
         [
-          '.....PP.....',
-          '....PPP.....',
-          '...PPPPP....',
+          '....kkkk....',
+          '...kkkkkk...',
+          '...kSSSSk...',
+          '...GgSGgS...',
+          '...SSSSSS...',
+          '....SRRS....',
+          '..TTTWWTTT..',
+          '.TTTTWTTTT..',
+          '.TTTTWTTTSW.',
+          '.STTTTTTT...',
+          '..TTTTTTT...',
           '..PPPPPPP...',
-          'PPPPPPPPPPP.',
-          '...gggg.....',
-          '...gYgY.....',
-          '...gggg.....',
-          '..pPPPPp..O.',
-          '.pPPPPPPp.H.',
-          '.pPPPPPPp.H.',
-          '..PPPPPP..H.',
-          '..PPPPPP..H.',
-          '..pp..pp..H.',
+          '..PP...PP...',
+          '..kk...kk...',
         ],
         [
-          '.....PP.....',
-          '....PPP.....',
-          '...PPPPP....',
+          '....kkkk....',
+          '...kkkkkk.W.',
+          '...kSSSSk.S.',
+          '...GgSGgS.T.',
+          '...SSSSSS.T.',
+          '....SRRS..T.',
+          '..TTTWWTTTT.',
+          '.TTTTWTTTT..',
+          '.TTTTWTTTT..',
+          '.STTTTTTT...',
+          '..TTTTTTT...',
           '..PPPPPPP...',
-          'PPPPPPPPPPP.',
-          '...gggg.....',
-          '...gYgY.....',
-          '...gggg...O.',
-          '..pPPPPp..H.',
-          '.pPPPPPPp.H.',
-          '.pPPPPPPp.H.',
-          '..PPPPPP..H.',
-          '..PPPPPP....',
-          '..p.pp.p....',
+          '..PP...PP...',
+          '..kk...kk...',
         ],
       ],
-      WITCH,
+      TEACHER,
       3,
     ),
-
+    // 잔소리: 터지면 둘로 쪼개지는 말풍선
     slime: sprite(
       [
         [
-          '....GGGG....',
-          '..GGWWGGGG..',
-          '.GGWWGGGGGg.',
-          '.GGGkGGkGGg.',
-          'GGGGkGGkGGGg',
-          'GGGGGGGGGGGg',
-          'gGGGGGGGGGgg',
-          '.gggggggggg.',
+          '..WWWWWWWW..',
+          '.WWWRWWRWWW.',
+          'WWWWRWWRWWWw',
+          'WWWWRWWRWWWw',
+          'WWWWWWWWWWWw',
+          'WWWWRWWRWWWw',
+          '.wWWWWWWWWw.',
+          '..wwWWwwww..',
+          '...WW.......',
+          '..W.........',
         ],
         [
           '............',
-          '....GGGG....',
-          '.GGGWWGGGGg.',
-          'GGGWWGGGGGGg',
-          'GGGGkGGkGGGg',
-          'GGGGkGGkGGGg',
-          'gGGGGGGGGGgg',
-          'gggggggggggg',
+          '..WWWWWWWW..',
+          '.WWWRWWRWWW.',
+          'WWWWRWWRWWWw',
+          'WWWWWWWWWWWw',
+          'WWWWRWWRWWWw',
+          'wWWWWWWWWWWw',
+          '.wwwWWwwwww.',
+          '...WW.......',
+          '..W.........',
         ],
       ],
-      SLIME,
+      NAG,
       3,
     ),
     slimeling: sprite(
       [
-        ['..GGG..', '.GWGGg.', 'GGkGkGg', 'GGGGGGg', '.ggggg.'],
-        ['.......', '..GGG..', 'GWGGGGg', 'GGkGkGg', 'ggggggg'],
+        ['.WWWWW.', 'WWWWWWw', 'WkWkWkw', 'WWWWWWw', '.wWwww.', '.W.....'],
+        ['.......', '.WWWWW.', 'WWWWWWw', 'WkWkWkw', 'wWWwwww', '.W.....'],
       ],
-      SLIME,
+      NAG,
       3,
     ),
+    // 지각 알람시계: 울리면 돌진
     knight: sprite(
       [
         [
-          '....SSSS....',
-          '...SLLLSs...',
-          '...SkRkRs...',
-          '...SSSSSs...',
-          '.PPsSSSSsPP.',
-          'PPSLLSSSSsPP',
-          'P.SLSSSSSs.P',
-          'L.SSSSSSSs.L',
-          'L..sSSSSs..L',
-          'L..SSs.SSs.L',
-          '...SS..SS...',
-          '..sss..sss..',
+          '.YY......YY.',
+          'YYYY.kk.YYYY',
+          '.YRRRRRRRRY.',
+          '.RRWWWWWWRR.',
+          'RRWWWkWWWWRr',
+          'RWkkWkWkkWWr',
+          'RWWWWkkkWWWr',
+          'RWWWWWWWWWWr',
+          'RRWWkkkkWWRr',
+          '.RRWWWWWWRr.',
+          '..rrrrrrrr..',
+          '..kk....kk..',
         ],
         [
-          '....SSSS....',
-          '...SLLLSs...',
-          '...SkRkRs...',
-          '...SSSSSs...',
-          '.PPsSSSSsPP.',
-          'PPSLLSSSSsPP',
-          'P.SLSSSSSs.P',
-          'L.SSSSSSSs.L',
-          'L..sSSSSs..L',
-          'L..SSs.SS..L',
-          '..SS....SS..',
-          '.sss....sss.',
+          'YY........YY',
+          'YYYY.kk.YYYY',
+          '.YRRRRRRRRY.',
+          '.RRWWWWWWRR.',
+          'RRWWWkWWWWRr',
+          'RWkkWkWkkWWr',
+          'RWWWWkkkWWWr',
+          'RWWWWWWWWWWr',
+          'RRWWkkkkWWRr',
+          '.RRWWWWWWRr.',
+          '..rrrrrrrr..',
+          '.kk......kk.',
         ],
       ],
-      KNIGHT,
+      CLOCK,
       3,
     ),
 
     // ---------- pickups / props ----------
-    gemBlue: gem('#bfe6ff', '#4aa8ff', '#2860c0'),
-    gemGreen: gem('#d8ffd0', '#4adf6a', '#1f8a3a'),
-    gemRed: gem('#ffd0d8', '#ff4a6a', '#a01a3a'),
+    gemBlue: star('#d8ecff', '#5aa8ff', '#2860c0'),
+    gemGreen: star('#e0ffd8', '#4adf6a', '#1f8a3a'),
+    gemRed: star('#ffe0e4', '#ff4a6a', '#a01a3a'),
     coin: sprite([['.YYYY.', 'YYyyYY', 'YyYYYY', 'YyYYYY', 'YYyyYY', '.YYYY.']], { Y: '#ffd04a', y: '#c88a1a' }, 2),
-    chicken: sprite(
-      [['...BBBB..', '..BBBBBB.', '.BBbBBBBB', 'WWBBBBBBB', 'WW.BBBBB.', '....BBB..']],
-      { B: '#c9783a', b: '#f0b070', W: '#f1e6d2' },
-      3,
-    ),
+    milk: sprite([MILK], MILK_PAL, 3),
+    // 족보: 빛나는 비밀 노트
     chest: sprite(
       [
         [
-          '.BBBBBBBBBB.',
-          'BbbbbbbbbbbB',
-          'BbYYYYYYYYbB',
-          'BYYYYYYYYYYB',
-          'BBBBBYYBBBBB',
-          'BbbbbYkbbbbB',
-          'BbbbbYYbbbbB',
-          'BbbbbbbbbbbB',
-          'BYYYYYYYYYYB',
-          'BBBBBBBBBBBB',
+          'BBBBBBBBBBBW',
+          'BYYBBBBBBYYW',
+          'BYBBWWWWBBYW',
+          'BBBBWkkWBBBW',
+          'BBBBWWWWBBBW',
+          'BBBBWkkWBBBW',
+          'BBBBWWWWBBBW',
+          'BYBBBBBBBBYW',
+          'BYYBBBBBBYYW',
+          'BBBBBBBBBBBW',
+          '.WWWWWWWWWWW',
         ],
       ],
-      { B: '#7a4a1f', b: '#a8682c', Y: '#ffcf4a', k: '#2a1a0a' },
+      { B: '#4a2a8a', Y: '#ffcf4a', W: '#f4efe2', k: '#2a1a4a' },
       3,
     ),
     magnet: sprite([MAGNET], { R: '#ff4d5e', W: '#e8e8f0' }, 3),
-    tomb: sprite(
-      [['..SSSS..', '.SLLLLs.', 'SLLkkLLs', 'SLkkkkLs', 'SLLkkLLs', 'SLLkkLLs', 'SLLLLLLs', 'SLLLLLLs', 'ssssssss', 'gggggggg']],
-      { S: '#6a6e78', L: '#8a8e98', k: '#4a4e58', s: '#4a4e58', g: '#2e4a2a' },
-      4,
-    ),
-    tree: sprite(
+    desk: sprite(
       [
         [
-          '..t.....t..',
-          '..t..t..t..',
-          '...t.t.t...',
-          't...ttt...t',
-          '.t...t...t.',
-          '..t..t..t..',
-          '...t.t.t...',
-          '....ttt....',
-          '.....t.....',
-          '.....t.....',
-          '.....T.....',
-          '....TTT....',
-          '....TTT....',
-          '...TTTTT...',
+          'TTTTTTTTTTTTTT',
+          'TttttttttttttT',
+          'TTTTTTTTTTTTTT',
+          'MMMMMMMMMMMMMM',
+          'M.BBBGGGRRR..M',
+          'MMMMMMMMMMMMMM',
+          'M............M',
+          'M............M',
+          'M............M',
+          'm............m',
         ],
       ],
-      { t: '#3a2a22', T: '#4a3428' },
-      5,
+      { T: '#d8a868', t: '#e8c088', M: '#8a909c', m: '#5a606c', B: '#3a6ad8', G: '#3aa860', R: '#d84a3a' },
+      4,
     ),
-    rock: sprite([['..SSSS...', '.SLLLSSs.', 'SLLSSSSss', 'SSSSSSsss', '.sssssss.']], { S: '#4a5058', L: '#6a7078', s: '#363a42' }, 4),
-    candle: sprite(
-      [['...Y...', '..YOY..', '..YOY..', '...W...', '..WWW..', '..WWW..', '..WWW..', '.kkkkk.']],
-      { Y: '#ffe070', O: '#ff9030', W: '#e8e0d0', k: '#5a4a3a' },
+    chair: sprite(
+      [['.TTTTTT.', '.TttttT.', '.TTTTTT.', '.M....M.', 'TTTTTTTT', 'tttttttt', '.M....M.', '.M....M.', '.M....M.', '.m....m.']],
+      { T: '#c89858', t: '#a87838', M: '#8a909c', m: '#5a606c' },
+      4,
+    ),
+    plant: sprite(
+      [
+        [
+          '..G.G..G..',
+          '.GGgG.GgG.',
+          'GgGGGGGGgG',
+          '.GGgGGgGG.',
+          '..GGgGGG..',
+          '...GGGG...',
+          '..PPPPPP..',
+          '..pPPPPp..',
+          '...PPPP...',
+          '...pppp...',
+        ],
+      ],
+      { G: '#4ab85a', g: '#2a7a3a', P: '#c8683a', p: '#8a4422' },
+      4,
+    ),
+    books: sprite(
+      [['..RRRRRRR...', '..WWWWWWR...', '.BBBBBBBBB..', '.BWWWWWWWB..', 'GGGGGGGGGGG.', 'GWWWWWWWWWG.', '.YYYYYYYYYY.', '.YWWWWWWWWY.']],
+      { R: '#d84a3a', B: '#3a6ad8', G: '#3aa860', Y: '#e8a83a', W: '#f4efe2' },
+      4,
+    ),
+    lamp: sprite(
+      [['...kkkk.', '..kGGGGk', '.kGGGGGk', '..k.YY..', '...k....', '....k...', '.....k..', '....k...', '...k....', '.kkkkk..']],
+      { k: '#3a3a44', G: '#3a8a5a', Y: '#fff2a0' },
       3,
     ),
   };
 }
 
+// 바나나우유 팩
+const MILK = ['..WWWW..', '.WWWWWW.', 'WwwwwwwW', 'YYYYYYYy', 'YGGGGGYy', 'YGhYYGYy', 'YGGGGGYy', 'YYYYYYYy', 'YBBBBBYy', 'YYYYYYYy', 'yyyyyyyy'];
+const MILK_PAL: Palette = { W: '#ffffff', w: '#c8c8d4', Y: '#ffe46a', y: '#d8b030', G: '#4ab85a', h: '#fff4a0', B: '#a8702a' };
+
 const MAGNET = ['.RRRRRRR.', 'RRRRRRRRR', 'RRR...RRR', 'RRR...RRR', 'RRR...RRR', 'RRR...RRR', 'WWW...WWW', 'WWW...WWW'];
 
-function gem(hi: string, base: string, dark: string): Sprite {
-  return sprite([['..A..', '.ABa.', 'ABBBa', 'ABBBa', 'ABBBa', '.aBa.', '..a..']], { A: hi, B: base, a: dark }, 2);
+// 경험치: 참 잘했어요 별 스티커
+function star(hi: string, base: string, dark: string): Sprite {
+  return sprite([['...A...', '..ABa..', 'AABBBaa', '.ABBBa.', '.ABaBa.', '.Ba.aB.', '.a...a.']], { A: hi, B: base, a: dark }, 2);
 }
 
 export function sprites() {
@@ -457,94 +514,122 @@ export function sprites() {
 
 // ---------- icons (for DOM) ----------
 const ICONS: Record<string, { rows: string[]; pal: Palette }> = {
+  // ---- weapons ----
   wand: {
-    rows: ['......BBB.', '.....BWBB.', '.....BBBB.', '....HBBB..', '...HH.....', '..HH......', '.HH.......', 'HH........', 'H.........'],
-    pal: { B: '#4aa8ff', W: '#e8f6ff', H: '#a8743a' },
+    rows: ['.........k', '........SS', '.......SBS', '......BBB.', '.....BWB..', '....BWB...', '...BBB....', '..BbB.....', '.CBb......', 'CC........'],
+    pal: { k: '#2a2a2a', S: '#c8ccd8', B: '#3a7ad8', b: '#24509a', W: '#9ac0ff', C: '#e8ecf4' },
   },
   aura: {
-    rows: ['...GGGG...', '..G....G..', '.G.gggg.G.', 'G.g....g.G', 'G.g.WW.g.G', 'G.g.WW.g.G', 'G.g....g.G', '.G.gggg.G.', '..G....G..', '...GGGG...'],
-    pal: { G: '#7dff9a', g: '#3fbf6a', W: '#e8fff0' },
+    rows: ['..kkkkkk..', '.k......k.', 'k........k', 'k........k', 'MM......MM', 'MmM....MmM', 'MmM....MmM', '.MM....MM.'],
+    pal: { k: '#3a3a4a', M: '#4ad0a8', m: '#a8ffe0' },
   },
   orbit: {
-    rows: ['.........W', '........WW', '.......WL.', '......WL..', '.....WL...', '..Y.WL....', '...YW.....', '..HYY.....', '.HH..Y....', 'HH........'],
-    pal: { W: '#f4f4ff', L: '#b0b4c8', Y: '#ffd36b', H: '#7a4a2a' },
+    rows: ['.........k', '........TT', '.......YTT', '......YYy.', '.....YYy..', '....YYy...', '...YYy....', '..MYy.....', '.PPM......', 'PPP.......'],
+    pal: { k: '#2a2a2a', T: '#f0c890', Y: '#ffd23f', y: '#d8a020', M: '#b8bcc8', P: '#ff8aa0' },
   },
   lightning: {
     rows: ['....YYYY..', '...YYYY...', '..YYYY....', '.YYYYYYY..', '....YYY...', '...YYY....', '..YYY.....', '.YY.......', 'Y.........'],
-    pal: { Y: '#e0c8ff' },
+    pal: { Y: '#ffe04a' },
   },
   whip: {
-    rows: ['HH........', 'HH.R......', '.H..R.....', '..H..R....', '...H..R...', '....HH.R..', '......H.R.', '.......H.R', '........HR', '.........R'],
-    pal: { H: '#6a3a1a', R: '#ff8a7a' },
+    rows: ['........RR', '.......RkR', '......RRR.', '.....RkR..', '....RRR...', '...RkR....', '..RRR.....', '.RkR......', 'RRR.......', 'RR........'],
+    pal: { R: '#9fd8ff', k: '#2a4a6a' },
   },
   fire: {
-    rows: ['....WW....', '....kk....', '...GGGG...', '..GOOOOG..', '.GOYYYOOG.', '.GOYRYOOG.', '.GOORROOG.', '.GOOOOOOG.', '..GGGGGG..'],
-    pal: { W: '#e8e0d0', k: '#6a4a2a', G: '#9ad0e0', O: '#ff9f43', Y: '#ffe070', R: '#ff4a3a' },
+    rows: ['.......GG.', '......GGGG', '.....BBGG.', '....BBBB..', '...BWBB...', '..BWBB....', '.CCBB.....', 'CCCC......', 'CCC.......'],
+    pal: { G: '#f6ff4a', B: '#ffe84a', W: '#fffbc0', C: '#5a5a6a' },
   },
+  axe: {
+    rows: ['.rRRRRRRR.', '.rRYYYYRR.', '.rRRRRRRR.', '.rRRYYRRR.', '.rRRRRRRR.', '.rRRRRRRR.', '.rRYYYYRR.', '.rRRRRRRRW', '..WWWWWWWW'],
+    pal: { R: '#c84a3a', r: '#8a2a20', Y: '#ffd36b', W: '#f4efe2' },
+  },
+  cross: {
+    rows: ['.........W', '.......WWW', '.....WWWWl', '...WWWWWl.', '.WWWWWWl..', 'WWWWWll...', '...WWl....', '....Wl....', '....l.....'],
+    pal: { W: '#f4f6ff', l: '#a8b4d0' },
+  },
+  frost: {
+    rows: ['..........', '.BBBBBB...', 'BBhhhhBB..', 'BBBBBBBBB.', 'BBbbbbBBBB', '.BBBBBBBWW', '......WWW.', 'WWWWWWW...'],
+    pal: { B: '#4aa0f0', b: '#2a70c0', h: '#a8d8ff', W: '#ffffff' },
+  },
+  beam: {
+    rows: ['R.........', '.r........', '..R.......', '...r......', '....kS....', '....SSS...', '.....SBS..', '......SSS.', '.......SSS', '........SS'],
+    pal: { R: '#ff3a4a', r: '#ff9aa0', k: '#ff3a4a', S: '#b8c0d0', B: '#e0303a' },
+  },
+  spirit: {
+    rows: ['..PPPPPPPP', '..PPPPPPPP', 'YYYYYYYYPP', 'YYYYYYYYPP', 'YkkkkkYYPP', 'YYYYYYYYPP', 'YkkkkYYYP.', 'YYYYYYYY..', 'YYYYYYYy..', 'yyyyyyy...'],
+    pal: { Y: '#ffe35a', y: '#d8b030', P: '#ff8ac0', k: '#c89a30' },
+  },
+  bomb: {
+    rows: ['.d......d.', '...d..d...', '.WWWWWWWW.', '.BBBBBBBB.', '.BBBBBBBB.', '.FFFFFFFF.', '.FfFfFfFf.', 'd.d....d.d'],
+    pal: { B: '#4a5aa8', W: '#8a9ae0', F: '#b8b8c4', f: '#7a7a88', d: '#ffffff' },
+  },
+  // ---- passives ----
   might: {
-    rows: ['....RR....', '...RRRR...', '..RRYYRR..', '.RRYYYYRR.', '.RYYWWYYR.', '.RYYWWYYR.', '.RRYYYYRR.', '..RRRRRR..', '...RRRR...'],
-    pal: { R: '#ff4a5a', Y: '#ffb04a', W: '#fff0c0' },
+    rows: ['RRRRRRRR..', 'RWWRWWRRR.', 'RRRRRRRRRR', '......RRR.', '.....RR.RR', '....RR...R'],
+    pal: { R: '#ff3a4a', W: '#ffffff' },
   },
   haste: {
-    rows: ['..kkkkkk..', '.kWWWWWWk.', 'kWWWkWWWWk', 'kWWWkWWWWk', 'kWWWkkkWWk', 'kWWWWWWWWk', 'kWWWWWWWWk', '.kWWWWWWk.', '..kkkkkk..'],
-    pal: { k: '#3aa8c8', W: '#e8faff' },
+    rows: ['......k...', '.....k....', '.WWWkWWW..', '.WCCkCCW..', '.WCCCCCW..', '..WCICW...', '..WCCCW...', '..WCCCW...', '...WWW....'],
+    pal: { k: '#2a2a2a', W: '#e8f4ff', C: '#6a3a1a', I: '#cfefff' },
   },
   speed: {
-    rows: ['...BBBB...', '...BBBB.W.', '...BBBBWW.', '...BBBB.W.', '...BBBBB..', '..BBBBBBB.', '.BBBBBBBBB', '.kkkkkkkkk'],
-    pal: { B: '#9a6a3a', W: '#e8f0ff', k: '#4a3020' },
+    rows: ['...WWW....', '...WRW....', '...WWWW...', '..WWWRWW..', '.WWWWWWWWW', 'RRRRRRRRRR', 'kkkkkkkkkk'],
+    pal: { W: '#ffffff', R: '#ff4a4a', k: '#6a6a7a' },
   },
   vitality: {
-    rows: ['.RR...RR..', 'RRRR.RRRR.', 'RWRRRRRRR.', 'RRRRRRRRR.', '.RRRRRRR..', '..RRRRR...', '...RRR....', '....R.....'],
-    pal: { R: '#ff4a6a', W: '#ffd0d8' },
+    rows: ['SSSSSSSSSS', 'SRRSYYSGGS', 'SRRSYYSGGS', 'SSSSSSSSSS', 'SWWWWSBBBS', 'SWWWWSBBBS', 'SSSSSSSSSS'],
+    pal: { S: '#b8c0cc', R: '#e0503a', Y: '#ffd04a', G: '#5ac85a', W: '#ffffff', B: '#c8803a' },
   },
   armor: {
-    rows: ['SSSSSSSSSS', 'SLLLLLLLLS', 'SLLLYYLLLS', 'SLLYYYYLLS', 'SLLLYYLLLS', '.SLLLLLLS.', '.SLLLLLLS.', '..SLLLLS..', '...SLLS...', '....SS....'],
-    pal: { S: '#7a8498', L: '#b8c2d4', Y: '#ffd36b' },
+    rows: ['...kkkk...', '..k....k..', '.BBBBBBBB.', '.BbbbbbbB.', '.BBBBBBBB.', '.BBYYYYBB.', '.BBYBBYBB.', '.BBYYYYBB.', '.BBBBBBBB.', '..bb..bb..'],
+    pal: { B: '#4a6ad8', b: '#2a4aa8', Y: '#ffd36b', k: '#2a2a3a' },
   },
   magnet: { rows: MAGNET, pal: { R: '#ff4d5e', W: '#e8e8f0' } },
   regen: {
-    rows: ['RRRRRRRRRR', 'YRRRRRRRRY', 'YYRRRRRRYY', '.YYYYYYYY.', '..YYYYYY..', '....YY....', '....YY....', '...YYYY...', '..YYYYYY..'],
-    pal: { R: '#c8183a', Y: '#ffcf4a' },
+    rows: ['......OOO.', '.....OOhOO', '....OOOOOO', '...WWOOOO.', '..WWWWOO..', '.WhWWWW...', '.WWWWW....', '..WWW.....'],
+    pal: { O: '#ff9a3a', W: '#fff4e0', h: '#ffffff' },
   },
   area: {
-    rows: ['PPPPPPPPP.', 'PYPPPPPPPW', 'PYPPYYPPPW', 'PYPYYYYPPW', 'PYPPYYPPPW', 'PYPPPPPPPW', 'PPPPPPPPPW', '.WWWWWWWWW'],
-    pal: { P: '#7a4ac8', Y: '#ffd36b', W: '#e8e0f0' },
-  },
-  heal: {
-    rows: ['...BBBB..', '..BBBBBB.', '.BBbBBBBB', 'WWBBBBBBB', 'WW.BBBBB.', '....BBB..'],
-    pal: { B: '#c9783a', b: '#f0b070', W: '#f1e6d2' },
-  },
-  gold: {
-    rows: ['.YYYY.', 'YYyyYY', 'YyYYYY', 'YyYYYY', 'YYyyYY', '.YYYY.'],
-    pal: { Y: '#ffd04a', y: '#c88a1a' },
-  },
-  growth: {
-    rows: ['..A..', '.ABa.', 'ABBBa', 'ABBBa', 'ABBBa', '.aBa.', '..a..'],
-    pal: { A: '#bfe6ff', B: '#4aa8ff', a: '#2860c0' },
-  },
-  revive: {
-    rows: ['...YY...', '...YY...', 'YYYYYYYY', 'YYYYYYYY', '...YY...', '...YY...', '...YY...', '...YY...'],
-    pal: { Y: '#ffe9a0' },
-  },
-  reroll: {
-    rows: ['..GGGG..', '.G....G.', 'G......G', 'G...GGGG', 'G....GG.', '.G....G.', '..GGGG..'],
-    pal: { G: '#9fd8ff' },
-  },
-  axe: {
-    rows: ['..SSSS....', '.SWWSSS...', '.SSSSSSH..', '..SSSSHH..', '....HH....', '...HH.....', '..HH......', '.HH.......', 'HH........'],
-    pal: { S: '#c8ccd8', W: '#ffffff', H: '#8a5a2a' },
-  },
-  cross: {
-    rows: ['...WW...', '...WW...', 'WWWWWWWW', 'WWWYYWWW', '...WW...', '...WW...', '...WW...', '...WW...'],
-    pal: { W: '#e8f0ff', Y: '#ffd36b' },
+    rows: ['..kkkk....', '.kCCCCk...', 'kCWCCCCk..', 'kCCCCCCk..', 'kCCCCCCk..', '.kCCCCk...', '..kkkkHH..', '......HHH.', '.......HHH', '........HH'],
+    pal: { k: '#3a3a4a', C: '#9ad8ff', W: '#ffffff', H: '#8a5a2a' },
   },
   luck: {
     rows: ['.GG..GG.', 'GGGGGGGG', 'GGGGGGGG', '.GGGGGG.', 'GGGGGGGG', 'GGGGGGGG', '.GG.kGG.', '....k...', '...k....'],
     pal: { G: '#5adf5a', k: '#2a7a2a' },
   },
   amount: {
-    rows: ['.YYYYYY.', 'YBBBBBBY', 'YBWBBBBY', 'YBBWBBBY', 'YBBBBBBY', 'YBBBBBBY', '.YYYYYY.', '...YY...', '..YYYY..'],
-    pal: { Y: '#c8a0ff', B: '#5a4a9a', W: '#e8e0ff' },
+    rows: ['BBBBBB....', 'BllllB....', 'BBBWWWWWW.', 'BllWllllW.', 'BBBWWWWWW.', 'BllWllllW.', 'BBBWWWWWW.', '...WllllW.', '...WWWWWW.'],
+    pal: { B: '#c8d0e8', W: '#ffffff', l: '#7a8ab8' },
+  },
+  duration: {
+    rows: ['kkkkkkkk', '.kYYYYk.', '..kYYk..', '...kk...', '...kk...', '..k..k..', '.k.YY.k.', 'kkkkkkkk'],
+    pal: { k: '#c8a050', Y: '#ffe9a0' },
+  },
+  wisdom: {
+    rows: ['BBBBBBBB.', 'BWWWWWWBk', 'BWRWWRWBk', 'BWWRRWWBk', 'BWWRRWWBk', 'BWRWWRWBk', 'BWWWWWWBk', 'BBBBBBBBk', '.kkkkkkkk'],
+    pal: { B: '#3a9a5a', W: '#f4f8f0', R: '#e8383f', k: '#1e5e38' },
+  },
+  // ---- misc ----
+  heal: { rows: MILK, pal: MILK_PAL },
+  gold: {
+    rows: ['.YYYY.', 'YYyyYY', 'YyYYYY', 'YyYYYY', 'YYyyYY', '.YYYY.'],
+    pal: { Y: '#ffd04a', y: '#c88a1a' },
+  },
+  growth: {
+    rows: ['...A...', '..ABa..', 'AABBBaa', '.ABBBa.', '.ABaBa.', '.Ba.aB.', '.a...a.'],
+    pal: { A: '#d8ecff', B: '#5aa8ff', a: '#2860c0' },
+  },
+  revive: {
+    rows: ['.RR..RR.', 'RRRRRRRR', 'RRWWWWRR', 'RWWkkWWR', '.RWWWWR.', '..RRRR..', '...RR...'],
+    pal: { R: '#ff5a7a', W: '#ffe8c8', k: '#e8b890' },
+  },
+  reroll: {
+    rows: ['..GGGG..', '.G....G.', 'G......G', 'G...GGGG', 'G....GG.', '.G....G.', '..GGGG..'],
+    pal: { G: '#5ab0ff' },
+  },
+  kills: {
+    rows: ['.......RR', '......RR.', '.....RR..', 'RR..RR...', '.RRRR....', '..RR.....'],
+    pal: { R: '#ff3a4a' },
   },
   limit: {
     rows: ['....Y....', '...YYY...', 'YYYYWYYYY', '.YYYYYYY.', '..YYYYY..', '.YYY.YYY.', 'YY.....YY'],
@@ -552,50 +637,27 @@ const ICONS: Record<string, { rows: string[]; pal: Palette }> = {
   },
   synergy: {
     rows: ['.PP..CC.', 'P..PC..C', 'P..CP..C', 'P..CP..C', 'P..PC..C', '.PP..CC.'],
-    pal: { P: '#ff8a7a', C: '#7cc8ff' },
+    pal: { P: '#ff8a7a', C: '#5ab0ff' },
   },
   synergy3: {
     rows: ['...YYYY...', '..Y....Y..', '..Y....Y..', '.PPP..CCC.', 'P..YYYY..C', 'P..P..C..C', 'P..P..C..C', '.PP....CC.'],
-    pal: { P: '#ff8a7a', C: '#7cc8ff', Y: '#ffd36b' },
+    pal: { P: '#ff8a7a', C: '#5ab0ff', Y: '#ffc83a' },
   },
-  frost: {
-    rows: ['....W....', '.W..W..W.', '..W.W.W..', '...CWC...', 'WWWWCWWWW', '...CWC...', '..W.W.W..', '.W..W..W.', '....W....'],
-    pal: { W: '#c8f4ff', C: '#4ac8f0' },
-  },
-  beam: {
-    rows: ['...YYY...', '..YWWWY..', '.YWWWWWY.', '.YWWYWWY.', '.YWWWWWY.', '..YWWWY..', '...YYY...', '...k.k...', '..kkkkk..'],
-    pal: { Y: '#ffd36b', W: '#fff8d0', k: '#8a6a3a' },
-  },
-  spirit: {
-    rows: ['....G....', '...GG....', '..GGLG...', '..GLLGG..', '.GLWWLG..', '.GLWWLGG.', '.GLLLLG..', '..GGGG...', '...GG....'],
-    pal: { G: '#5adf5a', L: '#b8ff9a', W: '#f0fff0' },
-  },
-  bomb: {
-    rows: ['......Y..', '.....Yk..', '....k....', '..kkkk...', '.kKKKKk..', 'kKWKKKKk.', 'kKKKKKKk.', 'kKKKKKKk.', '.kKKKKk..', '..kkkk...'],
-    pal: { Y: '#ffd040', k: '#141018', K: '#4a4a5a', W: '#9a9ab0' },
-  },
-  duration: {
-    rows: ['kkkkkkkk', '.kYYYYk.', '..kYYk..', '...kk...', '...kk...', '..k..k..', '.k.YY.k.', 'kkkkkkkk'],
-    pal: { k: '#c8a050', Y: '#ffe9a0' },
-  },
-  wisdom: {
-    rows: ['BBBBBBBB.', 'BWWWWWWBk', 'BWBBBBWBk', 'BWWWWWWBk', 'BWBBBWWBk', 'BWWWWWWBk', 'BBBBBBBBk', '.kkkkkkkk'],
-    pal: { B: '#2a5aa8', W: '#d8e8ff', k: '#142a5a' },
-  },
-  'relic-berserk': relic('#ffb0b8', '#ff3a50', '#8a1020'),
+  'relic-berserk': relic('#ffd8b0', '#ff8a4a', '#9a3a10'),
   'relic-hourglass': relic('#d0f8ff', '#3ac8f0', '#16608a'),
-  'relic-phoenix': relic('#ffe0b0', '#ff8a2a', '#9a3a10'),
-  'relic-gale': relic('#ffffff', '#b8c2d4', '#5a6478'),
+  'relic-phoenix': relic('#ffd0c8', '#e8504a', '#8a1a1a'),
+  'relic-gale': relic('#d8e4ff', '#4a7ae8', '#1e3a8a'),
   'relic-compass': relic('#e8d8ff', '#9a6aff', '#4a2a9a'),
-  'relic-eclipse': relic('#fff0c0', '#e8b040', '#8a5a10'),
-  'relic-sage': relic('#d8eaff', '#4a8aff', '#1a3a8a'),
-  'relic-gambler': relic('#d8ffd0', '#4adf4a', '#1a7a2a'),
+  'relic-eclipse': relic('#fff0c0', '#d8a860', '#7a5420'),
+  'relic-sage': relic('#d8ffe4', '#4ab87a', '#1a6a3a'),
+  'relic-gambler': relic('#fff8c0', '#ffd23f', '#a87a10'),
 };
 
+// 꿀템: 리본 달린 메달
 function relic(hi: string, base: string, dark: string) {
   return {
-    rows: ['..YYYY..', '.YAAAAY.', 'YAWBBBaY', 'YABBBBaY', 'YABBBBaY', 'YaBBBaaY', '.YaaaaY.', '..YYYY..'],
-    pal: { Y: '#ffd36b', A: hi, W: '#ffffff', B: base, a: dark },
+    rows: ['RR....RR', '.RR..RR.', '..RRRR..', '..YYYY..', '.YAAAAY.', 'YAWBBBaY', 'YABBBBaY', 'YaBBBaaY', '.YaaaaY.', '..YYYY..'],
+    pal: { R: base, Y: '#ffd36b', A: hi, W: '#ffffff', B: base, a: dark },
   };
 }
 
