@@ -46,16 +46,16 @@ interface EnemyDef {
 // bat 쪽지시험 · zombie 밀린 숙제 · skeleton 문제집 · ghost 졸음 · witch 학생주임 · slime 잔소리(분열)
 // knight 지각 알람시계(돌진) · golem 참고서 탑(엘리트) · reaper 시험(보스: 중간고사 → 기말고사 → 수능)
 const ENEMY_DEFS: Record<EnemyKind, EnemyDef> = {
-  bat: { r: 11, hp: 6, speed: 92, dmg: 3, xp: 1, knock: 1, color: '#f4f1e6' },
-  zombie: { r: 14, hp: 20, speed: 50, dmg: 6, xp: 2, knock: 0.8, color: '#f4f1e6' },
-  skeleton: { r: 13, hp: 34, speed: 74, dmg: 10, xp: 3, knock: 0.9, color: '#e8742a' },
-  ghost: { r: 13, hp: 26, speed: 128, dmg: 8, xp: 3, knock: 1.2, color: '#cbbcf2' },
-  witch: { r: 13, hp: 40, speed: 62, dmg: 6, xp: 5, knock: 0.8, color: '#2f8a5a' },
-  slime: { r: 15, hp: 30, speed: 58, dmg: 7, xp: 2, knock: 0.9, color: '#ffffff' },
-  slimeling: { r: 9, hp: 9, speed: 92, dmg: 4, xp: 1, knock: 1.1, color: '#ffffff' },
-  knight: { r: 15, hp: 95, speed: 52, dmg: 14, xp: 6, knock: 0.3, color: '#e03a3a' },
-  golem: { r: 28, hp: 320, speed: 46, dmg: 15, xp: 25, knock: 0.15, color: '#3a6ad8' },
-  reaper: { r: 34, hp: 3000, speed: 76, dmg: 25, xp: 150, knock: 0, color: '#ff2a3d' },
+  bat: { r: 11, hp: 7, speed: 96, dmg: 4, xp: 1, knock: 1, color: '#f4f1e6' },
+  zombie: { r: 14, hp: 24, speed: 52, dmg: 7, xp: 2, knock: 0.8, color: '#f4f1e6' },
+  skeleton: { r: 13, hp: 40, speed: 76, dmg: 11, xp: 3, knock: 0.85, color: '#e8742a' },
+  ghost: { r: 13, hp: 30, speed: 132, dmg: 9, xp: 3, knock: 1.1, color: '#cbbcf2' },
+  witch: { r: 13, hp: 46, speed: 64, dmg: 7, xp: 5, knock: 0.8, color: '#2f8a5a' },
+  slime: { r: 15, hp: 36, speed: 60, dmg: 8, xp: 2, knock: 0.9, color: '#ffffff' },
+  slimeling: { r: 9, hp: 11, speed: 96, dmg: 5, xp: 1, knock: 1.1, color: '#ffffff' },
+  knight: { r: 15, hp: 110, speed: 54, dmg: 16, xp: 6, knock: 0.3, color: '#e03a3a' },
+  golem: { r: 28, hp: 400, speed: 48, dmg: 18, xp: 25, knock: 0.12, color: '#3a6ad8' },
+  reaper: { r: 34, hp: 3900, speed: 80, dmg: 30, xp: 150, knock: 0, color: '#ff2a3d' },
 };
 
 // tier 0~2: 정규 시험 보스 · tier 3~7: 10분 이후 무작위로 나오는 시크릿 보스
@@ -81,6 +81,21 @@ const ENRAGE_TEXT = [
   '이번엔 진짜 마지막…',
 ];
 const SECRET_TIERS = [3, 4, 5, 6, 7];
+
+// 방학 전 정해진 시각에 일어나는 기믹 이벤트 (10분 이후에는 50초마다 무작위)
+type EventKind = 'blackout' | 'quiz' | 'rush';
+const EVENTS: { t: number; kind: EventKind }[] = [
+  { t: 150, kind: 'blackout' },
+  { t: 255, kind: 'quiz' },
+  { t: 315, kind: 'rush' },
+  { t: 450, kind: 'blackout' },
+  { t: 495, kind: 'quiz' },
+];
+const EVENT_INFO: Record<EventKind, { text: string; sub: string; dur: number; color: string }> = {
+  blackout: { text: '정전!', sub: '교실 불이 나갔다 · 주변만 보인다', dur: 13, color: '#9ab0ff' },
+  quiz: { text: '쪽지시험 기습!', sub: '빨간 동그라미를 피하라', dur: 11, color: '#ff6a5a' },
+  rush: { text: '등교 시간 러시!', sub: '모두가 뛰기 시작했다 · 적 이동 속도 증가', dur: 15, color: '#ffb03a' },
+};
 const FIRST_SECRET = 605;
 
 type ShotLook = 'chalk' | 'paper' | 'bubble' | 'mark' | 'wave';
@@ -116,6 +131,10 @@ interface Enemy {
   angle: number;
   windup: number;
   enraged: boolean;
+  elite: boolean;
+  skill3: number;
+  fury: number;
+  desperate: boolean;
 }
 
 // 보스 스킬의 예고 장판(원)과 레이저(직선)
@@ -240,6 +259,22 @@ interface Particle {
 
 const PAPER_KINDS = new Set(['bat', 'zombie', 'slime', 'slimeling']);
 
+// 필기구마다 맞았을 때 튀는 조각 색 (샤프심 가루, 연필 부스러기, 형광 잉크…)
+const HIT_COLORS: Record<string, [string, string]> = {
+  wand: ['#5a6070', '#c8d0e0'],
+  aura: ['#6ee8c0', '#d8fff0'],
+  orbit: ['#ffd23f', '#f0c890'],
+  lightning: ['#fff2a0', '#ffffff'],
+  whip: ['#9fd8ff', '#ffffff'],
+  fire: ['#f6ff3a', '#fff8b0'],
+  axe: ['#c84a3a', '#f4efe2'],
+  cross: ['#ffffff', '#b8c4e0'],
+  frost: ['#ffffff', '#4a9ae8'],
+  beam: ['#ff4050', '#ffb0b8'],
+  spirit: ['#ffe35a', '#ff8ac0'],
+  bomb: ['#ffffff', '#ffd8e4'],
+};
+
 interface Decal {
   x: number;
   y: number;
@@ -249,7 +284,7 @@ interface Decal {
 }
 
 interface Fx {
-  kind: 'bolt' | 'slash' | 'ring' | 'corpse' | 'nova' | 'beam';
+  kind: 'bolt' | 'slash' | 'ring' | 'corpse' | 'nova' | 'beam' | 'puff' | 'wave';
   x: number;
   y: number;
   life: number;
@@ -315,7 +350,7 @@ interface Banner {
 }
 
 export const VICTORY_TIME = 600;
-const MAX_ENEMIES = 420;
+const MAX_ENEMIES = 460;
 const MAX_ENEMIES_OVERTIME = 500;
 const CELL = 64;
 export const BOSS_TIMES = [180, 360, 540];
@@ -475,6 +510,9 @@ export class Game {
   private parade: Sprite[] = [];
   paradeOn = true;
   private bossKills: number[] = [];
+  private event: { kind: EventKind; life: number; max: number; tick: number } | null = null;
+  private eventIdx = 0;
+  private nextOtEvent = 640;
   private bossIntro: { tier: number; life: number; max: number } | null = null;
   shakeOn = localStorage.getItem('vs-shake') !== '0';
   private revives = 0;
@@ -596,6 +634,9 @@ export class Game {
     this.slowmo = 0;
     this.bossKills = [];
     this.bossIntro = null;
+    this.event = null;
+    this.eventIdx = 0;
+    this.nextOtEvent = 640;
     this.lead = { x: 0, y: 0 };
     this.pickChain = 0;
     this.warnPulse = 0;
@@ -896,6 +937,7 @@ export class Game {
     this.flash = Math.max(0, this.flash - dt * 3);
 
     this.spawn(dt);
+    this.updateEvent(dt);
     this.buildGrid();
     this.updateEnemies(dt);
     this.updateWeapons(dt);
@@ -956,6 +998,48 @@ export class Game {
   }
 
   // 보스 등장 연출: 위아래 검은 띠 + 이름표, 잠깐 느려진다
+  private startEvent(kind: EventKind) {
+    const info = EVENT_INFO[kind];
+    this.event = { kind, life: info.dur, max: info.dur, tick: 0.6 };
+    this.announce({ text: info.text, sub: info.sub, life: 2.6, color: info.color }, true);
+    this.warnPulse = Math.max(this.warnPulse, 1.5);
+    sfx.siren();
+  }
+
+  private updateEvent(dt: number) {
+    const t = this.time;
+    if (this.eventIdx < EVENTS.length && t >= EVENTS[this.eventIdx].t) {
+      this.startEvent(EVENTS[this.eventIdx].kind);
+      this.eventIdx++;
+    }
+    if (t >= VICTORY_TIME && t >= this.nextOtEvent) {
+      this.nextOtEvent += 50;
+      const kinds: EventKind[] = ['blackout', 'quiz', 'rush'];
+      this.startEvent(kinds[Math.floor(Math.random() * kinds.length)]);
+    }
+    const ev = this.event;
+    if (!ev) return;
+    ev.life -= dt;
+    if (ev.kind === 'quiz') {
+      ev.tick -= dt;
+      if (ev.tick <= 0) {
+        ev.tick = 0.42;
+        const p = this.player;
+        const a = Math.random() * Math.PI * 2;
+        const r = Math.random() < 0.35 ? 0 : 40 + Math.random() * 220;
+        this.warnCircle(p.x + p.dirX * 50 + Math.cos(a) * r, p.y + p.dirY * 50 + Math.sin(a) * r, 52, 0.95, this.bossDmg(9), '#ff3a3a');
+      }
+    }
+    if (ev.life <= 0) this.event = null;
+  }
+
+  // 정전 강도 (0~1): 서서히 꺼졌다가 서서히 켜진다
+  private get blackout() {
+    const ev = this.event;
+    if (!ev || ev.kind !== 'blackout') return 0;
+    return Math.min(1, (ev.max - ev.life) / 0.6, ev.life / 1.2);
+  }
+
   private startBossIntro(tier: number) {
     this.bossIntro = { tier, life: 2.6, max: 2.6 };
     if (this.banner && this.banner.life > 0.3) this.banner.life = 0.3;
@@ -1085,7 +1169,7 @@ export class Game {
   private spawnEnemy(kind: EnemyKind, x?: number, y?: number): Enemy {
     const def = ENEMY_DEFS[kind];
     const [sx, sy] = x !== undefined && y !== undefined ? [x, y] : this.spawnPos();
-    const hpScale = 1 + (this.time / 60) * 0.38 + Math.pow(this.time / 300, 2) * 0.6;
+    const hpScale = 1 + (this.time / 60) * 0.5 + Math.pow(this.time / 300, 2) * 0.9;
     const hp = def.hp * hpScale * (kind === 'reaper' ? 1 : this.otHp);
     const e: Enemy = {
       id: this.nextId++,
@@ -1096,7 +1180,7 @@ export class Game {
       hp,
       maxHp: hp,
       speed: def.speed * (0.9 + Math.random() * 0.2) * (kind === 'reaper' ? 1 : this.otSpeed),
-      dmg: def.dmg * (1 + this.time / 300) * this.otDmg,
+      dmg: def.dmg * (1 + this.time / 220) * this.otDmg,
       xp: def.xp,
       flash: 0,
       kx: 0,
@@ -1118,6 +1202,10 @@ export class Game {
       angle: Math.random() * Math.PI * 2,
       windup: 0,
       enraged: false,
+      elite: false,
+      skill3: 5 + Math.random() * 3,
+      fury: 2,
+      desperate: false,
     };
     this.enemies.push(e);
     return e;
@@ -1126,15 +1214,20 @@ export class Game {
   private spawn(dt: number) {
     const t = this.time;
     const over = t >= VICTORY_TIME;
-    const rate = over ? Math.min(42, 18 + this.overMinutes * 5) : Math.min(15, 0.6 + t / 20 + Math.pow(t / 190, 2));
+    const rate = over ? Math.min(44, 20 + this.overMinutes * 5) : Math.min(18, 0.8 + t / 16 + Math.pow(t / 170, 2));
     this.spawnAcc += dt * rate;
     while (this.spawnAcc >= 1) {
       this.spawnAcc -= 1;
-      if (this.enemies.length < this.enemyCap) this.spawnEnemy(this.pickKind());
+      if (this.enemies.length < this.enemyCap) {
+        const e = this.spawnEnemy(this.pickKind());
+        // 우등생: 1분 15초부터 가끔 왕관을 쓴 강화 개체가 섞여 나온다
+        const eliteChance = t < 75 ? 0 : 0.03 + 0.05 * Math.min(1, (t - 75) / 465) + (over ? 0.04 : 0);
+        if (Math.random() < eliteChance) this.makeElite(e);
+      }
     }
 
     if (t >= this.nextElite) {
-      this.nextElite += over ? 20 : 40;
+      this.nextElite += over ? 18 : 35;
       this.spawnEnemy('golem');
     }
 
@@ -1298,6 +1391,7 @@ export class Game {
         } else if (d > 500) speed *= 2.2;
       }
       if (e.kind === 'golem') this.golemSkill(e, dt, d);
+      if (this.event?.kind === 'rush' && e.kind !== 'reaper') speed *= 1.35;
       if (e.frozen > this.time) speed = 0;
       else if (e.slow > this.time) speed *= 0.5;
 
@@ -1333,9 +1427,19 @@ export class Game {
     if (contact && p.iframes <= 0) this.damagePlayer(contact.dmg, contact.x, contact.y);
   }
 
+  private makeElite(e: Enemy) {
+    e.elite = true;
+    e.hp *= 4;
+    e.maxHp = e.hp;
+    e.r *= 1.3;
+    e.dmg *= 1.5;
+    e.speed *= 1.1;
+    e.xp *= 5;
+  }
+
   // ---------- boss skills ----------
   private bossDmg(base: number) {
-    return base * (1 + this.time / 300) * this.otDmg;
+    return base * (1 + this.time / 240) * this.otDmg;
   }
 
   private shot(x: number, y: number, a: number, sp: number, dmg: number, look: ShotLook, r = 7, life = 4.5) {
@@ -1427,11 +1531,30 @@ export class Game {
       this.shake = Math.max(this.shake, 10);
       sfx.boss();
     }
+    if (!e.desperate && e.hp < e.maxHp * 0.25) {
+      e.desperate = true;
+      this.announce({ text: `${BOSS_NAMES[e.tier]} · 최후의 발악!`, sub: '마지막 문제가 쏟아진다', life: 2.2, color: '#ff4a5a' }, true);
+      this.shake = Math.max(this.shake, 12);
+      sfx.boss();
+    }
     const k = e.enraged ? 0.65 : 1;
     e.skill -= dt;
     e.skill2 -= dt;
+    e.skill3 -= dt;
     e.shoot -= dt;
-    const ready = (key: 'skill' | 'skill2' | 'shoot', cd: number) => {
+    if (e.desperate) {
+      e.fury -= dt;
+      if (e.fury <= 0) {
+        e.fury = 4.5;
+        for (let i = 0; i < 4; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const r = i === 0 ? 0 : 70 + Math.random() * 110;
+          this.warnCircle(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r, 64, 1.0 + i * 0.1, this.bossDmg(14), '#ff3a3a');
+        }
+        this.say(e, '마지막 문제!');
+      }
+    }
+    const ready = (key: 'skill' | 'skill2' | 'skill3' | 'shoot', cd: number) => {
       if (e[key] > 0) return false;
       e[key] = cd * k;
       return true;
@@ -1463,6 +1586,18 @@ export class Game {
           this.summonRing('bat', 8, 70, e.x, e.y);
           this.say(e, '쪽지시험 시작!');
         }
+        if (ready('skill3', 7)) {
+          // 출제 범위: 보스에서 플레이어 쪽으로 나란한 레이저
+          const ang = Math.atan2(p.y - e.y, p.x - e.x);
+          const nx = -Math.sin(ang);
+          const ny = Math.cos(ang);
+          for (let i = -1; i <= 1; i++) {
+            const off = i * 95;
+            this.warnLine((e.x + p.x) / 2 + nx * off, (e.y + p.y) / 2 + ny * off, ang, 520, 14, 0.95, this.bossDmg(12), '#ff5a7a');
+          }
+          this.say(e, '여기서 나온다!');
+          sfx.warn();
+        }
         break;
       case 1: // 기말고사: 시험지 + 빨간펜 채점 장판, 폭주 시 돌진
         if (ready('skill', 2.8)) {
@@ -1480,6 +1615,11 @@ export class Game {
           sfx.warn();
         }
         if (e.enraged && ready('shoot', 4)) this.startDash(e, 0.55);
+        if (ready('skill3', 11)) {
+          // 벼락 공부: 지각 알람시계 소환
+          this.summonRing('knight', e.enraged ? 4 : 3, 230, p.x, p.y);
+          this.say(e, '벼락 공부 시간!');
+        }
         break;
       case 2: // 수능: OMR 탄막과 레이저를 번갈아, 문제집 군단 소환
         if (ready('skill', 4)) {
@@ -1498,6 +1638,12 @@ export class Game {
           this.say(e, '문제집 군단!');
         }
         if (ready('shoot', 2.2)) this.fan(e, 3, 0.35, 260, this.bossDmg(9), 'mark');
+        if (e.hp < e.maxHp * 0.5 && ready('skill3', 2.6)) {
+          // 듣기 평가: 퍼져 나가는 음파 고리
+          this.ring(e.x, e.y, 26, Math.random(), 175, this.bossDmg(10), 'wave');
+          if (Math.random() < 0.4) this.say(e, '듣기 평가 시작합니다');
+          sfx.whistle();
+        }
         break;
       case 3: // 교장 선생님: 끝없는 훈화 말씀 나선 탄막 + 잔소리 소환
         if (e.burst > 0) {
@@ -1624,7 +1770,7 @@ export class Game {
     const grit = this.trait('knight') && p.hp <= p.maxHp * 0.5 ? 0.7 : 1;
     const dmg = Math.max(1, (raw - this.armor) * grit);
     p.hp -= dmg;
-    p.iframes = 0.6;
+    p.iframes = 0.5;
     p.hurt = 0.25;
     this.shake = Math.max(this.shake, 7);
     if (this.shakeOn && 'vibrate' in navigator) navigator.vibrate(30);
@@ -1679,17 +1825,18 @@ export class Game {
     if (crit) sfx.crit();
     else sfx.hit();
     if (this.particles.length < 700) {
-      for (let i = 0; i < 2; i++) {
+      const cols = (src && HIT_COLORS[src]) || ['#ffffff', '#ffffff'];
+      for (let i = 0; i < 3; i++) {
         this.particles.push({
           x: e.x,
           y: e.y,
-          vx: (Math.random() - 0.5) * 160,
-          vy: (Math.random() - 0.5) * 160,
-          life: 0.2,
-          max: 0.2,
-          color: '#ffffff',
-          size: 2,
-          grav: 0,
+          vx: (Math.random() - 0.5) * 180,
+          vy: (Math.random() - 0.5) * 180 - 30,
+          life: 0.25,
+          max: 0.25,
+          color: cols[i % 2],
+          size: 2 + (i % 2),
+          grav: 220,
           glow: false,
         });
       }
@@ -1770,13 +1917,19 @@ export class Game {
       setIntensity(this.time >= VICTORY_TIME ? 3 : 1);
     } else if (e.kind === 'golem') {
       this.pickups.push(this.mkPickup(e.x, e.y, 'chest', 1));
+      // 무너진 참고서 탑에서 문제집이 쏟아진다
+      for (let i = 0; i < 3 && this.enemies.length < this.enemyCap; i++) {
+        const a = (i / 3) * Math.PI * 2;
+        this.spawnEnemy('skeleton', e.x + Math.cos(a) * 26, e.y + Math.sin(a) * 26);
+      }
     } else if (e.kind === 'slime' && this.enemies.length < this.enemyCap) {
       for (const off of [-12, 12]) this.spawnEnemy('slimeling', e.x + off, e.y + (Math.random() - 0.5) * 10);
     }
     this.dropGem(e.x, e.y, e.xp);
+    if (e.elite) for (let i = 0; i < 3; i++) this.pickups.push(this.mkPickup(e.x + (Math.random() - 0.5) * 30, e.y + (Math.random() - 0.5) * 30, 'coin', 2));
     const r = Math.random();
-    if (r < 0.01) this.pickups.push(this.mkPickup(e.x, e.y, 'heal', 30));
-    else if (r < 0.0115) this.pickups.push(this.mkPickup(e.x, e.y, 'magnet', 0));
+    if (r < 0.007) this.pickups.push(this.mkPickup(e.x, e.y, 'heal', 30));
+    else if (r < 0.0085) this.pickups.push(this.mkPickup(e.x, e.y, 'magnet', 0));
     else if (r < 0.05) this.pickups.push(this.mkPickup(e.x + 6, e.y, 'coin', 1 + Math.floor(Math.random() * 3)));
   }
 
@@ -1892,6 +2045,7 @@ export class Game {
           this.hitEnemy(e, dmg, p.x, p.y, 70, 'aura');
           if (evo) this.lifesteal(0.5);
         });
+        this.fx.push({ kind: 'wave', x: p.x, y: p.y, life: 0.42, max: 0.42, dir: 0, len: 0, r, color: evo ? '255,140,210' : '110,232,192', seed: 0 });
       }
     }
 
@@ -1961,7 +2115,7 @@ export class Game {
               if (evo) this.lifesteal(1);
             }
           });
-          this.fx.push({ kind: 'slash', x: p.x, y, life: 0.2, max: 0.2, dir, len, r: half, color: evo ? '#f0b860' : '#bfe4ff', seed: i });
+          this.fx.push({ kind: 'slash', x: p.x, y, life: 0.24, max: 0.24, dir, len, r: half, color: evo ? '#f0b860' : '#bfe4ff', seed: i });
         });
         sfx.whip();
       }
@@ -2268,11 +2422,24 @@ export class Game {
         this.hitEnemy(e, b.dmg, b.tx, b.ty, 300, b.src);
         if (drill) this.chill(e, 0, 1);
       });
-      this.fx.push({ kind: 'nova', x: b.tx, y: b.ty, life: 0.35, max: 0.35, dir: 0, len: 0, r: b.r, color: '#ffffff', seed: 0 });
+      if (b.src === 'bomb') this.fx.push({ kind: 'puff', x: b.tx, y: b.ty, life: 0.7, max: 0.7, dir: 0, len: 0, r: b.r, color: '#ffffff', seed: Math.random() * 1000 });
+      else this.fx.push({ kind: 'nova', x: b.tx, y: b.ty, life: 0.35, max: 0.35, dir: 0, len: 0, r: b.r, color: '#ffb060', seed: 0 });
       for (let k = 0; k < (b.mini ? 8 : 18) && this.particles.length < 800; k++) {
         const a = Math.random() * Math.PI * 2;
-        const s = 80 + Math.random() * 260;
-        this.particles.push({ x: b.tx, y: b.ty, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.5, max: 0.5, color: b.src ? CHALK[Math.floor(Math.random() * CHALK.length)] : Math.random() < 0.5 ? '#ffd060' : '#ff6a30', size: 3 + Math.random() * 4, grav: 0, glow: true });
+        const chalk = !!b.src;
+        const s = chalk ? 30 + Math.random() * 120 : 80 + Math.random() * 260;
+        this.particles.push({
+          x: b.tx,
+          y: b.ty,
+          vx: Math.cos(a) * s,
+          vy: Math.sin(a) * s * 0.7,
+          life: chalk ? 0.8 : 0.5,
+          max: chalk ? 0.8 : 0.5,
+          color: chalk ? CHALK[Math.floor(Math.random() * CHALK.length)] : Math.random() < 0.5 ? '#ffd060' : '#ff6a30',
+          size: 3 + Math.random() * 4,
+          grav: chalk ? -30 : 0,
+          glow: !chalk,
+        });
       }
       if (this.synergies.has('napalm') && !b.mini && b.src === 'bomb') {
         const dur = 2 * this.durMult;
@@ -2385,6 +2552,9 @@ export class Game {
           this.particles.push({ x: pr.x, y: pr.y, vx: 0, vy: -20, life: 0.3, max: 0.3, color: this.synergies.has('ghostfire') ? '#d8ff4a' : pr.evo ? '#ffc0e0' : '#fff0a0', size: 3, grav: 0, glow: true });
         }
       } else if (pr.kind === 'cross') {
+        if (this.particles.length < 700 && Math.random() < 0.5) {
+          this.particles.push({ x: pr.x, y: pr.y, vx: 0, vy: 0, life: 0.22, max: 0.22, color: pr.evo ? '#fff3c0' : '#e8eeff', size: 2, grav: 0, glow: false });
+        }
         const f = pr.speed0 * (1 - (2 * pr.age) / pr.span);
         pr.vx = pr.dirX * f;
         pr.vy = pr.dirY * f;
@@ -2442,23 +2612,21 @@ export class Game {
         z.tick = 0.3;
         this.query(z.x, z.y, z.r, (e) => this.hitEnemy(e, z.dps * 0.3, z.x, z.y, 10, 'fire'));
       }
-      if (this.particles.length < 750) {
-        for (let i = 0; i < (z.evo ? 3 : 2); i++) {
-          const a = Math.random() * Math.PI * 2;
-          const d = Math.sqrt(Math.random()) * z.r * 0.9;
-          this.particles.push({
-            x: z.x + Math.cos(a) * d,
-            y: z.y + Math.sin(a) * d * 0.7,
-            vx: (Math.random() - 0.5) * 20,
-            vy: -20 - Math.random() * 40,
-            life: 0.5,
-            max: 0.5,
-            color: z.evo ? (Math.random() < 0.5 ? '#ff8ad0' : '#8ae8ff') : Math.random() < 0.5 ? '#fff27a' : '#d8ff5a',
-            size: 2 + Math.random() * 3,
-            grav: 0,
-            glow: true,
-          });
-        }
+      if (this.particles.length < 750 && Math.random() < 0.35) {
+        const a = Math.random() * Math.PI * 2;
+        const d = Math.sqrt(Math.random()) * z.r * 0.8;
+        this.particles.push({
+          x: z.x + Math.cos(a) * d,
+          y: z.y + Math.sin(a) * d * 0.7,
+          vx: 0,
+          vy: -8,
+          life: 0.4,
+          max: 0.4,
+          color: z.evo ? `hsl(${Math.floor(Math.random() * 360)},100%,75%)` : '#fffbb0',
+          size: 2,
+          grav: 0,
+          glow: true,
+        });
       }
     }
     this.zones = this.zones.filter((z) => z.life > 0);
@@ -2764,28 +2932,39 @@ export class Game {
   }
 
   private drawZones() {
-    // 형광펜 자국
+    // 형광펜: 납작한 펜촉으로 쓱쓱 그은 자국이 그려지듯 나타난다
     const ctx = this.ctx;
     for (const z of this.zones) {
-      const a = Math.min(1, z.life / 0.4) * Math.min(1, (z.maxLife - z.life) / 0.15);
-      ctx.globalAlpha = 0.3 * a;
-      ctx.fillStyle = z.evo ? '#ff5ab8' : '#f0ff3a';
-      ctx.beginPath();
-      ctx.ellipse(z.x, z.y, z.r, z.r * 0.7, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalAlpha = 0.45 * a;
-      ctx.strokeStyle = z.evo ? '#ff8ad0' : '#f6ff6a';
-      ctx.lineCap = 'round';
-      ctx.lineWidth = Math.max(6, z.r * 0.22);
+      const age = z.maxLife - z.life;
+      const fade = Math.min(1, z.life / 0.5);
+      const seed = Math.abs(Math.floor(z.x * 7 + z.y * 13));
+      const tilt = -0.35 + (seed % 7) * 0.05;
+      const strokeW = Math.max(10, z.r * 0.34);
+      ctx.save();
+      ctx.translate(z.x, z.y);
+      ctx.rotate(tilt);
       for (let i = -1; i <= 1; i++) {
-        const yy = z.y + i * z.r * 0.36;
-        const half = z.r * (i === 0 ? 0.78 : 0.55);
+        const prog = Math.min(1, Math.max(0, (age - (i + 1) * 0.07) / 0.18));
+        if (prog <= 0) continue;
+        const half = z.r * (i === 0 ? 0.95 : 0.72);
+        const y = i * strokeW * 0.95;
+        const x0 = -half + (i === 1 ? strokeW * 0.4 : 0);
+        const w = half * 2 * prog;
+        const col = z.evo ? `hsl(${(seed * 37 + (i + 1) * 70) % 360},100%,62%)` : '#f2ff2a';
+        ctx.globalAlpha = 0.42 * fade;
+        ctx.fillStyle = col;
         ctx.beginPath();
-        ctx.moveTo(z.x - half, yy + half * 0.12);
-        ctx.lineTo(z.x + half, yy - half * 0.12);
-        ctx.stroke();
+        // 펜촉 모양: 양 끝이 비스듬히 잘린 띠
+        ctx.moveTo(x0 + strokeW * 0.3, y - strokeW / 2);
+        ctx.lineTo(x0 + w, y - strokeW / 2);
+        ctx.lineTo(x0 + w - strokeW * 0.3, y + strokeW / 2);
+        ctx.lineTo(x0, y + strokeW / 2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.globalAlpha = 0.25 * fade;
+        ctx.fillRect(x0 + strokeW * 0.3, y - strokeW / 2, Math.max(0, w - strokeW * 0.3), strokeW * 0.22);
       }
-      ctx.lineCap = 'butt';
+      ctx.restore();
     }
     ctx.globalAlpha = 1;
   }
@@ -2868,14 +3047,30 @@ export class Game {
       ctx.save();
       ctx.translate(Math.round(e.x + jx), Math.round(e.y - bob + (e.kind === 'bat' ? Math.sin(e.anim * 0.5) * 3 - 6 : 0)));
       if (e.face < 0) ctx.scale(-1, 1);
+      if (e.elite) ctx.scale(1.3, 1.3);
       ctx.drawImage(img, -spr.w / 2, -spr.h / 2);
       const frozen = e.frozen > this.time;
       if (frozen || e.slow > this.time) {
-        ctx.globalAlpha = frozen ? 0.6 : 0.3;
-        ctx.drawImage(spr.white[frame], -spr.w / 2, -spr.h / 2);
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = frozen ? '#e0f8ff' : '#7ad8ff';
-        ctx.fillRect(-spr.w / 2 + 2, spr.h / 2 - 6, spr.w - 4, 3);
+        // 수정테이프가 붙은 적 / 화이트로 덮여 굳은 적
+        if (frozen) {
+          ctx.globalAlpha = 0.65;
+          ctx.drawImage(spr.white[frame], -spr.w / 2, -spr.h / 2);
+          ctx.globalAlpha = 1;
+        }
+        const tw = spr.w * 0.9;
+        const th = Math.max(4, spr.h * 0.16);
+        for (const [ty, rot] of frozen ? ([[-0.12, 0.5], [0.12, -0.5]] as const) : ([[0.05, -0.18]] as const)) {
+          ctx.save();
+          ctx.translate(0, spr.h * ty);
+          ctx.rotate(rot);
+          ctx.fillStyle = '#1a1424';
+          ctx.fillRect(-tw / 2 - 1, -th / 2 - 1, tw + 2, th + 2);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(-tw / 2, -th / 2, tw, th);
+          ctx.fillStyle = '#8ac0f0';
+          ctx.fillRect(-tw / 2, th / 2 - 1, tw, 1);
+          ctx.restore();
+        }
       }
       if (e.kind === 'knight' && e.dash > 0) {
         ctx.globalAlpha = 0.5;
@@ -2895,6 +3090,19 @@ export class Game {
         ctx.fillRect(ex - 2, ey + 15, 4, 4);
       }
       if (e.kind === 'golem') this.hpBar(e, spr.h / 2 + 6, '#ffb347');
+      if (e.elite) {
+        // 우등생 왕관
+        const cx = Math.round(e.x);
+        const cy = Math.round(e.y - spr.h * 0.65 - 10);
+        ctx.fillStyle = '#1a1424';
+        ctx.fillRect(cx - 9, cy - 1, 18, 9);
+        ctx.fillStyle = '#ffcf4a';
+        ctx.fillRect(cx - 8, cy + 3, 16, 4);
+        ctx.fillRect(cx - 8, cy, 3, 4);
+        ctx.fillRect(cx - 1, cy - 1, 3, 5);
+        ctx.fillRect(cx + 5, cy, 3, 4);
+        this.hpBar(e, spr.h * 0.65 + 2, '#ffcf4a');
+      }
     }
   }
 
@@ -2995,24 +3203,59 @@ export class Game {
         ctx.restore();
         ctx.globalAlpha = 1;
       }
+      if (f.kind === 'puff') {
+        // 칠판지우개: 뭉게뭉게 퍼지는 분필 가루 구름
+        const prog = 1 - f.life / f.max;
+        const ease = 1 - Math.pow(1 - prog, 2);
+        for (let i = 0; i < 10; i++) {
+          const a = hash2(Math.floor(f.seed), i) * Math.PI * 2;
+          const d = f.r * (0.2 + hash2(i, Math.floor(f.seed)) * 0.55) * ease;
+          const rr = f.r * (0.36 + hash2(i + 5, Math.floor(f.seed)) * 0.28) * (0.55 + ease * 0.6);
+          ctx.globalAlpha = (1 - prog * prog) * 0.62;
+          ctx.fillStyle = CHALK[i % CHALK.length];
+          ctx.beginPath();
+          ctx.arc(f.x + Math.cos(a) * d, f.y + Math.sin(a) * d * 0.7 - prog * 14, rr, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+        continue;
+      }
       if (f.kind !== 'slash') continue;
+      // 30cm 자: 플레이어를 축으로 자가 부채꼴로 휙 휘둘러진다
       const t = f.life / f.max;
-      const prog = Math.min(1, (1 - t) * 3);
-      const x0 = this.player.x;
-      const x1 = x0 + f.dir * f.len * prog;
-      ctx.globalAlpha = Math.min(1, t * 2);
-      ctx.fillStyle = f.color;
+      const prog = Math.min(1, (1 - t) * 1.6);
+      const evo = f.color !== '#bfe4ff';
+      const a0 = -1.05;
+      const a1 = 0.75;
+      const ang = a0 + (a1 - a0) * (1 - Math.pow(1 - prog, 3));
+      const thick = Math.max(8, f.r * 0.42) * (evo ? 0.6 : 1);
+      ctx.save();
+      ctx.translate(this.player.x, f.y);
+      ctx.scale(f.dir, 1);
+      ctx.globalAlpha = Math.min(1, t * 2.5) * 0.22;
+      ctx.fillStyle = evo ? '#ffd08a' : '#cfeaff';
       ctx.beginPath();
-      ctx.moveTo(x0, f.y - f.r * 0.2);
-      ctx.quadraticCurveTo((x0 + x1) / 2, f.y - f.r * 1.3, x1, f.y);
-      ctx.quadraticCurveTo((x0 + x1) / 2, f.y - f.r * 0.3, x0, f.y + f.r * 0.25);
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, f.len, a0, ang);
+      ctx.closePath();
       ctx.fill();
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.moveTo(x0, f.y - f.r * 0.1);
-      ctx.quadraticCurveTo((x0 + x1) / 2, f.y - f.r * 1.0, x1, f.y);
-      ctx.quadraticCurveTo((x0 + x1) / 2, f.y - f.r * 0.6, x0, f.y);
-      ctx.fill();
+      ctx.globalAlpha = Math.min(1, t * 3);
+      ctx.rotate(ang);
+      ctx.fillStyle = '#1a1424';
+      ctx.fillRect(-2, -thick / 2 - 2, f.len + 4, thick + 4);
+      ctx.fillStyle = evo ? '#c8904a' : '#a8dcff';
+      ctx.fillRect(0, -thick / 2, f.len, thick);
+      ctx.fillStyle = evo ? '#e8b878' : '#e4f4ff';
+      ctx.fillRect(0, -thick / 2, f.len, Math.max(2, thick * 0.25));
+      if (evo) {
+        ctx.fillStyle = '#e8383f';
+        ctx.fillRect(f.len - 10, -thick / 2, 10, thick);
+      } else {
+        // 눈금
+        ctx.fillStyle = '#2a4a6a';
+        for (let x = 6, i = 0; x < f.len - 3; x += 7, i++) ctx.fillRect(x, thick / 2 - (i % 5 === 0 ? thick * 0.6 : thick * 0.32), 1.5, i % 5 === 0 ? thick * 0.6 : thick * 0.32);
+      }
+      ctx.restore();
       ctx.globalAlpha = 1;
     }
   }
@@ -3346,7 +3589,7 @@ export class Game {
     for (const z of this.zones) {
       const a = Math.min(1, z.life / 0.4);
       const flick = 0.95 + Math.sin(this.clock * 10 + z.x) * 0.05;
-      ctx.globalAlpha = a * 0.55;
+      ctx.globalAlpha = a * 0.3;
       const g = glow(z.evo ? 'rgba(255,90,190,0.7)' : 'rgba(230,255,60,0.6)');
       const s = z.r * 2.4 * flick;
       ctx.drawImage(g, z.x - s / 2, z.y - s / 2, s, s);
@@ -3367,6 +3610,11 @@ export class Game {
       }
     }
     for (const e of this.enemies) {
+      if (e.elite) {
+        const g = glow('rgba(255,200,60,0.45)');
+        const s = e.r * 4.5;
+        ctx.drawImage(g, e.x - s / 2, e.y - s / 2, s, s);
+      }
       if (e.kind === 'reaper') {
         const g = glow(e.tier >= 3 ? 'rgba(190,80,255,0.65)' : 'rgba(255,30,60,0.6)');
         const s = 200 + Math.sin(this.clock * 5) * 20;
@@ -3401,6 +3649,21 @@ export class Game {
           ctx.stroke();
         }
         ctx.lineCap = 'butt';
+        // 레이저 포인터 끝의 빨간 점
+        const dot = glow(proj ? 'rgba(160,220,255,0.9)' : 'rgba(255,40,60,0.95)');
+        const ds = f.r * 4 * (0.6 + t * 0.4);
+        ctx.drawImage(dot, ex - ds / 2, ey - ds / 2, ds, ds);
+      } else if (f.kind === 'wave') {
+        // 헤드폰 음파: 안쪽에서 바깥으로 퍼지는 두 겹의 원
+        const t = f.life / f.max;
+        for (const k of [0, 0.35]) {
+          const q = Math.min(1, (1 - t) * 1.3 + k);
+          ctx.strokeStyle = `rgba(${f.color},${t * 0.55})`;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(this.player.x, this.player.y, f.r * (0.25 + 0.75 * q), 0, Math.PI * 2);
+          ctx.stroke();
+        }
       } else if (f.kind === 'nova') {
         const t = f.life / f.max;
         ctx.strokeStyle = `rgba(255,248,220,${t})`;
@@ -3488,7 +3751,9 @@ export class Game {
     const k = 0.5;
     // 해가 지며 점점 어두워지는 교실 (야자 시간)
     const over = this.running && this.time >= VICTORY_TIME;
-    const darkness = over ? Math.min(0.72, 0.62 + this.overMinutes * 0.02) : this.running ? Math.min(0.6, 0.28 + this.time / 1900) : 0.3;
+    const baseDark = over ? Math.min(0.72, 0.62 + this.overMinutes * 0.02) : this.running ? Math.min(0.6, 0.28 + this.time / 1900) : 0.3;
+    const bo = this.running ? this.blackout : 0;
+    const darkness = baseDark + (0.93 - baseDark) * bo;
     l.globalCompositeOperation = 'source-over';
     l.clearRect(0, 0, lw, lh);
     l.fillStyle = over ? `rgba(46,6,18,${darkness})` : `rgba(14,14,38,${darkness})`;
@@ -3496,7 +3761,7 @@ export class Game {
     l.globalCompositeOperation = 'destination-out';
 
     // 창문으로 들어오는 햇살: 시간이 지날수록 노을처럼 옅어진다
-    const sun = over ? 0 : this.running ? Math.max(0, 1 - this.time / 420) : 1;
+    const sun = (over ? 0 : this.running ? Math.max(0, 1 - this.time / 420) : 1) * (1 - bo);
     if (sun > 0.02) {
       const skew = lh * 0.55;
       const drift = (((-this.cam.x * this.scale * k * 0.35 + this.clock * 4) % (lw + skew)) + lw + skew) % (lw + skew);
@@ -3528,7 +3793,7 @@ export class Game {
       l.fillRect(x - rr, y - rr, rr * 2, rr * 2);
     };
 
-    if (this.running || this.ended) hole(this.player.x, this.player.y, 330);
+    if (this.running || this.ended) hole(this.player.x, this.player.y, 330 - 140 * bo);
     else hole(this.cam.x, this.cam.y, 420, 0.7);
     for (const d of this.decorItems()) {
       if (d.kind === 'lamp') hole(d.x + 18, d.y - 10, 150 + Math.sin(this.clock * 3 + d.x) * 4, 0.85);
