@@ -46,8 +46,32 @@ const ENEMY_DEFS: Record<EnemyKind, EnemyDef> = {
   reaper: { r: 34, hp: 3000, speed: 76, dmg: 25, xp: 150, knock: 0, color: '#ff2a3d' },
 };
 
-export const BOSS_NAMES = ['중간고사', '기말고사', '수능'];
-const BOSS_SUBS = ['시험 범위: 1단원 ~ 3단원', '시험 범위: 교과서 전 범위', '12년 공부의 마지막 관문'];
+// tier 0~2: 정규 시험 보스 · tier 3~7: 10분 이후 무작위로 나오는 시크릿 보스
+export const BOSS_NAMES = ['중간고사', '기말고사', '수능', '교장 선생님', '체육 선생님', '수행평가 폭탄', 'OMR 카드', 'N수생의 망령'];
+const BOSS_SUBS = [
+  '시험 범위: 1단원 ~ 3단원',
+  '시험 범위: 교과서 전 범위',
+  '12년 공부의 마지막 관문',
+  '오늘 훈화 말씀은 조금 길어집니다',
+  '호루라기 소리가 들린다',
+  '마감까지 1분, 전부 터진다',
+  '마킹 실수는 용서 없다',
+  '"딱 한 번만 더…"',
+];
+const ENRAGE_TEXT = [
+  '서술형 문제 등장!',
+  '킬러 문항 출제!',
+  '시험 종료 10분 전!',
+  '마지막으로 한 말씀만…',
+  '전원 엎드려뻗쳐!',
+  '마감 임박!!',
+  '수정테이프 사용 금지!',
+  '이번엔 진짜 마지막…',
+];
+const SECRET_TIERS = [3, 4, 5, 6, 7];
+const FIRST_SECRET = 605;
+
+type ShotLook = 'chalk' | 'paper' | 'bubble' | 'mark' | 'wave';
 
 interface Enemy {
   id: number;
@@ -74,6 +98,30 @@ interface Enemy {
   dx: number;
   dy: number;
   tier: number;
+  skill: number;
+  skill2: number;
+  burst: number;
+  angle: number;
+  windup: number;
+  enraged: boolean;
+}
+
+// 보스 스킬의 예고 장판(원)과 레이저(직선)
+interface Hazard {
+  kind: 'circle' | 'line';
+  x: number;
+  y: number;
+  r: number;
+  ang: number;
+  len: number;
+  delay: number;
+  total: number;
+  active: number;
+  activeMax: number;
+  dmg: number;
+  color: string;
+  fired: boolean;
+  hit: boolean;
 }
 
 interface Projectile {
@@ -123,6 +171,7 @@ interface EnemyShot {
   r: number;
   dmg: number;
   life: number;
+  look: ShotLook;
 }
 
 interface Zone {
@@ -237,6 +286,7 @@ export interface RunConfig {
 
 export const VICTORY_TIME = 600;
 const MAX_ENEMIES = 420;
+const MAX_ENEMIES_OVERTIME = 500;
 const CELL = 64;
 export const BOSS_TIMES = [180, 360, 540];
 const DECOR_CHUNK = 360;
@@ -337,6 +387,7 @@ export class Game {
   private enemies: Enemy[] = [];
   private projectiles: Projectile[] = [];
   private enemyShots: EnemyShot[] = [];
+  private hazards: Hazard[] = [];
   private zones: Zone[] = [];
   private bombs: Bomb[] = [];
   private pickups: Pickup[] = [];
@@ -369,6 +420,10 @@ export class Game {
   private nextSwarm = 60;
   private swarmIdx = 0;
   private bossIdx = 0;
+  private nextSecret = FIRST_SECRET;
+  private secretBag: number[] = [];
+  private secretCount = 0;
+  cleared = false;
   private orbitAngle = 0;
   private auraTick = 0;
   private heavenTimer = 3;
@@ -429,6 +484,7 @@ export class Game {
     this.enemies = [];
     this.projectiles = [];
     this.enemyShots = [];
+    this.hazards = [];
     this.zones = [];
     this.bombs = [];
     this.pickups = [];
@@ -456,6 +512,10 @@ export class Game {
     this.nextSwarm = 60;
     this.swarmIdx = 0;
     this.bossIdx = 0;
+    this.nextSecret = FIRST_SECRET;
+    this.secretBag = [];
+    this.secretCount = 0;
+    this.cleared = false;
     this.shake = 0;
     this.flash = 0;
     this.revives = cfg.meta.revive;
@@ -710,6 +770,7 @@ export class Game {
     this.updateWeapons(dt);
     this.updateProjectiles(dt);
     this.updateEnemyShots(dt);
+    this.updateHazards(dt);
     this.updateZones(dt);
     this.updateBombs(dt);
     this.updatePickups(dt);
@@ -740,12 +801,43 @@ export class Game {
         return;
       }
     }
-    if (this.time >= VICTORY_TIME) {
-      this.finish(true);
-      return;
-    }
+    if (!this.cleared && this.time >= VICTORY_TIME) this.startOvertime();
     if (this.pendingLevelUps > 0 && !this.paused) this.offerLevelUp();
     this.emitHud();
+  }
+
+  // 10분 = 방학 클리어. 게임은 끝나지 않고 '보충수업'으로 넘어가 급격히 어려워진다
+  private startOvertime() {
+    this.cleared = true;
+    this.banner = { text: '방학 취소! 보충수업 시작', sub: '지금부터 진짜 지옥이다 · 버틸수록 더 어려워진다', life: 3.4, color: '#ff4a5a' };
+    this.flash = 0.7;
+    this.shake = 16;
+    sfx.bell();
+    sfx.boss();
+    setIntensity(2);
+  }
+
+  // 보충수업 도중 스스로 하교하면 결과 화면으로 (방학 보상 포함)
+  retire() {
+    if (!this.running || !this.cleared) return;
+    this.paused = false;
+    this.finish(true);
+  }
+
+  private get overMinutes() {
+    return Math.max(0, (this.time - VICTORY_TIME) / 60);
+  }
+  private get otHp() {
+    return this.time >= VICTORY_TIME ? 2 * Math.pow(1.45, this.overMinutes) : 1;
+  }
+  private get otDmg() {
+    return this.time >= VICTORY_TIME ? 1.5 * Math.pow(1.25, this.overMinutes) : 1;
+  }
+  private get otSpeed() {
+    return this.time >= VICTORY_TIME ? Math.min(1.8, 1.15 + 0.06 * this.overMinutes) : 1;
+  }
+  private get enemyCap() {
+    return this.time >= VICTORY_TIME ? MAX_ENEMIES_OVERTIME : MAX_ENEMIES;
   }
 
   private revive() {
@@ -782,7 +874,7 @@ export class Game {
       time: this.time,
       kills: this.kills,
       level: this.level,
-      gold: Math.round(this.gold * goldMult) + (victory ? 300 : 0),
+      gold: Math.round(this.gold * goldMult) + (victory ? 300 : 0) + Math.floor(this.overMinutes) * 80,
       damage: [...this.damageBy.entries()].sort((a, b) => b[1] - a[1]),
     });
   }
@@ -797,7 +889,7 @@ export class Game {
   private emitHud() {
     const boss = this.enemies.find((e) => e.kind === 'reaper' && !e.dead);
     this.onHud({
-      bossName: boss ? BOSS_NAMES[boss.tier] : '',
+      bossName: boss ? (boss.tier >= 3 ? `시크릿 · ${BOSS_NAMES[boss.tier]}` : BOSS_NAMES[boss.tier]) : '',
       hp: this.player.hp,
       maxHp: this.player.maxHp,
       level: this.level,
@@ -824,6 +916,7 @@ export class Game {
   private pickKind(): EnemyKind {
     const t = this.time;
     const r = Math.random();
+    if (t >= VICTORY_TIME) return r < 0.05 ? 'bat' : r < 0.14 ? 'zombie' : r < 0.24 ? 'slime' : r < 0.42 ? 'skeleton' : r < 0.6 ? 'ghost' : r < 0.77 ? 'witch' : 'knight';
     if (t < 50) return r < 0.75 ? 'bat' : 'zombie';
     if (t < 120) return r < 0.35 ? 'bat' : r < 0.65 ? 'zombie' : r < 0.85 ? 'slime' : 'skeleton';
     if (t < 240) return r < 0.2 ? 'bat' : r < 0.4 ? 'zombie' : r < 0.55 ? 'slime' : r < 0.8 ? 'skeleton' : r < 0.92 ? 'ghost' : 'witch';
@@ -844,7 +937,7 @@ export class Game {
     const def = ENEMY_DEFS[kind];
     const [sx, sy] = x !== undefined && y !== undefined ? [x, y] : this.spawnPos();
     const hpScale = 1 + (this.time / 60) * 0.38 + Math.pow(this.time / 300, 2) * 0.6;
-    const hp = def.hp * hpScale;
+    const hp = def.hp * hpScale * (kind === 'reaper' ? 1 : this.otHp);
     const e: Enemy = {
       id: this.nextId++,
       kind,
@@ -853,8 +946,8 @@ export class Game {
       r: def.r,
       hp,
       maxHp: hp,
-      speed: def.speed * (0.9 + Math.random() * 0.2),
-      dmg: def.dmg * (1 + this.time / 300),
+      speed: def.speed * (0.9 + Math.random() * 0.2) * (kind === 'reaper' ? 1 : this.otSpeed),
+      dmg: def.dmg * (1 + this.time / 300) * this.otDmg,
       xp: def.xp,
       flash: 0,
       kx: 0,
@@ -870,6 +963,12 @@ export class Game {
       dx: 0,
       dy: 0,
       tier: 0,
+      skill: 2 + Math.random() * 2,
+      skill2: 5 + Math.random() * 3,
+      burst: 0,
+      angle: Math.random() * Math.PI * 2,
+      windup: 0,
+      enraged: false,
     };
     this.enemies.push(e);
     return e;
@@ -877,30 +976,33 @@ export class Game {
 
   private spawn(dt: number) {
     const t = this.time;
-    const rate = Math.min(15, 0.6 + t / 20 + Math.pow(t / 190, 2));
+    const over = t >= VICTORY_TIME;
+    const rate = over ? Math.min(42, 18 + this.overMinutes * 5) : Math.min(15, 0.6 + t / 20 + Math.pow(t / 190, 2));
     this.spawnAcc += dt * rate;
     while (this.spawnAcc >= 1) {
       this.spawnAcc -= 1;
-      if (this.enemies.length < MAX_ENEMIES) this.spawnEnemy(this.pickKind());
+      if (this.enemies.length < this.enemyCap) this.spawnEnemy(this.pickKind());
     }
 
     if (t >= this.nextElite) {
-      this.nextElite += 40;
+      this.nextElite += over ? 20 : 40;
       this.spawnEnemy('golem');
     }
 
     if (t >= this.nextSwarm) {
-      this.nextSwarm += 60;
-      const kinds: EnemyKind[] = ['bat', 'skeleton', 'ghost'];
+      this.nextSwarm += over ? 30 : 60;
+      const kinds: EnemyKind[] = over ? ['bat', 'skeleton', 'ghost', 'knight', 'witch'] : ['bat', 'skeleton', 'ghost'];
       const kind = kinds[this.swarmIdx % kinds.length];
       this.swarmIdx++;
-      const n = (kind === 'bat' ? 30 : 20) + Math.floor(t / 25);
+      const n = (kind === 'bat' ? 30 : 20) + Math.floor(t / 25) + (over ? 20 + Math.floor(this.overMinutes * 6) : 0);
       const d = Math.hypot(this.viewW, this.viewH) / 2 + 20;
       for (let i = 0; i < n; i++) {
         const a = (i / n) * Math.PI * 2;
         this.spawnEnemy(kind, this.player.x + Math.cos(a) * d, this.player.y + Math.sin(a) * d);
       }
-      const label = { bat: '쪽지시험이 쏟아진다', skeleton: '문제집 군단이 포위한다', ghost: '5교시 졸음이 몰려온다' }[kind as 'bat'];
+      const label = { bat: '쪽지시험이 쏟아진다', skeleton: '문제집 군단이 포위한다', ghost: '5교시 졸음이 몰려온다', knight: '알람시계가 일제히 울린다', witch: '학생주임 총출동' }[
+        kind as 'bat'
+      ];
       this.banner = { text: label, sub: '포위망을 뚫어라', life: 2.2, color: '#ff9a8a' };
     }
 
@@ -917,6 +1019,24 @@ export class Game {
       setIntensity(2);
     } else if (t > 60 && this.bossIdx === 0) {
       setIntensity(1);
+    }
+
+    if (t >= this.nextSecret) {
+      this.nextSecret += Math.max(35, 70 - this.secretCount * 5);
+      if (!this.secretBag.length) this.secretBag = [...SECRET_TIERS].sort(() => Math.random() - 0.5);
+      const tier = this.secretBag.pop()!;
+      this.secretCount++;
+      const boss = this.spawnEnemy('reaper');
+      boss.tier = tier;
+      boss.maxHp = boss.hp = ENEMY_DEFS.reaper.hp * (4 + this.secretCount * 1.5) * (1 + t / 240);
+      boss.speed = ENEMY_DEFS.reaper.speed + 10 + this.secretCount * 4;
+      boss.dmg *= 1.2;
+      boss.xp = 300;
+      this.banner = { text: `시크릿 보스 · ${BOSS_NAMES[tier]}`, sub: BOSS_SUBS[tier], life: 3.2, color: '#d08aff' };
+      this.shake = 14;
+      this.flash = 0.4;
+      sfx.bell();
+      sfx.boss();
     }
   }
 
@@ -983,7 +1103,7 @@ export class Game {
         if (e.shoot <= 0 && d < 460) {
           e.shoot = 2.6;
           const sp = 170;
-          this.enemyShots.push({ x: e.x, y: e.y - 8, vx: (dx / d) * sp, vy: (dy / d) * sp, r: 7, dmg: 7 * (1 + this.time / 400), life: 4 });
+          this.enemyShots.push({ x: e.x, y: e.y - 8, vx: (dx / d) * sp, vy: (dy / d) * sp, r: 7, dmg: 7 * (1 + this.time / 400) * this.otDmg, life: 4, look: 'chalk' });
         }
       }
       if (e.kind === 'knight') {
@@ -1000,7 +1120,15 @@ export class Game {
           e.dy = dy / d;
         }
       }
-      if (e.kind === 'reaper' && d > 500) speed *= 2.2;
+      if (e.kind === 'reaper') {
+        const m = this.bossSkill(e, dt, dx / d, dy / d);
+        if (m) {
+          mx = m[0];
+          my = m[1];
+          speed *= m[2];
+        } else if (d > 500) speed *= 2.2;
+      }
+      if (e.kind === 'golem') this.golemSkill(e, dt, d);
       if (e.frozen > this.time) speed = 0;
       else if (e.slow > this.time) speed *= 0.5;
 
@@ -1034,6 +1162,285 @@ export class Game {
       if (d < e.r + p.r && (!contact || e.dmg > contact.dmg)) contact = e;
     }
     if (contact && p.iframes <= 0) this.damagePlayer(contact.dmg, contact.x, contact.y);
+  }
+
+  // ---------- boss skills ----------
+  private bossDmg(base: number) {
+    return base * (1 + this.time / 300) * this.otDmg;
+  }
+
+  private shot(x: number, y: number, a: number, sp: number, dmg: number, look: ShotLook, r = 7, life = 4.5) {
+    if (this.enemyShots.length >= 500) return;
+    this.enemyShots.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r, dmg, life, look });
+  }
+
+  private fan(e: Enemy, n: number, spread: number, sp: number, dmg: number, look: ShotLook) {
+    const base = Math.atan2(this.player.y - e.y, this.player.x - e.x);
+    for (let i = 0; i < n; i++) this.shot(e.x, e.y, base + (n === 1 ? 0 : (i / (n - 1) - 0.5) * spread), sp, dmg, look);
+  }
+
+  private ring(x: number, y: number, n: number, off: number, sp: number, dmg: number, look: ShotLook) {
+    for (let i = 0; i < n; i++) this.shot(x, y, off + (i / n) * Math.PI * 2, sp, dmg, look);
+  }
+
+  private summonRing(kind: EnemyKind, n: number, r: number, cx: number, cy: number) {
+    for (let i = 0; i < n && this.enemies.length < this.enemyCap; i++) {
+      const a = (i / n) * Math.PI * 2;
+      this.spawnEnemy(kind, cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+    }
+  }
+
+  private warnCircle(x: number, y: number, r: number, delay: number, dmg: number, color: string) {
+    if (this.hazards.length >= 90) return;
+    this.hazards.push({ kind: 'circle', x, y, r, ang: 0, len: 0, delay, total: delay, active: 0, activeMax: 0, dmg, color, fired: false, hit: false });
+  }
+
+  private warnLine(x: number, y: number, ang: number, len: number, w: number, delay: number, dmg: number, color: string, active = 0.35) {
+    if (this.hazards.length >= 90) return;
+    this.hazards.push({ kind: 'line', x, y, r: w, ang, len, delay, total: delay, active, activeMax: active, dmg, color, fired: false, hit: false });
+  }
+
+  private omrLines(n: number, ang: number, dmg: number, delay: number) {
+    const p = this.player;
+    const nx = -Math.sin(ang);
+    const ny = Math.cos(ang);
+    for (let i = 0; i < n; i++) {
+      const off = (i - (n - 1) / 2) * 110 + (Math.random() - 0.5) * 30;
+      this.warnLine(p.x + nx * off, p.y + ny * off, ang, 760, 16, delay, dmg, '#ff5a7a');
+    }
+    sfx.warn();
+  }
+
+  private say(e: Enemy, text: string) {
+    this.texts.push({ x: e.x, y: e.y - e.r - 34, vy: -18, text, life: 1.6, max: 1.6, color: '#ffe46a', size: 15 });
+  }
+
+  private dashSpeed(e: Enemy) {
+    return e.tier === 4 ? 6.5 : 4.5;
+  }
+  private dashTime(e: Enemy) {
+    return e.tier === 4 ? 0.32 : 0.45;
+  }
+
+  private startDash(e: Enemy, windup: number) {
+    const dx = this.player.x - e.x;
+    const dy = this.player.y - e.y;
+    const d = Math.hypot(dx, dy) || 1;
+    e.dx = dx / d;
+    e.dy = dy / d;
+    e.windup = windup;
+    const len = (e.speed * this.dashSpeed(e) * this.dashTime(e)) / 2 + 20;
+    this.warnLine(e.x + e.dx * len, e.y + e.dy * len, Math.atan2(e.dy, e.dx), len, e.r, windup, 0, '#ff4a5a', 0);
+    if (e.tier === 4) e.burst--;
+  }
+
+  private ghostArrive(e: Enemy) {
+    const p = this.player;
+    const a = Math.random() * Math.PI * 2;
+    e.x = p.x + Math.cos(a) * 170;
+    e.y = p.y + Math.sin(a) * 170;
+    this.ring(e.x, e.y, e.enraged ? 18 : 12, Math.random(), 180, this.bossDmg(10), 'paper');
+    this.say(e, '한 번만 더…');
+    for (let i = 0; i < 14 && this.particles.length < 800; i++) {
+      const pa = Math.random() * Math.PI * 2;
+      const sp = 60 + Math.random() * 140;
+      this.particles.push({ x: e.x, y: e.y, vx: Math.cos(pa) * sp, vy: Math.sin(pa) * sp, life: 0.5, max: 0.5, color: '#b89aff', size: 4, grav: 0, glow: true });
+    }
+    sfx.zap();
+  }
+
+  // 반환값: [이동 x, 이동 y, 속도 배율] — null이면 기본 추적
+  private bossSkill(e: Enemy, dt: number, ux: number, uy: number): [number, number, number] | null {
+    const p = this.player;
+    if (!e.enraged && e.hp < e.maxHp * 0.5) {
+      e.enraged = true;
+      this.banner = { text: `${BOSS_NAMES[e.tier]} · ${ENRAGE_TEXT[e.tier]}`, sub: '보스가 폭주한다!', life: 2.4, color: '#ff4a5a' };
+      this.shake = Math.max(this.shake, 10);
+      sfx.boss();
+    }
+    const k = e.enraged ? 0.65 : 1;
+    e.skill -= dt;
+    e.skill2 -= dt;
+    e.shoot -= dt;
+    const ready = (key: 'skill' | 'skill2' | 'shoot', cd: number) => {
+      if (e[key] > 0) return false;
+      e[key] = cd * k;
+      return true;
+    };
+
+    if (e.windup > 0) {
+      e.windup -= dt;
+      if (Math.floor(e.windup * 20) % 2 === 0) e.flash = 0.03;
+      if (e.windup <= 0) {
+        if (e.tier === 7) this.ghostArrive(e);
+        else e.dash = this.dashTime(e);
+      }
+      return [ux, uy, 0];
+    }
+    if (e.dash > 0) {
+      e.dash -= dt;
+      if (this.particles.length < 760) this.dust(e.x, e.y + e.r);
+      if (e.dash <= 0 && e.tier === 4 && e.burst > 0) this.startDash(e, 0.3);
+      return [e.dx, e.dy, this.dashSpeed(e)];
+    }
+
+    switch (e.tier) {
+      case 0: // 중간고사: 시험지 부채꼴 + 쪽지시험 소환
+        if (ready('skill', 3.2)) {
+          this.fan(e, e.enraged ? 7 : 5, 0.9, 210, this.bossDmg(8), 'paper');
+          sfx.bossShot();
+        }
+        if (ready('skill2', 9)) {
+          this.summonRing('bat', 8, 70, e.x, e.y);
+          this.say(e, '쪽지시험 시작!');
+        }
+        break;
+      case 1: // 기말고사: 시험지 + 빨간펜 채점 장판, 폭주 시 돌진
+        if (ready('skill', 2.8)) {
+          this.fan(e, 7, 1.1, 230, this.bossDmg(9), 'paper');
+          sfx.bossShot();
+        }
+        if (ready('skill2', 6)) {
+          this.warnCircle(p.x, p.y, 70, 1.0, this.bossDmg(14), '#ff3a3a');
+          for (let i = 0; i < 3; i++) {
+            const a = Math.random() * Math.PI * 2;
+            const r = 90 + Math.random() * 90;
+            this.warnCircle(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r, 70, 1.0 + i * 0.15, this.bossDmg(14), '#ff3a3a');
+          }
+          this.say(e, '빨간펜 채점!');
+          sfx.warn();
+        }
+        if (e.enraged && ready('shoot', 4)) this.startDash(e, 0.55);
+        break;
+      case 2: // 수능: OMR 탄막과 레이저를 번갈아, 문제집 군단 소환
+        if (ready('skill', 4)) {
+          e.burst++;
+          if (e.burst % 2) {
+            e.angle += 0.3;
+            this.ring(e.x, e.y, e.enraged ? 22 : 16, e.angle, 190, this.bossDmg(10), 'mark');
+            sfx.bossShot();
+          } else {
+            this.omrLines(e.enraged ? 4 : 3, Math.random() < 0.5 ? 0 : Math.PI / 2, this.bossDmg(18), 1.0);
+            this.say(e, '마킹 시작!');
+          }
+        }
+        if (ready('skill2', 10)) {
+          this.summonRing('skeleton', 8, 280, p.x, p.y);
+          this.say(e, '문제집 군단!');
+        }
+        if (ready('shoot', 2.2)) this.fan(e, 3, 0.35, 260, this.bossDmg(9), 'mark');
+        break;
+      case 3: // 교장 선생님: 끝없는 훈화 말씀 나선 탄막 + 잔소리 소환
+        if (e.burst > 0) {
+          e.burst -= dt;
+          e.angle += dt * 2.4;
+          if (e.shoot <= 0) {
+            e.shoot = e.enraged ? 0.11 : 0.16;
+            for (let i = 0; i < 3; i++) this.shot(e.x, e.y - 20, e.angle + (i / 3) * Math.PI * 2, 170, this.bossDmg(9), 'bubble', 8, 5);
+          }
+          return [ux, uy, 0.25];
+        }
+        if (ready('skill', 6)) {
+          e.burst = 3.2;
+          this.say(e, '에… 또… 훈화 말씀이…');
+        }
+        if (ready('skill2', 8)) this.summonRing('slime', 4, 60, e.x, e.y);
+        break;
+      case 4: // 체육 선생님: 3연속 돌진 + 호루라기 충격파
+        if (ready('skill', 6)) {
+          e.burst = e.enraged ? 4 : 3;
+          this.say(e, '전원 집합!');
+          this.startDash(e, 0.5);
+          return [ux, uy, 0];
+        }
+        if (ready('skill2', 7)) {
+          this.ring(e.x, e.y, 24, Math.random(), 200, this.bossDmg(10), 'wave');
+          this.say(e, '삐이익!');
+          sfx.whistle();
+        }
+        break;
+      case 5: // 수행평가 폭탄: 예고 폭격 + 거대 마감 폭발
+        if (ready('skill', 1.3)) {
+          for (let i = 0; i < (e.enraged ? 4 : 3); i++) {
+            const a = Math.random() * Math.PI * 2;
+            const r = i === 0 ? 0 : 50 + Math.random() * 130;
+            this.warnCircle(p.x + p.dirX * 40 + Math.cos(a) * r, p.y + p.dirY * 40 + Math.sin(a) * r, 55 + Math.random() * 30, 1.1, this.bossDmg(16), '#ff8a2a');
+          }
+          sfx.warn();
+        }
+        if (ready('skill2', 9)) {
+          this.warnCircle(p.x, p.y, 170, 1.7, this.bossDmg(28), '#ff5a2a');
+          this.say(e, '마감 1분 전!!');
+        }
+        break;
+      case 6: // OMR 카드: 줄 맞춘 레이저 격자 + 마킹 탄
+        if (ready('skill', 3.5)) {
+          e.burst++;
+          const ang = e.burst % 2 ? 0 : Math.PI / 2;
+          this.omrLines(4, ang, this.bossDmg(18), 1.0);
+          if (e.enraged) this.omrLines(4, ang + Math.PI / 2, this.bossDmg(18), 1.4);
+        }
+        if (ready('shoot', 2)) this.fan(e, 3, 0.3, 260, this.bossDmg(9), 'mark');
+        break;
+      case 7: // N수생의 망령: 순간이동 후 원형 탄막 + 졸음 소환
+        if (ready('skill', 5)) {
+          e.windup = 0.45;
+          return [ux, uy, 0];
+        }
+        if (ready('skill2', 8)) this.summonRing('ghost', 6, 300, p.x, p.y);
+        break;
+    }
+    return null;
+  }
+
+  // 참고서 탑(엘리트): 근처에 책이 무너져 내린다
+  private golemSkill(e: Enemy, dt: number, d: number) {
+    e.skill -= dt;
+    if (e.skill > 0) return;
+    e.skill = 5;
+    if (d > 520) return;
+    const p = this.player;
+    for (let i = 0; i < 3; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = i === 0 ? 0 : 60 + Math.random() * 80;
+      this.warnCircle(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r, 42, 1.0 + i * 0.12, this.bossDmg(8), '#6a8ae8');
+    }
+    this.say(e, '책이 무너진다!');
+  }
+
+  private updateHazards(dt: number) {
+    const p = this.player;
+    for (const h of this.hazards) {
+      if (!h.fired) {
+        h.delay -= dt;
+        if (h.delay > 0) continue;
+        h.fired = true;
+        if (h.kind === 'circle') {
+          if (Math.hypot(p.x - h.x, p.y - h.y) < h.r + p.r * 0.5 && p.iframes <= 0) this.damagePlayer(h.dmg, h.x, h.y);
+          this.fx.push({ kind: 'nova', x: h.x, y: h.y, life: 0.3, max: 0.3, dir: 0, len: 0, r: h.r, color: h.color, seed: 0 });
+          for (let i = 0; i < 10 && this.particles.length < 800; i++) {
+            const a = Math.random() * Math.PI * 2;
+            const sp = 60 + Math.random() * 160;
+            this.particles.push({ x: h.x, y: h.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.4, max: 0.4, color: h.color, size: 4, grav: 0, glow: true });
+          }
+          this.shake = Math.max(this.shake, 4);
+          sfx.boom();
+        } else if (h.dmg > 0) sfx.zap();
+      } else if (h.kind === 'line' && h.active > 0) {
+        h.active -= dt;
+        if (h.hit || h.dmg <= 0 || p.iframes > 0) continue;
+        const ca = Math.cos(h.ang);
+        const sa = Math.sin(h.ang);
+        const rx = p.x - h.x;
+        const ry = p.y - h.y;
+        const along = rx * ca + ry * sa;
+        if (Math.abs(along) <= h.len && Math.abs(-rx * sa + ry * ca) <= h.r + p.r * 0.6) {
+          h.hit = true;
+          this.damagePlayer(h.dmg, h.x + ca * along, h.y + sa * along);
+        }
+      }
+    }
+    this.hazards = this.hazards.filter((h) => !h.fired || (h.kind === 'line' && h.active > 0));
   }
 
   private damagePlayer(raw: number, fromX: number, fromY: number) {
@@ -1107,7 +1514,7 @@ export class Game {
 
   private spriteFor(e: Enemy): Sprite {
     const s = sprites();
-    if (e.kind === 'reaper') return [s.reaper, s.reaper2, s.reaper3][e.tier] ?? s.reaper;
+    if (e.kind === 'reaper') return [s.reaper, s.reaper2, s.reaper3, s.principal, s.coach, s.assess, s.omr, s.nsu][e.tier] ?? s.reaper;
     return s[e.kind];
   }
 
@@ -1145,10 +1552,10 @@ export class Game {
       this.banner = { text: `${BOSS_NAMES[e.tier]} 격파!`, sub: '전설의 족보를 획득하세요', life: 3, color: '#ffd36b' };
       this.shake = 18;
       this.flash = 0.8;
-      setIntensity(1);
+      setIntensity(this.time >= VICTORY_TIME ? 2 : 1);
     } else if (e.kind === 'golem') {
       this.pickups.push(this.mkPickup(e.x, e.y, 'chest', 1));
-    } else if (e.kind === 'slime' && this.enemies.length < MAX_ENEMIES) {
+    } else if (e.kind === 'slime' && this.enemies.length < this.enemyCap) {
       for (const off of [-12, 12]) this.spawnEnemy('slimeling', e.x + off, e.y + (Math.random() - 0.5) * 10);
     }
     this.dropGem(e.x, e.y, e.xp);
@@ -1917,6 +2324,7 @@ export class Game {
     this.drawBolts();
     this.drawFireflies();
     ctx.globalCompositeOperation = 'source-over';
+    this.drawHazards();
     this.drawEnemyShots();
     this.drawTexts();
     ctx.restore();
@@ -2109,8 +2517,11 @@ export class Game {
       ctx.ellipse(e.x, e.y + spr.h / 2 - 3, spr.w * 0.32, 4 + spr.w * 0.04, 0, 0, Math.PI * 2);
       ctx.fill();
       if (e.kind === 'ghost') ctx.globalAlpha = 0.78;
+      let jx = 0;
+      if (e.kind === 'reaper' && e.tier === 7) ctx.globalAlpha = 0.8 * (e.windup > 0 ? Math.max(0.1, e.windup / 0.45) : 1);
+      else if (e.kind === 'reaper' && e.windup > 0) jx = (Math.random() - 0.5) * 6;
       ctx.save();
-      ctx.translate(Math.round(e.x), Math.round(e.y - bob + (e.kind === 'bat' ? Math.sin(e.anim * 0.5) * 3 - 6 : 0)));
+      ctx.translate(Math.round(e.x + jx), Math.round(e.y - bob + (e.kind === 'bat' ? Math.sin(e.anim * 0.5) * 3 - 6 : 0)));
       if (e.face < 0) ctx.scale(-1, 1);
       ctx.drawImage(img, -spr.w / 2, -spr.h / 2);
       const frozen = e.frozen > this.time;
@@ -2385,24 +2796,135 @@ export class Game {
   }
 
   private drawEnemyShots() {
-    // 학생주임의 분필
     const ctx = this.ctx;
     for (const s of this.enemyShots) {
-      const g = glow('rgba(255,255,235,0.55)');
+      const g = glow(
+        s.look === 'mark' ? 'rgba(255,90,130,0.6)' : s.look === 'wave' ? 'rgba(255,220,80,0.6)' : s.look === 'bubble' ? 'rgba(200,220,255,0.5)' : 'rgba(255,255,235,0.55)',
+      );
       ctx.globalCompositeOperation = 'lighter';
       ctx.drawImage(g, s.x - 20, s.y - 20, 40, 40);
       ctx.globalCompositeOperation = 'source-over';
       ctx.save();
       ctx.translate(Math.round(s.x), Math.round(s.y));
-      ctx.rotate(Math.atan2(s.vy, s.vx) + s.life * 10);
-      ctx.fillStyle = '#1a1424';
-      ctx.fillRect(-8, -4, 16, 8);
-      ctx.fillStyle = '#fbfbf2';
-      ctx.fillRect(-7, -3, 14, 6);
-      ctx.fillStyle = '#d8d8cc';
-      ctx.fillRect(-7, 1, 14, 2);
+      if (s.look === 'mark') {
+        // OMR 마킹
+        ctx.fillStyle = '#1a1424';
+        ctx.beginPath();
+        ctx.arc(0, 0, s.r + 1.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ff5a7a';
+        ctx.beginPath();
+        ctx.arc(0, 0, s.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffd0d8';
+        ctx.fillRect(-s.r * 0.5, -s.r * 0.5, 3, 3);
+      } else if (s.look === 'wave') {
+        // 호루라기 음파
+        ctx.rotate(Math.atan2(s.vy, s.vx));
+        ctx.strokeStyle = '#1a1424';
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.arc(-4, 0, s.r + 2, -1, 1);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffe46a';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      } else if (s.look === 'bubble') {
+        // 훈화 말씀 말풍선
+        ctx.fillStyle = '#1a1424';
+        ctx.beginPath();
+        ctx.arc(0, 0, s.r + 1.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillRect(-s.r * 0.6, s.r * 0.2, 5, s.r);
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(0, 0, s.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillRect(-s.r * 0.6 + 1, s.r * 0.2, 3, s.r - 1);
+        ctx.fillStyle = '#1a1424';
+        for (let i = -1; i <= 1; i++) ctx.fillRect(i * 3.5 - 1, -1, 2, 2);
+      } else if (s.look === 'paper') {
+        // 시험지
+        ctx.rotate(s.life * 6);
+        ctx.fillStyle = '#1a1424';
+        ctx.fillRect(-6, -7, 12, 14);
+        ctx.fillStyle = '#f6f2e4';
+        ctx.fillRect(-5, -6, 10, 12);
+        ctx.fillStyle = '#9ab0d8';
+        ctx.fillRect(-3, -3, 6, 1);
+        ctx.fillRect(-3, 0, 6, 1);
+        ctx.fillStyle = '#ff2a3d';
+        ctx.fillRect(-3, 3, 4, 1);
+      } else {
+        // 학생주임 분필
+        ctx.rotate(Math.atan2(s.vy, s.vx) + s.life * 10);
+        ctx.fillStyle = '#1a1424';
+        ctx.fillRect(-8, -4, 16, 8);
+        ctx.fillStyle = '#fbfbf2';
+        ctx.fillRect(-7, -3, 14, 6);
+        ctx.fillStyle = '#d8d8cc';
+        ctx.fillRect(-7, 1, 14, 2);
+      }
       ctx.restore();
     }
+  }
+
+  // 보스 스킬 예고: 점점 차오르는 원 / 레이저 경고선, 발동한 레이저
+  private drawHazards() {
+    const ctx = this.ctx;
+    const blink = 0.7 + Math.sin(this.clock * 28) * 0.3;
+    for (const h of this.hazards) {
+      if (!h.fired) {
+        const t = 1 - Math.max(0, h.delay) / h.total;
+        if (h.kind === 'circle') {
+          ctx.fillStyle = h.color;
+          ctx.globalAlpha = 0.14;
+          ctx.beginPath();
+          ctx.arc(h.x, h.y, h.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = 0.3;
+          ctx.beginPath();
+          ctx.arc(h.x, h.y, h.r * t, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = 0.9 * blink;
+          ctx.strokeStyle = h.color;
+          ctx.lineWidth = 3;
+          ctx.setLineDash([8, 6]);
+          ctx.beginPath();
+          ctx.arc(h.x, h.y, h.r, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        } else {
+          ctx.save();
+          ctx.translate(h.x, h.y);
+          ctx.rotate(h.ang);
+          ctx.fillStyle = h.color;
+          ctx.globalAlpha = h.dmg > 0 ? 0.14 : 0.1;
+          ctx.fillRect(-h.len, -h.r, h.len * 2, h.r * 2);
+          ctx.globalAlpha = h.dmg > 0 ? 0.32 : 0.22;
+          ctx.fillRect(-h.len, -h.r * t, h.len * 2, h.r * 2 * t);
+          ctx.globalAlpha = 0.85 * blink;
+          ctx.fillRect(-h.len, -h.r - 1, h.len * 2, 2);
+          ctx.fillRect(-h.len, h.r - 1, h.len * 2, 2);
+          ctx.restore();
+        }
+      } else if (h.kind === 'line' && h.active > 0) {
+        const t = h.active / h.activeMax;
+        ctx.save();
+        ctx.translate(h.x, h.y);
+        ctx.rotate(h.ang);
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 0.7 * t;
+        ctx.fillStyle = h.color;
+        ctx.fillRect(-h.len, -h.r * 1.3, h.len * 2, h.r * 2.6);
+        ctx.globalAlpha = t;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(-h.len, -h.r * 0.4, h.len * 2, h.r * 0.8);
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.restore();
+      }
+    }
+    ctx.globalAlpha = 1;
   }
 
   private drawGlows() {
@@ -2449,7 +2971,7 @@ export class Game {
     }
     for (const e of this.enemies) {
       if (e.kind === 'reaper') {
-        const g = glow('rgba(255,30,60,0.6)');
+        const g = glow(e.tier >= 3 ? 'rgba(190,80,255,0.65)' : 'rgba(255,30,60,0.6)');
         const s = 200 + Math.sin(this.clock * 5) * 20;
         ctx.drawImage(g, e.x - s / 2, e.y - s / 2, s, s);
       }
@@ -2556,10 +3078,11 @@ export class Game {
     const lh = this.light.height;
     const k = 0.5;
     // 해가 지며 점점 어두워지는 교실 (야자 시간)
-    const darkness = this.running ? Math.min(0.6, 0.28 + this.time / 1900) : 0.3;
+    const over = this.running && this.time >= VICTORY_TIME;
+    const darkness = over ? Math.min(0.72, 0.62 + this.overMinutes * 0.02) : this.running ? Math.min(0.6, 0.28 + this.time / 1900) : 0.3;
     l.globalCompositeOperation = 'source-over';
     l.clearRect(0, 0, lw, lh);
-    l.fillStyle = `rgba(14,14,38,${darkness})`;
+    l.fillStyle = over ? `rgba(46,6,18,${darkness})` : `rgba(14,14,38,${darkness})`;
     l.fillRect(0, 0, lw, lh);
     l.globalCompositeOperation = 'destination-out';
 
@@ -2592,6 +3115,7 @@ export class Game {
     }
     for (const pk of this.pickups) if (pk.kind === 'chest') hole(pk.x, pk.y, 90, 0.7);
     for (const e of this.enemies) if (e.kind === 'reaper') hole(e.x, e.y, 120, 0.5);
+    for (const h of this.hazards) if (h.kind === 'line' && h.fired) hole(h.x, h.y, 260, 0.6);
 
     this.ctx.imageSmoothingEnabled = true;
     this.ctx.drawImage(this.light, 0, 0, this.w, this.h);

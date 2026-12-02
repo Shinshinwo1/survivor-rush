@@ -196,6 +196,21 @@ img {
   animation: blink 1s steps(2) infinite;
 }
 
+/* 보충수업(10분 이후) */
+.clock.over {
+  color: #ffd0d0;
+  background: #6a1420;
+  text-shadow: 2px 2px 0 #3a0810;
+  box-shadow: 0 0 0 2px var(--ink), 0 4px 0 2px #0006, 0 0 18px rgba(255, 40, 60, 0.6);
+}
+
+.clock.over::before {
+  content: '보충수업 ';
+  font-size: 0.5em;
+  vertical-align: middle;
+  color: #ff8a8a;
+}
+
 .boss-bar {
   display: grid;
   justify-items: center;
@@ -223,6 +238,14 @@ img {
   height: 100%;
   background: repeating-linear-gradient(90deg, #d8302a 0 6px, #ff4a3e 6px 12px);
   transition: width 0.2s steps(8);
+}
+
+.boss-bar.secret span {
+  background: #8a3ad8;
+}
+
+.boss-bar.secret i {
+  background: repeating-linear-gradient(90deg, #7a2ad0 0 6px, #a85aff 6px 12px);
 }
 
 .hud-right {

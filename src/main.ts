@@ -84,7 +84,7 @@ app.innerHTML = `
         <p class="eyebrow">HIGH SCHOOL SURVIVOR</p>
         <h1><span>시험</span> 격파</h1>
         <p class="lead">쏟아지는 숙제와 쪽지시험을 뚫고 방학까지 버텨라.<br />중간고사, 기말고사, 그리고 수능을 때려 부숴라!</p>
-        <p class="date">D-10분 · 방학까지</p>
+        <p class="date">D-10분 · 방학까지 · 그 뒤엔 시크릿 보스가…</p>
       </div>
       <div class="menu">
         <button class="btn primary big start-btn">등교하기</button>
@@ -425,13 +425,15 @@ game.onHud = (h) => {
   xpFill.style.width = `${Math.min(100, (h.xp / h.xpNeed) * 100)}%`;
   xpLevel.textContent = `LV ${h.level}`;
   clock.textContent = fmt(h.time);
-  clock.classList.toggle('late', h.time > VICTORY_TIME - 60);
+  clock.classList.toggle('late', h.time > VICTORY_TIME - 60 && h.time < VICTORY_TIME);
+  clock.classList.toggle('over', h.time >= VICTORY_TIME);
   killCount.textContent = h.kills.toLocaleString();
   goldCount.textContent = h.gold.toLocaleString();
   bossBar.hidden = h.boss < 0;
   if (h.boss >= 0) {
     bossFill.style.width = `${h.boss * 100}%`;
     bossName.textContent = h.bossName;
+    bossBar.classList.toggle('secret', h.bossName.startsWith('시크릿'));
   }
   const key = JSON.stringify([h.weapons, h.passives, h.relics]);
   if (key !== lastHudKey) {
@@ -543,6 +545,7 @@ function togglePause(force?: boolean) {
   const next = force ?? Boolean(screens.pause.hidden);
   game.setPaused(next);
   show(next ? 'pause' : null);
+  $('.quit-btn').textContent = game.cleared ? '하교하기 (결과 보기)' : '조퇴하기';
   if (next && lastHud) {
     $('.pause-weapons').innerHTML = weaponSlots(lastHud);
     $('.pause-passives').innerHTML = passiveSlots(lastHud);
@@ -564,6 +567,12 @@ function togglePause(force?: boolean) {
 $('.pause-btn').addEventListener('click', () => togglePause(true));
 $('.resume-btn').addEventListener('click', () => togglePause(false));
 $('.quit-btn').addEventListener('click', () => {
+  if (game.cleared) {
+    // 방학은 이미 맞이했으니 보상과 함께 결과 화면으로
+    show(null);
+    game.retire();
+    return;
+  }
   game.stop();
   stopMusic();
   hud.hidden = true;
@@ -573,6 +582,7 @@ $('.quit-btn').addEventListener('click', () => {
 
 // ---------- end ----------
 function gradeFor(r: RunResult) {
+  if (r.time >= VICTORY_TIME + 300) return 'S';
   if (r.victory) return 'A+';
   if (r.time >= 540) return 'A';
   if (r.time >= 360) return 'B';
@@ -597,8 +607,9 @@ game.onEnd = (r: RunResult) => {
   persist();
 
   const grade = gradeFor(r);
-  $('.end-eyebrow').textContent = r.victory ? "SCHOOL'S OUT" : 'REPORT CARD';
-  $('.end-title').textContent = r.victory ? '방학이다!' : endTitle(r.time);
+  const extra = r.time - VICTORY_TIME;
+  $('.end-eyebrow').textContent = r.victory ? (extra >= 1 ? `SCHOOL'S OUT · 보충수업 +${fmt(extra)}` : "SCHOOL'S OUT") : 'REPORT CARD';
+  $('.end-title').textContent = r.victory ? (extra >= 1 ? '방학까지 버텼다!' : '방학이다!') : endTitle(r.time);
   $('.grade').textContent = grade;
   $('.grade').dataset.grade = grade[0];
   screens.end.classList.toggle('victory', r.victory);

@@ -132,6 +132,15 @@ export const sfx = {
   },
   // 학교 종: 딩동댕동
   bell: () => bellChime([659.3, 523.3, 587.3, 392], 0.45),
+  bossShot: () => tone('bshot', 0.12, 520, 0.12, 'square', 0.035, 260),
+  warn: () => {
+    tone('warn1', 0.25, 880, 0.08, 'square', 0.035);
+    tone('warn2', 0.25, 880, 0.08, 'square', 0.035, undefined, 0.12);
+  },
+  whistle: () => {
+    tone('wh1', 0.3, 2600, 0.16, 'square', 0.035);
+    tone('wh2', 0.3, 2900, 0.4, 'square', 0.035, undefined, 0.18);
+  },
 };
 
 function bellChime(notes: number[], gap: number) {
