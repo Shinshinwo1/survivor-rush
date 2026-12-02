@@ -284,6 +284,7 @@ export interface RunResult {
   level: number;
   gold: number;
   damage: [WeaponId, number][];
+  bosses: number[];
 }
 
 export interface ChestReward {
@@ -297,6 +298,7 @@ export interface ChestReward {
 export interface RunConfig {
   character: CharacterDef;
   meta: Record<MetaId, number>;
+  tutorial?: boolean;
 }
 
 interface Banner {
@@ -466,6 +468,8 @@ export class Game {
   private secretWarnedAt = 0;
   private parade: Sprite[] = [];
   paradeOn = true;
+  private bossKills: number[] = [];
+  private bossIntro: { tier: number; life: number; max: number } | null = null;
   shakeOn = localStorage.getItem('vs-shake') !== '0';
   private revives = 0;
   rerolls = 0;
@@ -481,6 +485,8 @@ export class Game {
   onLevelUp: (choices: Choice[]) => void = () => {};
   onChest: (rewards: ChestReward[], title?: string) => void = () => {};
   onEnd: (r: RunResult) => void = () => {};
+  // 도감 기록용: 시크릿 보스를 처음 만났을 때, 전리품 조합을 처음 발동했을 때
+  onDiscover: (kind: 'secret' | 'combo', id: string) => void = () => {};
   onHud: (h: HudState) => void = () => {};
 
   constructor(canvas: HTMLCanvasElement) {
@@ -497,7 +503,8 @@ export class Game {
     this.bindInput();
     let last = performance.now();
     const loop = (now: number) => {
-      const dt = Math.min(0.033, (now - last) / 1000);
+      // 첫 프레임의 타임스탬프가 생성 시점보다 앞설 수 있어 음수가 되지 않게 막는다
+      const dt = Math.max(0, Math.min(0.033, (now - last) / 1000));
       last = now;
       this.clock += dt;
       if (this.running && !this.paused) {
@@ -581,6 +588,8 @@ export class Game {
     this.shake = 0;
     this.flash = 0;
     this.slowmo = 0;
+    this.bossKills = [];
+    this.bossIntro = null;
     this.lead = { x: 0, y: 0 };
     this.pickChain = 0;
     this.warnPulse = 0;
@@ -590,6 +599,12 @@ export class Game {
     this.rerolls = 2 + cfg.meta.reroll;
     this.bannerQueue = [];
     this.banner = { text: '시험을 격파하라!', sub: '방학까지 10분 · 중간고사 · 기말고사 · 수능', life: 2.8, color: '#ffe46a' };
+    if (cfg.tutorial) {
+      this.bannerQueue.push(
+        { text: '이동만 하면 돼요', sub: '공격은 자동 · WASD / 방향키 / 화면 드래그 / 게임패드', life: 3.2, color: '#d8f04a' },
+        { text: '별 스티커를 모아 레벨업', sub: '레벨업마다 필기구와 소지품을 골라 강해지세요', life: 3.2, color: '#8ad0ff' },
+      );
+    }
     this.running = true;
     this.paused = false;
     this.ended = false;
@@ -795,6 +810,20 @@ export class Game {
     if (k.has('d') || k.has('arrowright') || k.has('ㅇ')) x += 1;
     if (k.has('w') || k.has('arrowup') || k.has('ㅈ')) y -= 1;
     if (k.has('s') || k.has('arrowdown') || k.has('ㄴ')) y += 1;
+    const pad = navigator.getGamepads?.().find((g) => g && g.connected);
+    if (pad) {
+      let ax = pad.axes[0] ?? 0;
+      let ay = pad.axes[1] ?? 0;
+      if (pad.buttons[14]?.pressed) ax = -1;
+      if (pad.buttons[15]?.pressed) ax = 1;
+      if (pad.buttons[12]?.pressed) ay = -1;
+      if (pad.buttons[13]?.pressed) ay = 1;
+      const m = Math.hypot(ax, ay);
+      if (m > 0.2) {
+        const k = Math.min(1, m) / m;
+        return [ax * k, ay * k];
+      }
+    }
     if (this.joy) {
       const dx = this.joy.x - this.joy.ox;
       const dy = this.joy.y - this.joy.oy;
@@ -885,6 +914,10 @@ export class Game {
       if (this.bannerQueue.length) this.banner.life = Math.min(this.banner.life, 1.1);
       if (this.banner.life <= 0) this.banner = this.bannerQueue.shift() ?? null;
     }
+    if (this.bossIntro) {
+      this.bossIntro.life -= dt / (this.slowmo > 0 ? 0.3 : 1);
+      if (this.bossIntro.life <= 0) this.bossIntro = null;
+    }
     this.enemies = this.enemies.filter((e) => !e.dead);
 
     if (p.hp <= 0) {
@@ -910,6 +943,13 @@ export class Game {
     sfx.bell();
     sfx.boss();
     setIntensity(3);
+  }
+
+  // 보스 등장 연출: 위아래 검은 띠 + 이름표, 잠깐 느려진다
+  private startBossIntro(tier: number) {
+    this.bossIntro = { tier, life: 2.6, max: 2.6 };
+    if (this.banner && this.banner.life > 0.3) this.banner.life = 0.3;
+    this.slowmo = Math.max(this.slowmo, 0.7);
   }
 
   // 보충수업 도중 스스로 하교하면 결과 화면으로 (방학 보상 포함)
@@ -971,6 +1011,7 @@ export class Game {
       level: this.level,
       gold: Math.round(this.gold * goldMult) + (victory ? 300 : 0) + Math.floor(this.overMinutes) * 80,
       damage: [...this.damageBy.entries()].sort((a, b) => b[1] - a[1]),
+      bosses: [...this.bossKills],
     });
   }
 
@@ -1122,7 +1163,7 @@ export class Game {
       boss.tier = this.bossIdx - 1;
       boss.maxHp = boss.hp = ENEMY_DEFS.reaper.hp * this.bossIdx * (1 + t / 240);
       boss.speed = ENEMY_DEFS.reaper.speed + this.bossIdx * 8;
-      this.announce({ text: `${BOSS_NAMES[boss.tier]} 시작!`, sub: BOSS_SUBS[boss.tier], life: 3, color: '#ff4a5a' }, true);
+      this.startBossIntro(boss.tier);
       this.shake = 12;
       sfx.bell();
       sfx.boss();
@@ -1142,7 +1183,8 @@ export class Game {
       boss.speed = ENEMY_DEFS.reaper.speed + 10 + this.secretCount * 4;
       boss.dmg *= 1.2;
       boss.xp = 300;
-      this.announce({ text: `시크릿 보스 · ${BOSS_NAMES[tier]}`, sub: BOSS_SUBS[tier], life: 3.2, color: '#d08aff' }, true);
+      this.startBossIntro(tier);
+      this.onDiscover('secret', String(tier));
       this.shake = 14;
       this.flash = 0.4;
       sfx.bell();
@@ -1561,6 +1603,7 @@ export class Game {
     p.iframes = 0.6;
     p.hurt = 0.25;
     this.shake = Math.max(this.shake, 7);
+    if (this.shakeOn && 'vibrate' in navigator) navigator.vibrate(30);
     sfx.hurt();
     this.texts.push({ x: p.x, y: p.y - 30, vy: -60, text: `-${Math.round(dmg)}`, life: 0.8, max: 0.8, color: '#ff4a5a', size: 16 });
     const a = Math.atan2(p.y - fromY, p.x - fromX);
@@ -1661,6 +1704,7 @@ export class Game {
     }
 
     if (e.kind === 'reaper') {
+      this.bossKills.push(e.tier);
       this.pickups.push(this.mkPickup(e.x, e.y, 'chest', 3));
       if (trophyForBoss(e.tier)) this.pickups.push(this.mkPickup(e.x + 50, e.y, 'trophy', e.tier));
       for (let i = 0; i < 12; i++) this.pickups.push(this.mkPickup(e.x + (Math.random() - 0.5) * 80, e.y + (Math.random() - 0.5) * 80, 'coin', 5));
@@ -2133,6 +2177,7 @@ export class Game {
     for (const c of TROPHY_COMBOS) {
       if (this.trophyCombos.has(c.id) || !trophyComboReady(c, this.trophies)) continue;
       this.trophyCombos.add(c.id);
+      this.onDiscover('combo', c.id);
       const full = c.parts.length > 2;
       rewards.push({ icon: full ? 'trophy-graduate' : 'trophy-combo', name: `${full ? '전리품 세트' : '전리품 조합'} · ${c.name}`, desc: c.desc, color: full ? '#ffcf4a' : '#b06aff', evo: true });
       this.announce({ text: `${full ? '전리품 세트' : '전리품 조합'} · ${c.name}`, sub: c.lore, life: 3, color: full ? '#ffcf4a' : '#d08aff' });
@@ -2589,6 +2634,7 @@ export class Game {
       }
       this.drawPointers();
       this.drawBanner();
+      this.drawBossIntro();
       this.drawJoystick();
     }
   }
@@ -3371,6 +3417,25 @@ export class Game {
     l.fillRect(0, 0, lw, lh);
     l.globalCompositeOperation = 'destination-out';
 
+    // 창문으로 들어오는 햇살: 시간이 지날수록 노을처럼 옅어진다
+    const sun = over ? 0 : this.running ? Math.max(0, 1 - this.time / 420) : 1;
+    if (sun > 0.02) {
+      const skew = lh * 0.55;
+      const drift = (((-this.cam.x * this.scale * k * 0.35 + this.clock * 4) % (lw + skew)) + lw + skew) % (lw + skew);
+      for (let i = 0; i < 4; i++) {
+        const x = ((drift + i * (lw / 3.2)) % (lw + skew)) - skew * 0.2;
+        const w = 26 + (i % 2) * 22;
+        l.fillStyle = `rgba(0,0,0,${0.28 * sun})`;
+        l.beginPath();
+        l.moveTo(x, 0);
+        l.lineTo(x + w, 0);
+        l.lineTo(x + w - skew, lh);
+        l.lineTo(x - skew, lh);
+        l.closePath();
+        l.fill();
+      }
+    }
+
     const hole = (wx: number, wy: number, r: number, strength = 1) => {
       const [sx, sy] = this.toScreen(wx, wy);
       const rr = r * this.scale * k;
@@ -3471,7 +3536,7 @@ export class Game {
     const y = this.h - 14;
     this.parade.forEach((spr, i) => {
       const x = Math.round(base + (this.parade.length - 1 - i) * gap);
-      const frame = Math.floor(this.clock * 6 + i) % 2;
+      const frame = Math.abs(Math.floor(this.clock * 6 + i)) % 2;
       const bob = frame ? 2 : 0;
       ctx.fillStyle = 'rgba(0,0,0,0.35)';
       ctx.beginPath();
@@ -3479,6 +3544,60 @@ export class Game {
       ctx.fill();
       ctx.drawImage(spr.frames[frame], x - spr.w / 2, y - spr.h - bob + 4);
     });
+  }
+
+  private drawBossIntro() {
+    const bi = this.bossIntro;
+    if (!bi) return;
+    const ctx = this.ctx;
+    const age = bi.max - bi.life;
+    const inT = Math.min(1, age / 0.25);
+    const outT = Math.min(1, bi.life / 0.3);
+    const t = Math.min(inT, outT);
+    const ease = 1 - Math.pow(1 - t, 3);
+    const secret = bi.tier >= 3;
+    // 위아래 검은 띠
+    const bar = 44 * ease;
+    ctx.fillStyle = '#0c0910';
+    ctx.fillRect(0, 0, this.w, bar);
+    ctx.fillRect(0, this.h - bar, this.w, bar);
+    // 이름표 (화면 아래쪽, 플레이어를 가리지 않게)
+    const bandH = 104;
+    const y0 = this.h - bar - bandH - 18;
+    const slide = (1 - ease) * this.w;
+    ctx.save();
+    ctx.translate(-slide, 0);
+    ctx.globalAlpha = 0.94;
+    ctx.fillStyle = secret ? '#2a1640' : '#3a1016';
+    ctx.fillRect(0, y0, this.w, bandH);
+    ctx.fillStyle = secret ? '#b06aff' : '#ff3a4a';
+    ctx.fillRect(0, y0, this.w, 4);
+    ctx.fillRect(0, y0 + bandH - 4, this.w, 4);
+    ctx.globalAlpha = 1;
+    const s = sprites();
+    const spr = [s.reaper, s.reaper2, s.reaper3, s.principal, s.coach, s.assess, s.omr, s.nsu][bi.tier];
+    const cx = Math.max(90, this.w / 2 - 190);
+    if (spr) {
+      const k = Math.min(1, (bandH - 8) / spr.h);
+      ctx.drawImage(spr.frames[0], Math.round(cx - (spr.w * k) / 2), Math.round(y0 + bandH - spr.h * k - 4), spr.w * k, spr.h * k);
+    }
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    const tx = cx + 70;
+    ctx.font = '12px Galmuri, monospace';
+    ctx.fillStyle = secret ? '#d8b0ff' : '#ff9aa0';
+    ctx.fillText(secret ? 'SECRET BOSS' : bi.tier === 2 ? 'FINAL EXAM' : 'EXAM BOSS', tx, y0 + 24);
+    ctx.font = `${Math.max(24, Math.min(38, this.w / 18))}px Galmuri, monospace`;
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = '#0c0910';
+    ctx.strokeText(BOSS_NAMES[bi.tier], tx, y0 + 54);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(BOSS_NAMES[bi.tier], tx, y0 + 54);
+    ctx.font = '13px Galmuri, monospace';
+    ctx.fillStyle = '#e8dce0';
+    ctx.fillText(BOSS_SUBS[bi.tier], tx, y0 + 84);
+    ctx.restore();
   }
 
   private drawBanner() {

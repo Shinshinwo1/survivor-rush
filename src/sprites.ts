@@ -832,6 +832,17 @@ export function iconUrl(id: string): string {
   return url;
 }
 
+const bossPortraits = new Map<number, string>();
+export function bossPortrait(tier: number): string {
+  let url = bossPortraits.get(tier);
+  if (url) return url;
+  const s = sprites();
+  const spr = [s.reaper, s.reaper2, s.reaper3, s.principal, s.coach, s.assess, s.omr, s.nsu][tier];
+  url = spr ? spr.frames[0].toDataURL() : '';
+  bossPortraits.set(tier, url);
+  return url;
+}
+
 export function heroPortrait(p: HeroPalette): string {
   return heroSprite(p).frames[0].toDataURL();
 }

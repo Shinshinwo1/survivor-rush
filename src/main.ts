@@ -1,8 +1,8 @@
 import './style.css';
 import fontUrl from 'galmuri/dist/Galmuri11-Bold.woff2?url';
 import { isMusicOn, isSfxOn, setMusic, setMusicDuck, setSfx, sfx, startMusic, stopMusic, unlockAudio } from './audio';
-import { BOSS_TIMES, Game, VICTORY_TIME, type ChestReward, type HudState, type RunResult } from './game';
-import { heroPortrait, heroSprite, iconUrl } from './sprites';
+import { BOSS_NAMES, BOSS_TIMES, Game, VICTORY_TIME, type ChestReward, type HudState, type RunResult } from './game';
+import { bossPortrait, heroPortrait, heroSprite, iconUrl } from './sprites';
 import {
   CHARACTERS,
   LIMIT_BONUS,
@@ -15,6 +15,7 @@ import {
   TROPHIES,
   TROPHY_COMBOS,
   WEAPONS,
+  trophyForBoss,
   describeChoice,
   describeTrophy,
   metaCost,
@@ -36,6 +37,8 @@ interface Save {
   meta: Record<MetaId, number>;
   best: { time: number; kills: number } | null;
   lastChar: string;
+  runs: number;
+  discovered: { secrets: string[]; combos: string[] };
 }
 
 function loadSave(): Save {
@@ -44,11 +47,13 @@ function loadSave(): Save {
     meta: Object.fromEntries(Object.keys(META).map((k) => [k, 0])) as Record<MetaId, number>,
     best: null,
     lastChar: CHARACTERS[0].id,
+    runs: 0,
+    discovered: { secrets: [], combos: [] },
   };
   try {
     const raw = JSON.parse(localStorage.getItem('vs-save') ?? 'null');
     if (!raw) return empty;
-    return { ...empty, ...raw, meta: { ...empty.meta, ...raw.meta } };
+    return { ...empty, ...raw, meta: { ...empty.meta, ...raw.meta }, discovered: { ...empty.discovered, ...raw.discovered } };
   } catch {
     return empty;
   }
@@ -100,7 +105,7 @@ app.innerHTML = `
         </div>
       </div>
       <p class="best"></p>
-      <p class="controls"><kbd>WASD</kbd> 이동 · <kbd>Esc</kbd> 일시정지 · 모바일은 화면을 드래그</p>
+      <p class="controls"><kbd>WASD</kbd> 이동 · <kbd>Esc</kbd> 일시정지 · 모바일은 화면을 드래그 · 게임패드 지원</p>
     </div>
   </section>
 
@@ -189,6 +194,7 @@ app.innerHTML = `
       <p class="eyebrow end-eyebrow"></p>
       <h2 class="end-title"></h2>
       <div class="stats"></div>
+      <div class="boss-stamps"></div>
       <div class="damage-table"></div>
       <p class="best end-best"></p>
       <div class="btn-row two">
@@ -223,6 +229,12 @@ function show(id: ScreenId | null) {
 }
 
 const game = new Game(canvas);
+game.onDiscover = (kind, id) => {
+  const list = kind === 'secret' ? save.discovered.secrets : save.discovered.combos;
+  if (list.includes(id)) return;
+  list.push(id);
+  persist();
+};
 game.setParade(CHARACTERS.map((c) => heroSprite(c.palette)));
 if (import.meta.env.DEV) Object.assign(window, { __game: game });
 let currentChar: CharacterDef = CHARACTERS.find((c) => c.id === save.lastChar) ?? CHARACTERS[0];
@@ -405,7 +417,43 @@ function renderBook() {
     <h3>트리플 콤보 <em>세 필기구가 모두 최대 레벨이면 자동 발동 · 2개 콤보와 중복 적용</em></h3>${syn3}
     <h3>꿀템 합성 <em>레벨업·족보에서 합성</em></h3>${rel}
     <h3>심화 학습 <em>더 공부할 것이 없을 때</em></h3>
-    <div class="recipe" style="--c:#e8a020"><div class="recipe-out">${ico('limit')}<span><strong>심화 학습</strong><small>최대 레벨 필기구 ${LIMIT_DESC}</small></span></div></div>`;
+    <div class="recipe" style="--c:#e8a020"><div class="recipe-out">${ico('limit')}<span><strong>심화 학습</strong><small>최대 레벨 필기구 ${LIMIT_DESC}</small></span></div></div>
+    ${secretBook()}`;
+}
+
+// 10분 뒤의 기록: 만나기 전에는 ??? 로 가려 둔다
+function secretBook() {
+  const seen = save.discovered.secrets;
+  const bosses = [3, 4, 5, 6, 7]
+    .map((tier) => {
+      const known = seen.includes(String(tier));
+      const loot = trophyForBoss(tier)!;
+      const t = TROPHIES[loot];
+      return known
+        ? `<div class="dex known" style="--c:${t.color}">
+            <img class="dex-boss" src="${bossPortrait(tier)}" alt="" />
+            <span><strong>${BOSS_NAMES[tier]}</strong><small>전리품 · ${ico(`trophy-${loot}`)} ${t.name} [${t.kind}]</small><small>${describeTrophy(loot, 1)}</small></span>
+          </div>`
+        : `<div class="dex"><img class="dex-boss" src="${bossPortrait(tier)}" alt="" /><span><strong>???</strong><small>아직 만나지 못했다</small></span></div>`;
+    })
+    .join('');
+  const combos = TROPHY_COMBOS.map((c) => {
+    if (!save.discovered.combos.includes(c.id)) {
+      return `<div class="recipe unknown-recipe" style="--c:#b06aff"><div class="recipe-in">${c.parts.map(() => '<span class="recipe-item"><span class="unknown">?</span><small>???</small></span>').join('<b>+</b>')}<b>→</b></div><div class="recipe-out"><span class="unknown">?</span><span><strong>???</strong><small>발동하면 기록됩니다</small></span></div></div>`;
+    }
+    return recipeN(
+      c.parts.map((id) => [`trophy-${id}`, TROPHIES[id].name] as [string, string]),
+      c.parts.length > 2 ? 'trophy-graduate' : 'trophy-combo',
+      c.name,
+      c.desc,
+      c.parts.length > 2 ? '#e8a020' : '#b06aff',
+      c.lore,
+    );
+  }).join('');
+  return `
+    <h3>10분 뒤에는… <em>보충수업에서 만난 것들 · ${seen.length}/5</em></h3>
+    <div class="dex-grid">${bosses}</div>
+    <h3>전리품 조합 <em>발동한 조합만 기록 · ${save.discovered.combos.length}/${TROPHY_COMBOS.length}</em></h3>${combos}`;
 }
 
 // ---------- run ----------
@@ -417,7 +465,9 @@ function startRun(c: CharacterDef) {
   show(null);
   hud.hidden = false;
   lastHudKey = '';
-  game.start({ character: c, meta: { ...save.meta } });
+  game.start({ character: c, meta: { ...save.meta }, tutorial: save.runs === 0 });
+  save.runs++;
+  persist();
   startMusic();
 }
 
@@ -663,6 +713,10 @@ game.onEnd = (r: RunResult) => {
     <div><span>격파 수</span><b>${r.kills.toLocaleString()}</b></div>
     <div><span>도달 레벨</span><b>${r.level}</b></div>
     <div class="gold-stat"><span>받은 용돈</span><b><img src="${iconUrl('gold')}" alt="" />${r.gold.toLocaleString()}</b></div>`;
+  const secretKills = r.bosses.filter((t) => t >= 3).length;
+  $('.boss-stamps').innerHTML =
+    [0, 1, 2].map((t, i) => `<span class="stamp ${r.bosses.includes(t) ? 'on' : ''}" style="animation-delay:${900 + i * 180}ms">${BOSS_NAMES[t]}${r.bosses.includes(t) ? ' 격파' : ''}</span>`).join('') +
+    (secretKills ? `<span class="stamp on secret" style="animation-delay:1440ms">시크릿 보스 ×${secretKills}</span>` : '');
   const max = Math.max(1, ...r.damage.map(([, d]) => d));
   $('.damage-table').innerHTML = r.damage.length
     ? `<h3>필기구별 피해량</h3>` +
@@ -688,6 +742,38 @@ $('.menu-btn').addEventListener('click', () => {
   renderTitle();
   show('title');
 });
+
+// ---------- gamepad ----------
+// A·B·X = 선택지 1·2·3, Y = 다시 고르기, A = 확인, Start = 쉬는 시간
+let padPrev: boolean[] = [];
+function pollPad() {
+  const pad = navigator.getGamepads?.().find((g) => g && g.connected);
+  if (pad) {
+    const now = pad.buttons.map((b) => b.pressed);
+    const hit = (i: number) => Boolean(now[i] && !padPrev[i]);
+    if (!screens.levelup.hidden) {
+      if (hit(0)) pick(0);
+      else if (hit(1)) pick(1);
+      else if (hit(2)) pick(2);
+      else if (hit(3)) game.reroll();
+    } else if (!screens.chest.hidden) {
+      if (hit(0)) closeChest();
+    } else if (game.running && hit(9)) {
+      togglePause();
+    } else if (!screens.pause.hidden && hit(0)) {
+      togglePause(false);
+    } else if (!screens.title.hidden && hit(0)) {
+      $('.start-btn').click();
+    } else if (!screens.select.hidden && hit(0)) {
+      startRun(currentChar);
+    } else if (!screens.end.hidden && hit(0)) {
+      $('.retry-btn').click();
+    }
+    padPrev = now;
+  }
+  requestAnimationFrame(pollPad);
+}
+requestAnimationFrame(pollPad);
 
 // ---------- keyboard ----------
 window.addEventListener('keydown', (e) => {

@@ -1200,6 +1200,120 @@ h1 span::after {
   height: 16px;
 }
 
+/* 성적표: 격파한 시험 도장 */
+.boss-stamps {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin: 12px 0 4px;
+}
+
+.boss-stamps:empty {
+  display: none;
+}
+
+.stamp {
+  padding: 4px 10px;
+  font-size: 12px;
+  color: var(--muted);
+  border: 2px dashed var(--muted);
+  border-radius: 4px;
+  opacity: 0.6;
+}
+
+.stamp.on {
+  color: var(--red);
+  border: 3px solid var(--red);
+  opacity: 1;
+  transform: rotate(-3deg);
+  animation: stamp-in 0.3s steps(3) both;
+}
+
+.stamp.on.secret {
+  color: #8a3ad8;
+  border-color: #8a3ad8;
+  transform: rotate(2deg);
+}
+
+@keyframes stamp-in {
+  from {
+    opacity: 0;
+    transform: rotate(-3deg) scale(1.8);
+  }
+}
+
+/* 콤보 노트: 10분 뒤의 기록 */
+.dex-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.dex {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  background: var(--paper-3);
+  border: 2px dashed #1f1d2b55;
+}
+
+.dex .dex-boss {
+  flex: none;
+  width: 44px;
+  height: 47px;
+  filter: brightness(0) opacity(0.35);
+}
+
+.dex.known {
+  background: var(--paper-2);
+  border: 2px solid var(--ink);
+  border-left: 6px solid var(--c);
+}
+
+.dex.known .dex-boss {
+  filter: none;
+}
+
+.dex span {
+  display: grid;
+  gap: 3px;
+}
+
+.dex strong {
+  font-weight: normal;
+  font-size: 13px;
+}
+
+.dex small {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  color: var(--ink-2);
+}
+
+.dex small img {
+  width: 14px;
+  height: 14px;
+}
+
+.unknown {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  font-size: 16px;
+  color: #8a78b8;
+  background: #ebe4f6;
+  border: 2px dashed #8a78b8;
+}
+
+.unknown-recipe {
+  opacity: 0.75;
+}
+
 .damage-table {
   margin-top: 6px;
   display: grid;
@@ -1360,7 +1474,8 @@ h1 span::after {
   }
   .heroes,
   .shop-grid,
-  .pause-cols {
+  .pause-cols,
+  .dex-grid {
     grid-template-columns: 1fr;
   }
   .stats {
