@@ -574,3 +574,51 @@ export function rollChoices(
   if (picked.length === 0) picked.push({ kind: 'heal' }, { kind: 'gold' });
   return picked;
 }
+
+// ---------- 시크릿 보스 전리품: 그 판 동안만 유지되는 스킬·패시브 ----------
+export type TrophyId = 'mic' | 'whistle' | 'remote' | 'omr' | 'grit';
+export const TROPHY_MAX = 3;
+
+export interface TrophyDef {
+  boss: number;
+  name: string;
+  kind: '스킬' | '패시브';
+  color: string;
+}
+
+// boss: 이 전리품을 떨어뜨리는 시크릿 보스의 tier
+export const TROPHIES: Record<TrophyId, TrophyDef> = {
+  mic: { boss: 3, name: '교장 선생님의 마이크', kind: '스킬', color: '#b8c0d0' },
+  whistle: { boss: 4, name: '체육 선생님의 호루라기', kind: '스킬', color: '#ffd23f' },
+  remote: { boss: 5, name: '마감 폭탄 스위치', kind: '스킬', color: '#ff7a3a' },
+  omr: { boss: 6, name: '만점 OMR 카드', kind: '패시브', color: '#f07a8a' },
+  grit: { boss: 7, name: 'N수생의 집념', kind: '패시브', color: '#a86aff' },
+};
+
+export const trophyForBoss = (tier: number) => (Object.keys(TROPHIES) as TrophyId[]).find((id) => TROPHIES[id].boss === tier);
+
+export const micStats = (lv: number) => ({ cd: Math.max(2.5, 5 - lv * 0.7), n: 12 + lv * 6, dmg: 45 + 15 * (lv - 1) });
+export const whistleStats = (lv: number) => ({ cd: Math.max(3, 7 - lv), r: 240 + 40 * lv, dmg: 60 + 30 * lv, freeze: 1 + 0.3 * lv });
+export const remoteStats = (lv: number) => ({ cd: Math.max(2.2, 4.5 - 0.7 * lv), n: 3 + lv, dmg: 70 + 25 * (lv - 1) });
+export const omrStats = (lv: number) => ({ crit: 0.12 * lv, critDmg: 0.5 * lv });
+export const gritStats = (lv: number) => ({ might: 0.15 * lv });
+
+export function describeTrophy(id: TrophyId, lv: number): string {
+  if (id === 'mic') {
+    const s = micStats(lv);
+    return `${s.cd.toFixed(1)}초마다 훈화 말씀: 말풍선 ${s.n}발을 사방으로 쏘아 적을 꿰뚫습니다.`;
+  }
+  if (id === 'whistle') {
+    const s = whistleStats(lv);
+    return `${s.cd}초마다 호루라기: 주변 적을 크게 밀쳐내고 ${s.freeze.toFixed(1)}초 동안 얼어붙게 합니다.`;
+  }
+  if (id === 'remote') {
+    const s = remoteStats(lv);
+    return `${s.cd.toFixed(1)}초마다 적 무리에 마감 폭탄 ${s.n}개를 떨어뜨립니다.`;
+  }
+  if (id === 'omr') {
+    const s = omrStats(lv);
+    return `치명타 확률 +${Math.round(s.crit * 100)}%, 치명타 피해 +${s.critDmg}배`;
+  }
+  return `모든 피해량 +${Math.round(gritStats(lv).might * 100)}%, 얻을 때마다 재시험 +1회`;
+}

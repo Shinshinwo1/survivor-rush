@@ -12,8 +12,10 @@ import {
   PASSIVES,
   RELICS,
   SYNERGIES,
+  TROPHIES,
   WEAPONS,
   describeChoice,
+  describeTrophy,
   metaCost,
   type CharacterDef,
   type Choice,
@@ -84,7 +86,7 @@ app.innerHTML = `
         <p class="eyebrow">HIGH SCHOOL SURVIVOR</p>
         <h1><span>시험</span> 격파</h1>
         <p class="lead">쏟아지는 숙제와 쪽지시험을 뚫고 방학까지 버텨라.<br />중간고사, 기말고사, 그리고 수능을 때려 부숴라!</p>
-        <p class="date">D-10분 · 방학까지 · 그 뒤엔 시크릿 보스가…</p>
+        <p class="date">D-10분 · 방학까지 · 10분 뒤에는…</p>
       </div>
       <div class="menu">
         <button class="btn primary big start-btn">등교하기</button>
@@ -435,7 +437,7 @@ game.onHud = (h) => {
     bossName.textContent = h.bossName;
     bossBar.classList.toggle('secret', h.bossName.startsWith('시크릿'));
   }
-  const key = JSON.stringify([h.weapons, h.passives, h.relics]);
+  const key = JSON.stringify([h.weapons, h.passives, h.relics, h.trophies]);
   if (key !== lastHudKey) {
     lastHudKey = key;
     $('.slots.weapons').innerHTML = weaponSlots(h);
@@ -462,8 +464,11 @@ const passiveSlots = (h: HudState) =>
   );
 const relicSlots = (h: HudState) =>
   slotsHtml(
-    h.relics.map((id) => ({ icon: `relic-${id}`, color: RELICS[id].color, name: RELICS[id].name, label: '', evo: true })),
-    h.relics.length,
+    [
+      ...h.relics.map((id) => ({ icon: `relic-${id}`, color: RELICS[id].color, name: RELICS[id].name, label: '', evo: true })),
+      ...h.trophies.map(([id, lv]) => ({ icon: `trophy-${id}`, color: TROPHIES[id].color, name: TROPHIES[id].name, label: lv > 1 ? String(lv) : '', evo: true })),
+    ],
+    h.relics.length + h.trophies.length,
   );
 
 // ---------- level up ----------
@@ -513,9 +518,10 @@ $('.reroll-btn').addEventListener('click', () => {
 });
 
 // ---------- chest ----------
-game.onChest = (rewards: ChestReward[]) => {
+game.onChest = (rewards: ChestReward[], title?: string) => {
   const evo = rewards.some((r) => r.evo);
-  $('.chest-title').textContent = evo ? '필기구 각성!' : rewards.length > 1 ? '전설의 족보' : '족보 획득';
+  $('.chest-screen .eyebrow').textContent = title ? 'SECRET BOSS LOOT' : 'SECRET NOTES';
+  $('.chest-title').textContent = title ?? (evo ? '필기구 각성!' : rewards.length > 1 ? '전설의 족보' : '족보 획득');
   screens.chest.classList.toggle('evo', evo);
   const wrap = $('.rewards');
   wrap.innerHTML = rewards
@@ -559,8 +565,12 @@ function togglePause(force?: boolean) {
     const limits = lastHud.weapons
       .filter(([, , , l]) => l > 0)
       .map(([id, , , l]) => `<li style="--c:#e8a020">${ico('limit')}<span><strong>${WEAPONS[id].name} 심화 학습 ★${l}/${LIMIT_MAX}</strong><small>피해량 +${Math.round(l * LIMIT_BONUS * 100)}%</small></span></li>`);
-    const all = [...syns, ...relics, ...limits];
-    $('.pause-combos').innerHTML = all.length ? `<h3>콤보 · 꿀템</h3><ul class="combo-list">${all.join('')}</ul>` : '';
+    const trophies = lastHud.trophies.map(
+      ([id, lv]) =>
+        `<li style="--c:${TROPHIES[id].color}">${ico(`trophy-${id}`)}<span><strong>전리품 · ${TROPHIES[id].name} LV ${lv}</strong><small>[${TROPHIES[id].kind}] ${describeTrophy(id, lv)}</small></span></li>`,
+    );
+    const all = [...trophies, ...syns, ...relics, ...limits];
+    $('.pause-combos').innerHTML = all.length ? `<h3>콤보 · 꿀템 · 전리품</h3><ul class="combo-list">${all.join('')}</ul>` : '';
     $('.stat-list').innerHTML = game.stats.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
   }
 }

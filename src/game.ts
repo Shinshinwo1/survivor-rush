@@ -5,8 +5,17 @@ import {
   PASSIVES,
   RELICS,
   SYNERGIES,
+  TROPHIES,
+  TROPHY_MAX,
   WEAPONS,
+  describeTrophy,
   fusableRelics,
+  gritStats,
+  micStats,
+  omrStats,
+  remoteStats,
+  trophyForBoss,
+  whistleStats,
   rollChoices,
   synergyReady,
   xpForLevel,
@@ -15,6 +24,7 @@ import {
   type MetaId,
   type PassiveId,
   type RelicId,
+  type TrophyId,
   type WeaponId,
 } from './upgrades';
 
@@ -125,8 +135,8 @@ interface Hazard {
 }
 
 interface Projectile {
-  kind: 'orb' | 'axe' | 'cross' | 'ice' | 'wisp';
-  src: WeaponId;
+  kind: 'orb' | 'axe' | 'cross' | 'ice' | 'wisp' | 'bubble';
+  src: WeaponId | null;
   x: number;
   y: number;
   vx: number;
@@ -161,6 +171,7 @@ interface Bomb {
   dmg: number;
   evo: boolean;
   mini: boolean;
+  src: WeaponId | null;
 }
 
 interface EnemyShot {
@@ -185,7 +196,7 @@ interface Zone {
   evo: boolean;
 }
 
-type PickupKind = 'gem' | 'coin' | 'heal' | 'magnet' | 'chest';
+type PickupKind = 'gem' | 'coin' | 'heal' | 'magnet' | 'chest' | 'trophy';
 
 interface Pickup {
   x: number;
@@ -259,6 +270,7 @@ export interface HudState {
   weapons: [WeaponId, number, boolean, number][];
   passives: [PassiveId, number][];
   relics: RelicId[];
+  trophies: [TrophyId, number][];
   synergies: string[];
 }
 
@@ -404,6 +416,8 @@ export class Game {
   private passives = new Map<PassiveId, number>();
   private damageBy = new Map<WeaponId, number>();
   private relics = new Set<RelicId>();
+  private trophies = new Map<TrophyId, number>();
+  private trophyTimers = new Map<TrophyId, number>();
   private limits = new Map<WeaponId, number>();
   private synergies = new Set<string>();
 
@@ -442,7 +456,7 @@ export class Game {
   private joy: { id: number; ox: number; oy: number; x: number; y: number } | null = null;
 
   onLevelUp: (choices: Choice[]) => void = () => {};
-  onChest: (rewards: ChestReward[]) => void = () => {};
+  onChest: (rewards: ChestReward[], title?: string) => void = () => {};
   onEnd: (r: RunResult) => void = () => {};
   onHud: (h: HudState) => void = () => {};
 
@@ -498,6 +512,8 @@ export class Game {
     this.passives = new Map();
     this.damageBy = new Map();
     this.relics = new Set();
+    this.trophies = new Map();
+    this.trophyTimers = new Map();
     this.limits = new Map();
     this.synergies = new Set();
     this.heavenTimer = 3;
@@ -595,7 +611,8 @@ export class Game {
   }
 
   get build() {
-    return { weapons: this.weapons, passives: this.passives, relics: this.relics, synergies: this.synergies, limits: this.limits, evolved: this.evolved };
+    return {
+      trophies: this.trophies, weapons: this.weapons, passives: this.passives, relics: this.relics, synergies: this.synergies, limits: this.limits, evolved: this.evolved };
   }
 
   get stats() {
@@ -631,8 +648,11 @@ export class Game {
     this.player.maxHp = this.maxHpFor(this.pl('vitality'));
     this.player.hp = Math.min(this.player.maxHp, this.player.hp + heal);
   }
+  private tl(id: TrophyId) {
+    return this.trophies.get(id) ?? 0;
+  }
   private get might() {
-    return (1 + 0.1 * this.pl('might')) * (1 + 0.05 * this.meta('might')) * this.ch.might;
+    return (1 + 0.1 * this.pl('might')) * (1 + 0.05 * this.meta('might')) * this.ch.might * (1 + gritStats(this.tl('grit')).might);
   }
   private get cdMult() {
     return (1 - 0.08 * this.pl('haste')) * this.ch.cd * (this.relics.has('hourglass') ? 0.85 : 1);
@@ -656,7 +676,7 @@ export class Game {
     return this.pl('amount') + (this.relics.has('hourglass') ? 1 : 0);
   }
   private get critChance() {
-    return 0.08 + 0.04 * this.pl('luck') + (this.relics.has('berserk') ? 0.1 : 0) + (this.relics.has('gambler') ? 0.08 : 0);
+    return 0.08 + 0.04 * this.pl('luck') + (this.relics.has('berserk') ? 0.1 : 0) + (this.relics.has('gambler') ? 0.08 : 0) + omrStats(this.tl('omr')).crit;
   }
   private get durMult() {
     return (1 + 0.12 * this.pl('duration')) * (this.relics.has('eclipse') ? 1.3 : 1);
@@ -668,7 +688,7 @@ export class Game {
     return (1 + 0.15 * this.meta('gold')) * (this.relics.has('sage') ? 1.25 : 1);
   }
   private get critMult() {
-    return this.relics.has('berserk') ? 3 : 2;
+    return (this.relics.has('berserk') ? 3 : 2) + omrStats(this.tl('omr')).critDmg;
   }
   private weaponMult(id: WeaponId) {
     let m = 1 + LIMIT_BONUS * (this.limits.get(id) ?? 0);
@@ -768,6 +788,7 @@ export class Game {
     this.buildGrid();
     this.updateEnemies(dt);
     this.updateWeapons(dt);
+    this.updateTrophies(dt);
     this.updateProjectiles(dt);
     this.updateEnemyShots(dt);
     this.updateHazards(dt);
@@ -902,6 +923,7 @@ export class Game {
       weapons: [...this.weapons.entries()].map(([id, lv]) => [id, lv, this.evolved.has(id), this.limits.get(id) ?? 0]),
       passives: [...this.passives.entries()],
       relics: [...this.relics],
+      trophies: [...this.trophies.entries()],
       synergies: [...this.synergies],
     });
   }
@@ -1080,6 +1102,7 @@ export class Game {
     const far = Math.hypot(this.viewW, this.viewH) * 0.85;
     let contact: Enemy | null = null;
     for (const e of this.enemies) {
+      if (e.dead) continue;
       const dx = p.x - e.x;
       const dy = p.y - e.y;
       const d = Math.hypot(dx, dy) || 1;
@@ -1548,8 +1571,14 @@ export class Game {
 
     if (e.kind === 'reaper') {
       this.pickups.push(this.mkPickup(e.x, e.y, 'chest', 3));
+      if (trophyForBoss(e.tier)) this.pickups.push(this.mkPickup(e.x + 50, e.y, 'trophy', e.tier));
       for (let i = 0; i < 12; i++) this.pickups.push(this.mkPickup(e.x + (Math.random() - 0.5) * 80, e.y + (Math.random() - 0.5) * 80, 'coin', 5));
-      this.banner = { text: `${BOSS_NAMES[e.tier]} 격파!`, sub: '전설의 족보를 획득하세요', life: 3, color: '#ffd36b' };
+      this.banner = {
+        text: `${BOSS_NAMES[e.tier]} 격파!`,
+        sub: e.tier >= 3 ? '보스 전리품과 전설의 족보를 챙기세요' : '전설의 족보를 획득하세요',
+        life: 3,
+        color: e.tier >= 3 ? '#d08aff' : '#ffd36b',
+      };
       this.shake = 18;
       this.flash = 0.8;
       setIntensity(this.time >= VICTORY_TIME ? 2 : 1);
@@ -1894,7 +1923,7 @@ export class Game {
           const a = Math.random() * Math.PI * 2;
           const tx = t ? t.x : p.x + Math.cos(a) * 160;
           const ty = t ? t.y : p.y + Math.sin(a) * 160;
-          this.bombs.push({ sx: p.x, sy: p.y - 10, tx, ty, t: 0, dur: 0.55, r, dmg, evo, mini: false });
+          this.bombs.push({ sx: p.x, sy: p.y - 10, tx, ty, t: 0, dur: 0.55, r, dmg, evo, mini: false, src: 'bomb' });
         }
         sfx.whip();
       }
@@ -1918,6 +1947,86 @@ export class Game {
         sfx.zap();
       }
     }
+  }
+
+  // ---------- 시크릿 보스 전리품 스킬 ----------
+  private tickTrophy(id: TrophyId, dt: number, cd: number) {
+    const t = (this.trophyTimers.get(id) ?? 1) - dt;
+    if (t <= 0) {
+      this.trophyTimers.set(id, cd * this.cdMult);
+      return true;
+    }
+    this.trophyTimers.set(id, t);
+    return false;
+  }
+
+  private updateTrophies(dt: number) {
+    const p = this.player;
+    const area = this.areaMult;
+    const mic = this.tl('mic');
+    if (mic) {
+      const st = micStats(mic);
+      if (this.tickTrophy('mic', dt, st.cd)) {
+        for (let i = 0; i < st.n; i++) {
+          const a = this.clock + (i / st.n) * Math.PI * 2;
+          this.projectiles.push(this.mkProjectile('bubble', null, p.x, p.y - 10, Math.cos(a) * 320, Math.sin(a) * 320, 9 * area, st.dmg, 3, 1.3, false));
+        }
+        this.texts.push({ x: p.x, y: p.y - 44, vy: -24, text: '에… 또…', life: 1, max: 1, color: '#e8f0ff', size: 14 });
+        sfx.bossShot();
+      }
+    }
+    const whistle = this.tl('whistle');
+    if (whistle) {
+      const st = whistleStats(whistle);
+      if (this.tickTrophy('whistle', dt, st.cd)) {
+        const r = st.r * area;
+        this.query(p.x, p.y, r, (e) => {
+          this.hitEnemy(e, st.dmg, p.x, p.y, 700, null);
+          this.chill(e, 0, st.freeze);
+        });
+        this.fx.push({ kind: 'nova', x: p.x, y: p.y, life: 0.5, max: 0.5, dir: 0, len: 0, r, color: '#ffe46a', seed: 0 });
+        this.texts.push({ x: p.x, y: p.y - 44, vy: -24, text: '삐이익!', life: 1, max: 1, color: '#ffe46a', size: 16 });
+        this.shake = Math.max(this.shake, 5);
+        sfx.whistle();
+      }
+    }
+    const remote = this.tl('remote');
+    if (remote) {
+      const st = remoteStats(remote);
+      if (this.tickTrophy('remote', dt, st.cd)) {
+        const targets = this.nearestEnemies(16, 520);
+        for (let i = 0; i < st.n; i++) {
+          const t = targets.length ? targets[Math.floor(Math.random() * targets.length)] : null;
+          const a = Math.random() * Math.PI * 2;
+          const tx = t ? t.x : p.x + Math.cos(a) * 180;
+          const ty = t ? t.y : p.y + Math.sin(a) * 180;
+          this.bombs.push({ sx: p.x, sy: p.y - 10, tx, ty, t: 0, dur: 0.5 + i * 0.06, r: 85 * area, dmg: st.dmg, evo: false, mini: false, src: null });
+        }
+      }
+    }
+  }
+
+  private gainTrophy(id: TrophyId) {
+    const def = TROPHIES[id];
+    const cur = this.tl(id);
+    this.paused = true;
+    if (cur >= TROPHY_MAX) {
+      this.gold += 120;
+      sfx.chest();
+      this.emitHud();
+      this.onChest([{ icon: 'gold', name: '두둑한 용돈', desc: `${def.name}은(는) 이미 최대 레벨이라 용돈 +120원`, color: '#ffd04a', evo: false }], '보스 전리품');
+      return;
+    }
+    const lv = cur + 1;
+    this.trophies.set(id, lv);
+    if (id === 'grit') this.revives++;
+    this.flash = 0.5;
+    sfx.evolve();
+    this.emitHud();
+    this.onChest(
+      [{ icon: `trophy-${id}`, name: `${def.name}${lv > 1 ? ` LV ${lv}` : ''}`, desc: `[${def.kind}] ${describeTrophy(id, lv)}`, color: def.color, evo: true }],
+      lv > 1 ? '전리품 강화!' : '보스 전리품 획득!',
+    );
   }
 
   private chill(e: Enemy, slow: number, freeze: number) {
@@ -1945,14 +2054,14 @@ export class Game {
     for (const b of this.bombs) {
       b.t += dt;
       if (b.t < b.dur) continue;
-      this.query(b.tx, b.ty, b.r, (e) => this.hitEnemy(e, b.dmg, b.tx, b.ty, 300, 'bomb'));
+      this.query(b.tx, b.ty, b.r, (e) => this.hitEnemy(e, b.dmg, b.tx, b.ty, 300, b.src));
       this.fx.push({ kind: 'nova', x: b.tx, y: b.ty, life: 0.35, max: 0.35, dir: 0, len: 0, r: b.r, color: '#ffffff', seed: 0 });
       for (let k = 0; k < (b.mini ? 8 : 18) && this.particles.length < 800; k++) {
         const a = Math.random() * Math.PI * 2;
         const s = 80 + Math.random() * 260;
-        this.particles.push({ x: b.tx, y: b.ty, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.5, max: 0.5, color: CHALK[Math.floor(Math.random() * CHALK.length)], size: 3 + Math.random() * 4, grav: 0, glow: true });
+        this.particles.push({ x: b.tx, y: b.ty, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.5, max: 0.5, color: b.src ? CHALK[Math.floor(Math.random() * CHALK.length)] : Math.random() < 0.5 ? '#ffd060' : '#ff6a30', size: 3 + Math.random() * 4, grav: 0, glow: true });
       }
-      if (this.synergies.has('napalm') && !b.mini) {
+      if (this.synergies.has('napalm') && !b.mini && b.src === 'bomb') {
         const dur = 2 * this.durMult;
         this.zones.push({ x: b.tx, y: b.ty, r: b.r * 0.8, dps: 22, life: dur, maxLife: dur, tick: 0, evo: false });
       }
@@ -1961,7 +2070,7 @@ export class Game {
           const a = (i / 4) * Math.PI * 2 + Math.random();
           const tx = b.tx + Math.cos(a) * b.r * 1.1;
           const ty = b.ty + Math.sin(a) * b.r * 1.1;
-          fresh.push({ sx: b.tx, sy: b.ty, tx, ty, t: 0, dur: 0.2, r: b.r * 0.6, dmg: b.dmg * 0.5, evo: true, mini: true });
+          fresh.push({ sx: b.tx, sy: b.ty, tx, ty, t: 0, dur: 0.2, r: b.r * 0.6, dmg: b.dmg * 0.5, evo: true, mini: true, src: b.src });
         }
       }
       this.shake = Math.max(this.shake, b.mini ? 2 : 5);
@@ -1982,7 +2091,7 @@ export class Game {
 
   private mkProjectile(
     kind: Projectile['kind'],
-    src: WeaponId,
+    src: WeaponId | null,
     x: number,
     y: number,
     vx: number,
@@ -2193,6 +2302,9 @@ export class Game {
       for (const g of this.pickups) if (g.kind === 'gem' || g.kind === 'coin') g.vacuum = true;
     } else if (pk.kind === 'chest') {
       this.openChest(pk.value);
+    } else if (pk.kind === 'trophy') {
+      const id = trophyForBoss(pk.value);
+      if (id) this.gainTrophy(id);
     }
   }
 
@@ -2498,6 +2610,7 @@ export class Game {
       else if (pk.kind === 'coin') spr = s.coin;
       else if (pk.kind === 'heal') spr = s.milk;
       else if (pk.kind === 'magnet') spr = s.magnet;
+      else if (pk.kind === 'trophy') spr = s.trophy;
       else spr = s.chest;
       const bob = pk.vacuum ? 0 : Math.sin(pk.bob) * 2;
       ctx.drawImage(spr.frames[0], Math.round(pk.x - spr.w / 2), Math.round(pk.y - spr.h / 2 + bob));
@@ -2711,6 +2824,23 @@ export class Game {
         ctx.restore();
         continue;
       }
+      if (pr.kind === 'bubble') {
+        // 교장 선생님의 마이크: 훈화 말씀 말풍선
+        const r = pr.r;
+        ctx.fillStyle = '#1a1424';
+        ctx.beginPath();
+        ctx.arc(pr.x, pr.y, r + 1.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillRect(pr.x - r * 0.6, pr.y + r * 0.2, 5, r);
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(pr.x, pr.y, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillRect(pr.x - r * 0.6 + 1, pr.y + r * 0.2, 3, r - 1);
+        ctx.fillStyle = '#3a6ad8';
+        for (let i = -1; i <= 1; i++) ctx.fillRect(pr.x + i * 3.5 - 1, pr.y - 1, 2, 2);
+        continue;
+      }
       if (pr.kind === 'cross') {
         // 종이비행기: 날아가는 방향을 바라본다
         const k = pr.r / 13;
@@ -2777,6 +2907,22 @@ export class Game {
       ctx.beginPath();
       ctx.ellipse(b.tx, b.ty, b.r * t * 0.4, b.r * t * 0.25, 0, 0, Math.PI * 2);
       ctx.fill();
+      if (!b.src) {
+        // 마감 폭탄 스위치: 동그란 폭탄
+        ctx.fillStyle = '#1a1424';
+        ctx.beginPath();
+        ctx.arc(Math.round(x), Math.round(y), s + 2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#4a4a5a';
+        ctx.beginPath();
+        ctx.arc(Math.round(x), Math.round(y), s, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#9a9ab0';
+        ctx.fillRect(Math.round(x - s / 2), Math.round(y - s / 2), 3, 3);
+        ctx.fillStyle = Math.floor(this.clock * 20) % 2 ? '#ffd040' : '#ff6a30';
+        ctx.fillRect(Math.round(x + s - 2), Math.round(y - s - 4), 4, 4);
+        continue;
+      }
       ctx.save();
       ctx.translate(Math.round(x), Math.round(y));
       ctx.rotate(t * Math.PI * 2);
@@ -2937,7 +3083,9 @@ export class Game {
           ? 'rgba(220,230,255,0.16)'
           : pr.kind === 'ice'
             ? 'rgba(160,210,255,0.4)'
-            : pr.kind === 'wisp'
+            : pr.kind === 'bubble'
+              ? 'rgba(200,225,255,0.45)'
+              : pr.kind === 'wisp'
               ? ghost
                 ? 'rgba(200,255,60,0.75)'
                 : pr.evo
@@ -2960,7 +3108,11 @@ export class Game {
     }
     ctx.globalAlpha = 1;
     for (const pk of this.pickups) {
-      if (pk.kind === 'chest') {
+      if (pk.kind === 'trophy') {
+        const g = glow('rgba(190,90,255,0.8)');
+        const s = 120 + Math.sin(this.clock * 6) * 16;
+        ctx.drawImage(g, pk.x - s / 2, pk.y - s / 2, s, s);
+      } else if (pk.kind === 'chest') {
         const g = glow('rgba(255,210,90,0.7)');
         const s = 110 + Math.sin(this.clock * 4) * 10;
         ctx.drawImage(g, pk.x - s / 2, pk.y - s / 2, s, s);
@@ -3113,7 +3265,7 @@ export class Game {
       if (f.kind === 'nova') hole(f.x, f.y, f.r * 1.5, f.life / f.max);
       if (f.kind === 'beam') hole(f.x + Math.cos(f.dir) * f.len * 0.5, f.y + Math.sin(f.dir) * f.len * 0.5, f.len * 0.6, (f.life / f.max) * 0.8);
     }
-    for (const pk of this.pickups) if (pk.kind === 'chest') hole(pk.x, pk.y, 90, 0.7);
+    for (const pk of this.pickups) if (pk.kind === 'chest' || pk.kind === 'trophy') hole(pk.x, pk.y, 90, 0.7);
     for (const e of this.enemies) if (e.kind === 'reaper') hole(e.x, e.y, 120, 0.5);
     for (const h of this.hazards) if (h.kind === 'line' && h.fired) hole(h.x, h.y, 260, 0.6);
 

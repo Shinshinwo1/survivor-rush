@@ -565,6 +565,12 @@ function buildAll() {
       3,
     ),
     magnet: sprite([MAGNET], { R: '#ff4d5e', W: '#e8e8f0' }, 3),
+    // 시크릿 보스 전리품 (바닥에 떨어진 트로피)
+    trophy: sprite(
+      [['..YYYYYYYY..', 'YYYWYYYYYyYY', 'Y.YWYYYYYy.Y', 'Y.YWYYYYYy.Y', '.YYYYYYYYyY.', '...YYYYYy...', '....YYyy....', '.....Yy.....', '....YYYy....', '...BBBBBB...', '...BBBBBB...']],
+      { Y: '#ffcf4a', y: '#c88a1a', W: '#fff8d0', B: '#6a3a8a' },
+      3,
+    ),
     desk: sprite(
       [
         [
@@ -765,6 +771,27 @@ const ICONS: Record<string, { rows: string[]; pal: Palette }> = {
   synergy3: {
     rows: ['...YYYY...', '..Y....Y..', '..Y....Y..', '.PPP..CCC.', 'P..YYYY..C', 'P..P..C..C', 'P..P..C..C', '.PP....CC.'],
     pal: { P: '#ff8a7a', C: '#5ab0ff', Y: '#ffc83a' },
+  },
+  // ---- 시크릿 보스 전리품 ----
+  'trophy-mic': {
+    rows: ['......MMM.', '.....MMMMM', '.....MmMmM', '......MMM.', '.....kk...', '....kk....', '...kk.....', '..kk......', '.kk.......', 'kk........'],
+    pal: { M: '#c8ccd8', m: '#8a8e9a', k: '#2a2a34' },
+  },
+  'trophy-whistle': {
+    rows: ['....k.....', '...k......', '..k.......', '.YYYYYYY..', 'YYWYYYYYYY', 'YYYYYYYYYY', 'YYYYYYY...', '.YYYYY....'],
+    pal: { Y: '#ffd23f', W: '#fff8c0', k: '#3a3a44' },
+  },
+  'trophy-remote': {
+    rows: ['.......k..', '.......k..', '..RRRR.k..', '.RRWRRRk..', 'kkkkkkkkkk', 'kGGGGGGGGk', 'kGkkGGGGGk', 'kGGGGGGGGk', 'kkkkkkkkkk'],
+    pal: { R: '#ff3a3a', W: '#ffd0d0', G: '#6a6a7a', k: '#1a1424' },
+  },
+  'trophy-omr': {
+    rows: ['RRRRRRRR', 'RWkWWoWR', 'RWoWkWWR', 'RWWkWoWR', 'RWoWWkWR', 'RWkWoWWR', 'RRRRRRRR'],
+    pal: { R: '#f07a8a', W: '#fffaf4', o: '#ffd0d8', k: '#1a1424' },
+  },
+  'trophy-grit': {
+    rows: ['....P.....', '...PP...P.', '...PPP.PP.', '..PPLPPPP.', '..PLLLPPP.', '.PPLWLLPP.', '.PLLWWLLP.', '.PLLWWLLP.', '..PLLLLP..', '...PPPP...'],
+    pal: { P: '#8a4ad8', L: '#c89aff', W: '#fff0ff' },
   },
   'relic-berserk': relic('#ffd8b0', '#ff8a4a', '#9a3a10'),
   'relic-hourglass': relic('#d0f8ff', '#3ac8f0', '#16608a'),
