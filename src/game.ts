@@ -577,6 +577,8 @@ export class Game {
   private secretWarnedAt = 0;
   private parade: Sprite[] = [];
   paradeOn = true;
+  // 화면 위쪽 HUD가 끝나는 높이 (알림판이 HUD를 가리지 않도록 main에서 알려 준다)
+  uiTop = 0;
   private bossKills: number[] = [];
   private event: { kind: EventKind; life: number; max: number; tick: number } | null = null;
   private eventIdx = 0;
@@ -4315,6 +4317,18 @@ export class Game {
     });
   }
 
+  // 글자가 maxW 안에 들어올 때까지 글꼴 크기를 줄인다
+  private fitFont(text: string, size: number, min: number, maxW: number) {
+    const ctx = this.ctx;
+    let sz = size;
+    ctx.font = `${sz}px Galmuri, monospace`;
+    while (sz > min && ctx.measureText(text).width > maxW) {
+      sz -= 1;
+      ctx.font = `${sz}px Galmuri, monospace`;
+    }
+    return sz;
+  }
+
   private drawBossIntro() {
     const bi = this.bossIntro;
     if (!bi) return;
@@ -4325,14 +4339,16 @@ export class Game {
     const t = Math.min(inT, outT);
     const ease = 1 - Math.pow(1 - t, 3);
     const secret = bi.tier >= 3;
+    // 작은 화면(가로 모드 폰 등)에서는 띠와 이름표를 줄인다
+    const u = Math.max(0.6, Math.min(1, this.h / 640, this.w / 460));
     // 위아래 검은 띠
-    const bar = 44 * ease;
+    const bar = 44 * u * ease;
     ctx.fillStyle = '#0c0910';
     ctx.fillRect(0, 0, this.w, bar);
     ctx.fillRect(0, this.h - bar, this.w, bar);
     // 이름표 (화면 아래쪽, 플레이어를 가리지 않게)
-    const bandH = 104;
-    const y0 = this.h - bar - bandH - 18;
+    const bandH = 104 * u;
+    const y0 = this.h - bar - bandH - 18 * u;
     const slide = (1 - ease) * this.w;
     ctx.save();
     ctx.translate(-slide, 0);
@@ -4345,62 +4361,65 @@ export class Game {
     ctx.globalAlpha = 1;
     const s = sprites();
     const spr = [s.reaper, s.reaper2, s.reaper3, s.principal, s.coach, s.assess, s.omr, s.nsu][bi.tier];
-    const cx = Math.max(90, this.w / 2 - 190);
-    if (spr) {
-      const k = Math.min(1, (bandH - 8) / spr.h);
-      ctx.drawImage(spr.frames[0], Math.round(cx - (spr.w * k) / 2), Math.round(y0 + bandH - spr.h * k - 4), spr.w * k, spr.h * k);
-    }
+    const k = spr ? Math.min(1, (bandH - 8) / spr.h) : 1;
+    const sprW = spr ? spr.w * k : 0;
+    const cx = Math.max(12 + sprW / 2, this.w / 2 - 190 * u);
+    if (spr) ctx.drawImage(spr.frames[0], Math.round(cx - sprW / 2), Math.round(y0 + bandH - spr.h * k - 4), sprW, spr.h * k);
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
-    const tx = cx + 70;
-    ctx.font = '12px Galmuri, monospace';
+    const tx = cx + sprW / 2 + 14;
+    const maxW = this.w - tx - 12;
+    this.fitFont('SECRET BOSS', Math.round(12 * u), 9, maxW);
     ctx.fillStyle = secret ? '#d8b0ff' : '#ff9aa0';
-    ctx.fillText(secret ? 'SECRET BOSS' : bi.tier === 2 ? 'FINAL EXAM' : 'EXAM BOSS', tx, y0 + 24);
-    ctx.font = `${Math.max(24, Math.min(38, this.w / 18))}px Galmuri, monospace`;
+    ctx.fillText(secret ? 'SECRET BOSS' : bi.tier === 2 ? 'FINAL EXAM' : 'EXAM BOSS', tx, y0 + 24 * u);
+    this.fitFont(BOSS_NAMES[bi.tier], Math.round(Math.max(22, Math.min(38, this.w / 18)) * u), 14, maxW);
     ctx.lineWidth = 6;
     ctx.strokeStyle = '#0c0910';
-    ctx.strokeText(BOSS_NAMES[bi.tier], tx, y0 + 54);
+    ctx.strokeText(BOSS_NAMES[bi.tier], tx, y0 + 54 * u);
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(BOSS_NAMES[bi.tier], tx, y0 + 54);
-    ctx.font = '13px Galmuri, monospace';
+    ctx.fillText(BOSS_NAMES[bi.tier], tx, y0 + 54 * u);
+    this.fitFont(BOSS_SUBS[bi.tier], Math.round(13 * u), 9, maxW);
     ctx.fillStyle = '#e8dce0';
-    ctx.fillText(BOSS_SUBS[bi.tier], tx, y0 + 84);
+    ctx.fillText(BOSS_SUBS[bi.tier], tx, y0 + 82 * u);
     ctx.restore();
   }
 
   private drawBanner() {
-    // 칠판 스타일 알림판
+    // 칠판 스타일 알림판: 화면 위쪽 HUD 바로 아래에, 글자는 칸에 맞게 줄인다
     if (!this.banner) return;
     const b = this.banner;
     const ctx = this.ctx;
     const inT = Math.min(1, (3 - b.life) * 4);
     const a = Math.min(1, b.life * 2) * Math.min(1, inT + 0.2);
-    const y = this.h * 0.24;
+    const small = this.h < 520 || this.w < 480;
+    const bh = small ? 58 : 72;
+    // 세로가 짧은 화면(가로 모드 폰)에서는 학생을 가리지 않게 화면 아래쪽에 띄운다 (보스 등장 연출 중에는 위쪽)
+    const y = this.h < 450 && !this.bossIntro ? this.h - bh / 2 - 14 : Math.max(this.h * 0.24, this.uiTop + bh / 2 + 10);
     ctx.globalAlpha = a;
     const bw = Math.min(this.w - 16, 560);
     const x0 = this.w / 2 - bw / 2;
     ctx.fillStyle = '#7a4e2a';
-    ctx.fillRect(x0 - 6, y - 40, bw + 12, 84);
+    ctx.fillRect(x0 - 6, y - bh / 2 - 6, bw + 12, bh + 12);
     ctx.fillStyle = '#1a1424';
-    ctx.fillRect(x0 - 2, y - 36, bw + 4, 76);
+    ctx.fillRect(x0 - 2, y - bh / 2 - 2, bw + 4, bh + 4);
     ctx.fillStyle = 'rgba(38,82,62,0.96)';
-    ctx.fillRect(x0, y - 34, bw, 72);
+    ctx.fillRect(x0, y - bh / 2, bw, bh);
     ctx.fillStyle = 'rgba(255,255,255,0.05)';
-    ctx.fillRect(x0, y - 34, bw, 24);
+    ctx.fillRect(x0, y - bh / 2, bw, bh / 3);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
-    const size = Math.max(22, Math.min(36, this.w / 16));
-    ctx.font = `${size}px Galmuri, monospace`;
-    ctx.lineWidth = 6;
+    const size = this.fitFont(b.text, Math.round(Math.max(20, Math.min(36, this.w / 16))), 13, bw - 24);
+    ctx.lineWidth = size > 20 ? 6 : 4;
     ctx.strokeStyle = '#163024';
-    ctx.strokeText(b.text, this.w / 2, y - 6);
+    const ty = y - bh * 0.1;
+    ctx.strokeText(b.text, this.w / 2, ty);
     ctx.fillStyle = b.color;
-    ctx.fillText(b.text, this.w / 2, y - 6);
-    ctx.font = '13px Galmuri, monospace';
+    ctx.fillText(b.text, this.w / 2, ty);
+    this.fitFont(b.sub, small ? 12 : 13, 9, bw - 20);
     ctx.fillStyle = '#e4efe2';
-    ctx.fillText(b.sub, this.w / 2, y + 22);
+    ctx.fillText(b.sub, this.w / 2, y + bh * 0.3);
     ctx.globalAlpha = 1;
   }
 

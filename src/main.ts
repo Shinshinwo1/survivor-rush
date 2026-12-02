@@ -547,6 +547,11 @@ function slotsHtml(items: SlotItem[], total: number) {
 }
 
 let lastHud: HudState | null = null;
+// 알림판이 HUD 아래에 오도록 HUD가 끝나는 높이를 게임에 알려 준다
+function measureHud() {
+  game.uiTop = hud.hidden ? 0 : hud.getBoundingClientRect().bottom;
+}
+window.addEventListener('resize', () => requestAnimationFrame(measureHud));
 game.onHud = (h) => {
   lastHud = h;
   xpFill.style.width = `${Math.min(100, (h.xp / h.xpNeed) * 100)}%`;
@@ -562,12 +567,13 @@ game.onHud = (h) => {
     bossName.textContent = h.bossName;
     bossBar.classList.toggle('secret', h.bossName.startsWith('시크릿'));
   }
-  const key = JSON.stringify([h.weapons, h.passives, h.relics, h.trophies]);
+  const key = JSON.stringify([h.weapons, h.passives, h.relics, h.trophies, h.boss >= 0]);
   if (key !== lastHudKey) {
     lastHudKey = key;
     $('.slots.weapons').innerHTML = weaponSlots(h);
     $('.slots.passives').innerHTML = passiveSlots(h);
     $('.slots.relics').innerHTML = relicSlots(h);
+    measureHud();
   }
 };
 
