@@ -1139,9 +1139,9 @@ export class Game {
   private get otSpeed() {
     return this.time >= VICTORY_TIME ? Math.min(1.8, 1.15 + 0.06 * this.overMinutes) : 1;
   }
-  // 초반 완화: 시작할 때 0.44배에서 3분(중간고사)까지 서서히 1배로 올라간다
+  // 초반 완화: 시작할 때 0.44배에서 4분까지 서서히 1배로 올라간다
   private get earlyEase() {
-    return Math.min(1, 0.44 + 0.56 * (this.time / 180));
+    return Math.min(1, 0.44 + 0.56 * (this.time / 240));
   }
 
   private get enemyCap() {
