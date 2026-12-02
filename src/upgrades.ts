@@ -303,12 +303,15 @@ export interface CharacterDef {
   cd: number;
   speed: number;
   armor: number;
+  // 학생마다 하나씩 있는 고유 특성 (게임 로직은 id로 분기)
+  trait: { name: string; desc: string };
 }
 
 // palette: H/h 머리카락, R/r 교복 상의, B 넥타이·리본, b 바지·치마
 export const CHARACTERS: CharacterDef[] = [
   {
     id: 'knight',
+    trait: { name: '투혼', desc: '체력이 50% 이하일 때 받는 피해 -30%' },
     name: '강민',
     title: '체육부장',
     desc: '튼튼한 몸으로 버티는 근접형. 최대 체력 +30, 방어 +1',
@@ -322,6 +325,7 @@ export const CHARACTERS: CharacterDef[] = [
   },
   {
     id: 'mage',
+    trait: { name: '선행 학습', desc: '레벨업 선택지가 4개로 늘어납니다' },
     name: '서연',
     title: '전교 1등',
     desc: '빠른 필기의 원거리형. 재사용 대기시간 -10%, 피해량 +10%',
@@ -335,6 +339,7 @@ export const CHARACTERS: CharacterDef[] = [
   },
   {
     id: 'hunter',
+    trait: { name: '지각 회피술', desc: '15% 확률로 공격을 피합니다' },
     name: '준호',
     title: '지각 대장',
     desc: '매일 아침 전력 질주로 단련된 유격형. 이동 속도 +15%',
@@ -348,6 +353,7 @@ export const CHARACTERS: CharacterDef[] = [
   },
   {
     id: 'berserker',
+    trait: { name: '업어치기', desc: '넉백 +60%, 엘리트·보스에게 주는 피해 +15%' },
     name: '태식',
     title: '유도부 주장',
     desc: '묵직한 한 방의 투척형. 피해량 +15%, 최대 체력 +10, 이동 속도 -5%',
@@ -361,6 +367,7 @@ export const CHARACTERS: CharacterDef[] = [
   },
   {
     id: 'frostmage',
+    trait: { name: '출석 체크', desc: '둔화되거나 굳은 적에게 주는 피해 +25%' },
     name: '하린',
     title: '꼼꼼한 반장',
     desc: '적의 발을 묶는 통제형. 재사용 대기시간 -5%, 최대 체력 -5',
@@ -374,6 +381,7 @@ export const CHARACTERS: CharacterDef[] = [
   },
   {
     id: 'lampkeeper',
+    trait: { name: '꼼꼼한 필기', desc: '경험치 획득 +15%, 아이템 획득 범위 +20%' },
     name: '지우',
     title: '다꾸 장인',
     desc: '포스트잇을 부리는 추적형. 피해량 +5%, 이동 속도 +5%',
@@ -387,6 +395,7 @@ export const CHARACTERS: CharacterDef[] = [
   },
   {
     id: 'bomber',
+    trait: { name: '청소 당번', desc: '공격 범위 +10%, 바나나우유 회복량 2배' },
     name: '동현',
     title: '이번 주 주번',
     desc: '칠판지우개를 터는 광역형. 최대 체력 +20, 이동 속도 -5%',
@@ -644,3 +653,39 @@ export const TROPHY_COMBOS: TrophyComboDef[] = [
 export function trophyComboReady(c: TrophyComboDef, trophies: Map<TrophyId, number>) {
   return c.parts.every((id) => (trophies.get(id) ?? 0) > 0);
 }
+
+// ---------- 생활기록부 (업적) ----------
+export interface RecordStats {
+  victory: boolean;
+  time: number;
+  kills: number;
+  level: number;
+  bosses: number[];
+  evolved: number;
+  secretsSeen: number;
+  combosSeen: number;
+  studentsPlayed: number;
+}
+
+export interface AchievementDef {
+  id: string;
+  name: string;
+  desc: string;
+  reward: number;
+  check: (r: RecordStats) => boolean;
+}
+
+export const ACHIEVEMENTS: AchievementDef[] = [
+  { id: 'mid', name: '첫 시험 통과', desc: '중간고사를 격파한다', reward: 100, check: (r) => r.bosses.includes(0) },
+  { id: 'final', name: '기말 끝!', desc: '기말고사를 격파한다', reward: 150, check: (r) => r.bosses.includes(1) },
+  { id: 'csat', name: '수능 만점', desc: '수능을 격파한다', reward: 250, check: (r) => r.bosses.includes(2) },
+  { id: 'vacation', name: '방학 맞이', desc: '10분을 버텨 방학을 맞이한다', reward: 300, check: (r) => r.victory },
+  { id: 'overtime5', name: '보충수업 개근', desc: '15분까지 버틴다', reward: 400, check: (r) => r.time >= 900 },
+  { id: 'overtime10', name: '전설의 N수생', desc: '20분까지 버틴다', reward: 800, check: (r) => r.time >= 1200 },
+  { id: 'kills', name: '문제 은행 털기', desc: '한 판에 1,000개를 격파한다', reward: 150, check: (r) => r.kills >= 1000 },
+  { id: 'level', name: '공부의 신', desc: '한 판에 레벨 50을 달성한다', reward: 200, check: (r) => r.level >= 50 },
+  { id: 'evolve', name: '각성의 순간', desc: '한 판에 필기구 3개를 각성시킨다', reward: 200, check: (r) => r.evolved >= 3 },
+  { id: 'secrets', name: '10분 뒤의 진실', desc: '시크릿 보스 5종을 모두 만난다', reward: 500, check: (r) => r.secretsSeen >= 5 },
+  { id: 'combos', name: '전리품 수집가', desc: '전리품 조합 6종을 모두 발동한다', reward: 500, check: (r) => r.combosSeen >= 6 },
+  { id: 'students', name: '전교생과 친구', desc: '학생 7명으로 모두 플레이한다', reward: 300, check: (r) => r.studentsPlayed >= 7 },
+];

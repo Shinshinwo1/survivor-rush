@@ -11,6 +11,7 @@ import {
   META,
   PASSIVES,
   RELICS,
+  ACHIEVEMENTS,
   SYNERGIES,
   TROPHIES,
   TROPHY_COMBOS,
@@ -38,6 +39,8 @@ interface Save {
   best: { time: number; kills: number } | null;
   lastChar: string;
   runs: number;
+  achievements: string[];
+  played: string[];
   discovered: { secrets: string[]; combos: string[] };
 }
 
@@ -48,6 +51,8 @@ function loadSave(): Save {
     best: null,
     lastChar: CHARACTERS[0].id,
     runs: 0,
+    achievements: [],
+    played: [],
     discovered: { secrets: [], combos: [] },
   };
   try {
@@ -97,7 +102,10 @@ app.innerHTML = `
       <div class="menu">
         <button class="btn primary big start-btn">등교하기</button>
         <button class="btn shop-btn"><img src="${iconUrl('gold')}" alt="" />학원 등록 <b class="title-gold"></b></button>
-        <button class="btn book-btn"><img src="${iconUrl('synergy')}" alt="" />콤보 노트</button>
+        <div class="menu-row">
+          <button class="btn book-btn"><img src="${iconUrl('synergy')}" alt="" />콤보 노트</button>
+          <button class="btn record-btn"><img src="${iconUrl('wisdom')}" alt="" />생활기록부 <b class="record-count"></b></button>
+        </div>
         <div class="toggles">
           <button class="chip sfx-toggle"></button>
           <button class="chip music-toggle"></button>
@@ -128,6 +136,16 @@ app.innerHTML = `
     </div>
   </section>
 
+  <section class="screen record-screen" hidden>
+    <div class="panel wide">
+      <p class="eyebrow">SCHOOL RECORD</p>
+      <h2>생활기록부</h2>
+      <p class="record-sum"></p>
+      <div class="records"></div>
+      <button class="btn ghost back-btn">돌아가기</button>
+    </div>
+  </section>
+
   <section class="screen book-screen" hidden>
     <div class="panel wide">
       <p class="eyebrow">STUDY NOTES</p>
@@ -142,9 +160,10 @@ app.innerHTML = `
       <p class="eyebrow blue">LEVEL UP</p>
       <h2>무엇을 챙길까?</h2>
       <div class="choices"></div>
+      <div class="levelup-build"></div>
       <div class="levelup-foot">
         <button class="btn ghost small reroll-btn"></button>
-        <span class="hint"><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> 선택 · <kbd>R</kbd> 다시 고르기</span>
+        <span class="hint"><kbd>1</kbd>~<kbd>4</kbd> 선택 · <kbd>R</kbd> 다시 고르기</span>
       </div>
     </div>
   </section>
@@ -196,6 +215,7 @@ app.innerHTML = `
       <div class="stats"></div>
       <div class="boss-stamps"></div>
       <div class="damage-table"></div>
+      <div class="new-records"></div>
       <p class="best end-best"></p>
       <div class="btn-row two">
         <button class="btn primary retry-btn">재도전</button>
@@ -215,6 +235,7 @@ const screens = {
   select: $('.select-screen'),
   shop: $('.shop-screen'),
   book: $('.book-screen'),
+  record: $('.record-screen'),
   levelup: $('.levelup-screen'),
   chest: $('.chest-screen'),
   pause: $('.pause-screen'),
@@ -274,6 +295,7 @@ syncToggles();
 // ---------- title ----------
 function renderTitle() {
   $('.title-gold').textContent = save.gold.toLocaleString();
+  $('.record-count').textContent = `${save.achievements.length}/${ACHIEVEMENTS.length}`;
   $('.best').textContent = save.best ? `최고 기록 · ${fmt(save.best.time)} 생존 · ${save.best.kills.toLocaleString()}개 격파` : '';
 }
 renderTitle();
@@ -296,6 +318,27 @@ $('.book-btn').addEventListener('click', () => {
   renderBook();
   show('book');
 });
+$('.record-btn').addEventListener('click', () => {
+  unlockAudio();
+  sfx.click();
+  renderRecords();
+  show('record');
+});
+
+function renderRecords() {
+  const done = new Set(save.achievements);
+  const total = ACHIEVEMENTS.reduce((a, x) => a + (done.has(x.id) ? x.reward : 0), 0);
+  $('.record-sum').textContent = `기록 ${done.size}/${ACHIEVEMENTS.length} · 받은 장학금 ${total.toLocaleString()}원`;
+  $('.records').innerHTML = ACHIEVEMENTS.map(
+    (a) => `
+      <div class="record ${done.has(a.id) ? 'done' : ''}">
+        <span class="record-mark">${done.has(a.id) ? '참 잘했어요' : ''}</span>
+        <span class="record-body"><strong>${a.name}</strong><small>${a.desc}</small></span>
+        <span class="record-reward"><img src="${iconUrl('gold')}" alt="" />${a.reward}</span>
+      </div>`,
+  ).join('');
+}
+
 for (const b of $$('.back-btn')) {
   b.addEventListener('click', () => {
     sfx.click();
@@ -332,6 +375,7 @@ function renderHeroes() {
         <strong>${c.name}</strong>
         <span class="hero-desc">${c.desc}</span>
         <span class="hero-stats">${heroStats(c)}</span>
+        <span class="hero-trait"><b>특성 · ${c.trait.name}</b> ${c.trait.desc}</span>
         <span class="hero-weapon"><img src="${iconUrl(c.weapon)}" alt="" />주무기 · ${w.name}</span>
       </div>`;
     btn.addEventListener('click', () => startRun(c));
@@ -460,6 +504,7 @@ function secretBook() {
 function startRun(c: CharacterDef) {
   currentChar = c;
   save.lastChar = c.id;
+  if (!save.played.includes(c.id)) save.played.push(c.id);
   persist();
   sfx.click();
   show(null);
@@ -580,6 +625,7 @@ game.onLevelUp = (choices) => {
   const rr = $<HTMLButtonElement>('.reroll-btn');
   rr.innerHTML = `<img src="${iconUrl('reroll')}" alt="" />다시 고르기 ${game.rerolls}`;
   rr.disabled = game.rerolls <= 0;
+  if (lastHud) $('.levelup-build').innerHTML = `<div class="slots">${weaponSlots(lastHud)}</div><div class="slots">${passiveSlots(lastHud)}</div>`;
   show('levelup');
 };
 
@@ -699,7 +745,26 @@ game.onEnd = (r: RunResult) => {
   const isRecord = !save.best || r.time > save.best.time + 0.5 || (Math.abs(r.time - save.best.time) <= 0.5 && r.kills > save.best.kills);
   if (isRecord) save.best = { time: r.time, kills: r.kills };
   save.gold += r.gold;
+  const stats = {
+    victory: r.victory,
+    time: r.time,
+    kills: r.kills,
+    level: r.level,
+    bosses: r.bosses,
+    evolved: r.evolved,
+    secretsSeen: save.discovered.secrets.length,
+    combosSeen: save.discovered.combos.length,
+    studentsPlayed: save.played.length,
+  };
+  const unlocked = ACHIEVEMENTS.filter((a) => !save.achievements.includes(a.id) && a.check(stats));
+  for (const a of unlocked) {
+    save.achievements.push(a.id);
+    save.gold += a.reward;
+  }
   persist();
+  $('.new-records').innerHTML = unlocked
+    .map((a, i) => `<span class="new-record" style="animation-delay:${1500 + i * 200}ms">생활기록부 · ${a.name} <b>+${a.reward}원</b></span>`)
+    .join('');
 
   const grade = gradeFor(r);
   const extra = r.time - VICTORY_TIME;
@@ -778,7 +843,7 @@ requestAnimationFrame(pollPad);
 // ---------- keyboard ----------
 window.addEventListener('keydown', (e) => {
   if (!screens.levelup.hidden) {
-    if (['1', '2', '3'].includes(e.key)) pick(Number(e.key) - 1);
+    if (['1', '2', '3', '4'].includes(e.key)) pick(Number(e.key) - 1);
     if (e.key.toLowerCase() === 'r' || e.key === 'ㄱ') game.reroll();
     return;
   }

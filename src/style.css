@@ -580,6 +580,17 @@ h1 span::after {
   width: 100%;
 }
 
+.menu-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.record-btn b {
+  color: var(--blue);
+  font-weight: normal;
+}
+
 .shop-btn b {
   color: var(--gold-ink);
   font-weight: normal;
@@ -724,6 +735,17 @@ h1 span::after {
   display: block;
   height: 100%;
   background: var(--blue);
+}
+
+.hero-trait {
+  font-size: 10px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+.hero-trait b {
+  font-weight: normal;
+  color: var(--green);
 }
 
 .hero-weapon {
@@ -1047,6 +1069,24 @@ h1 span::after {
   opacity: 0.7;
 }
 
+.levelup-build {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 14px;
+  margin-top: 12px;
+}
+
+.levelup-build .slot {
+  width: 26px;
+  height: 26px;
+}
+
+.levelup-build .slot img {
+  width: 18px;
+  height: 18px;
+}
+
 .levelup-foot {
   display: flex;
   justify-content: space-between;
@@ -1314,6 +1354,117 @@ h1 span::after {
   opacity: 0.75;
 }
 
+/* 생활기록부 */
+.record-sum {
+  margin: -6px 0 14px;
+  font-size: 12px;
+  color: var(--blue);
+}
+
+.records {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 16px;
+  text-align: left;
+}
+
+.record {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  background: var(--paper-3);
+  border: 2px dashed #1f1d2b44;
+  color: var(--muted);
+}
+
+.record.done {
+  background: var(--paper-2);
+  border: 2px solid var(--ink);
+  color: var(--ink);
+}
+
+.record-mark {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  font-size: 9px;
+  color: var(--red);
+  border: 2px solid var(--red);
+  border-radius: 50%;
+  padding: 6px 3px;
+  transform: rotate(-10deg);
+  line-height: 1.1;
+  width: 40px;
+  text-align: center;
+}
+
+.record-mark:empty {
+  display: none;
+}
+
+.record-body {
+  flex: 1;
+  display: grid;
+  gap: 3px;
+  padding-right: 40px;
+}
+
+.record-body strong {
+  font-weight: normal;
+  font-size: 13px;
+}
+
+.record-body small {
+  font-size: 10px;
+}
+
+.record-reward {
+  position: absolute;
+  bottom: 6px;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 10px;
+  color: var(--gold-ink);
+}
+
+.record-reward img {
+  width: 10px;
+  height: 10px;
+}
+
+.record.done .record-reward {
+  display: none;
+}
+
+.new-records {
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+  margin-top: 10px;
+}
+
+.new-records:empty {
+  display: none;
+}
+
+.new-record {
+  padding: 6px 12px;
+  font-size: 12px;
+  background: var(--hl);
+  border: 2px solid var(--ink);
+  animation: pop 0.35s steps(5) both;
+}
+
+.new-record b {
+  font-weight: normal;
+  color: var(--gold-ink);
+}
+
 .damage-table {
   margin-top: 6px;
   display: grid;
@@ -1475,7 +1626,8 @@ h1 span::after {
   .heroes,
   .shop-grid,
   .pause-cols,
-  .dex-grid {
+  .dex-grid,
+  .records {
     grid-template-columns: 1fr;
   }
   .stats {

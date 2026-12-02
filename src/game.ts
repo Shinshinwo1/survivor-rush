@@ -233,7 +233,12 @@ interface Particle {
   size: number;
   grav: number;
   glow: boolean;
+  // 종이 조각: 빙글빙글 돌며 팔랑팔랑 떨어진다
+  rot?: number;
+  spin?: number;
 }
+
+const PAPER_KINDS = new Set(['bat', 'zombie', 'slime', 'slimeling']);
 
 interface Decal {
   x: number;
@@ -285,6 +290,7 @@ export interface RunResult {
   gold: number;
   damage: [WeaponId, number][];
   bosses: number[];
+  evolved: number;
 }
 
 export interface ChestReward {
@@ -630,7 +636,7 @@ export class Game {
       this.passives.set(c.id, c.nextLevel);
       if (c.id === 'vitality') this.refreshMaxHp(20);
     } else if (c.kind === 'heal') {
-      this.player.hp = Math.min(this.player.maxHp, this.player.hp + 40);
+      this.player.hp = Math.min(this.player.maxHp, this.player.hp + (this.trait('bomber') ? 80 : 40));
     } else {
       this.gold += 25;
     }
@@ -643,7 +649,7 @@ export class Game {
   reroll() {
     if (this.rerolls <= 0 || this.pendingLevelUps <= 0) return;
     this.rerolls--;
-    this.currentChoices = rollChoices(this.weapons, this.passives, this.relics, this.limits);
+    this.currentChoices = rollChoices(this.weapons, this.passives, this.relics, this.limits, this.trait('mage') ? 4 : 3);
     this.onLevelUp(this.currentChoices);
   }
 
@@ -685,6 +691,7 @@ export class Game {
 
   get stats() {
     return [
+      ['특성', this.ch.trait.name],
       ['최대 체력', `${Math.round(this.player.maxHp)}`],
       ['피해량', `${Math.round(this.might * 100)}%`],
       ['치명타', `${Math.round(this.critChance * 100)}% · ${this.critMult}배`],
@@ -709,6 +716,9 @@ export class Game {
   private get ch() {
     return this.cfg!.character;
   }
+  private trait(id: string) {
+    return this.cfg?.character.id === id;
+  }
   private maxHpFor(vit: number) {
     return 120 + this.ch.maxHp + this.meta('hp') * 10 + 20 * vit;
   }
@@ -732,13 +742,13 @@ export class Game {
     return (1 - 0.08 * this.pl('haste')) * this.ch.cd * (this.relics.has('hourglass') ? 0.85 : 1);
   }
   private get areaMult() {
-    return (1 + 0.1 * this.pl('area')) * (this.relics.has('compass') ? 1.2 : 1) * (this.relics.has('eclipse') ? 1.1 : 1);
+    return (1 + 0.1 * this.pl('area')) * (this.relics.has('compass') ? 1.2 : 1) * (this.relics.has('eclipse') ? 1.1 : 1) * (this.trait('bomber') ? 1.1 : 1);
   }
   private get moveSpeed() {
     return 165 * (1 + 0.1 * this.pl('speed')) * (1 + 0.04 * this.meta('speed')) * this.ch.speed * (this.relics.has('gale') ? 1.15 : 1) * (this.relics.has('gambler') ? 1.1 : 1);
   }
   private get magnet() {
-    return 70 * (1 + 0.3 * this.pl('magnet')) * (1 + 0.15 * this.meta('magnet')) * (this.relics.has('compass') ? 2 : 1);
+    return 70 * (1 + 0.3 * this.pl('magnet')) * (1 + 0.15 * this.meta('magnet')) * (this.relics.has('compass') ? 2 : 1) * (this.trait('lampkeeper') ? 1.2 : 1);
   }
   private get armor() {
     return this.pl('armor') + this.ch.armor + (this.relics.has('gale') ? 2 : 0);
@@ -756,7 +766,7 @@ export class Game {
     return (1 + 0.12 * this.pl('duration')) * (this.relics.has('eclipse') ? 1.3 : 1);
   }
   private get xpMult() {
-    return (1 + 0.08 * this.pl('wisdom') + 0.08 * this.meta('growth')) * (this.relics.has('sage') ? 1.25 : 1);
+    return (1 + 0.08 * this.pl('wisdom') + 0.08 * this.meta('growth')) * (this.relics.has('sage') ? 1.25 : 1) * (this.trait('lampkeeper') ? 1.15 : 1);
   }
   private get goldMult() {
     return (1 + 0.15 * this.meta('gold')) * (this.relics.has('sage') ? 1.25 : 1);
@@ -1012,13 +1022,14 @@ export class Game {
       gold: Math.round(this.gold * goldMult) + (victory ? 300 : 0) + Math.floor(this.overMinutes) * 80,
       damage: [...this.damageBy.entries()].sort((a, b) => b[1] - a[1]),
       bosses: [...this.bossKills],
+      evolved: this.evolved.size,
     });
   }
 
   private offerLevelUp() {
     this.paused = true;
     sfx.levelUp();
-    this.currentChoices = rollChoices(this.weapons, this.passives, this.relics, this.limits);
+    this.currentChoices = rollChoices(this.weapons, this.passives, this.relics, this.limits, this.trait('mage') ? 4 : 3);
     this.onLevelUp(this.currentChoices);
   }
 
@@ -1266,9 +1277,14 @@ export class Game {
           mx = e.dx;
           my = e.dy;
           speed *= 4.2;
+        } else if (e.windup > 0) {
+          // 따르릉… 울리는 동안 멈춰 서서 돌진 방향을 정한다
+          e.windup -= dt;
+          speed = 0;
+          if (e.windup <= 0) e.dash = 0.45;
         } else if (e.shoot <= 0 && d < 320) {
           e.shoot = 3.5;
-          e.dash = 0.45;
+          e.windup = 0.45;
           e.dx = dx / d;
           e.dy = dy / d;
         }
@@ -1598,7 +1614,15 @@ export class Game {
 
   private damagePlayer(raw: number, fromX: number, fromY: number) {
     const p = this.player;
-    const dmg = Math.max(1, raw - this.armor);
+    // 지각 대장: 지각 회피술
+    if (this.trait('hunter') && Math.random() < 0.15) {
+      p.iframes = 0.35;
+      this.texts.push({ x: p.x, y: p.y - 30, vy: -60, text: 'MISS', life: 0.7, max: 0.7, color: '#9ad8ff', size: 15 });
+      return;
+    }
+    // 체육부장: 투혼
+    const grit = this.trait('knight') && p.hp <= p.maxHp * 0.5 ? 0.7 : 1;
+    const dmg = Math.max(1, (raw - this.armor) * grit);
     p.hp -= dmg;
     p.iframes = 0.6;
     p.hurt = 0.25;
@@ -1617,7 +1641,10 @@ export class Game {
   private hitEnemy(e: Enemy, dmg: number, fromX: number, fromY: number, knock: number, src: WeaponId | null) {
     if (e.dead) return;
     const crit = Math.random() < this.critChance;
-    const chilled = this.synergies.has('superconduct') && e.slow > this.time ? 1.5 : 1;
+    const chilled =
+      (this.synergies.has('superconduct') && e.slow > this.time ? 1.5 : 1) *
+      (this.trait('frostmage') && (e.slow > this.time || e.frozen > this.time) ? 1.25 : 1) *
+      (this.trait('berserker') && (e.kind === 'golem' || e.kind === 'reaper') ? 1.15 : 1);
     const aura = this.weapons.get('aura');
     const blessed =
       aura && this.synergies.has('sanctuary') && Math.hypot(e.x - this.player.x, e.y - this.player.y) < this.auraRadius(aura, this.evolved.has('aura')) + e.r ? 1.25 : 1;
@@ -1632,8 +1659,9 @@ export class Game {
       const dx = e.x - fromX;
       const dy = e.y - fromY;
       const d = Math.hypot(dx, dy) || 1;
-      e.kx += (dx / d) * knock * def.knock;
-      e.ky += (dy / d) * knock * def.knock;
+      const judo = this.trait('berserker') ? 1.6 : 1;
+      e.kx += (dx / d) * knock * def.knock * judo;
+      e.ky += (dy / d) * knock * def.knock * judo;
     }
     // 화면이 숫자로 뒤덮이지 않게: 붐빌 때는 일반 피해 숫자를 줄인다
     if (this.texts.length < 110 && (crit || this.texts.length < 55 || Math.random() < 0.25)) {
@@ -1698,6 +1726,28 @@ export class Game {
         grav: 260,
         glow: false,
       });
+    }
+    const paper = PAPER_KINDS.has(e.kind) || (e.kind === 'reaper' && [0, 1, 2, 5, 6].includes(e.tier));
+    if (paper) {
+      const scraps = e.kind === 'reaper' ? 24 : 4;
+      for (let i = 0; i < scraps && this.particles.length < 820; i++) {
+        const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.4;
+        const sp = 70 + Math.random() * (e.kind === 'reaper' ? 260 : 120);
+        this.particles.push({
+          x: e.x,
+          y: e.y,
+          vx: Math.cos(a) * sp,
+          vy: Math.sin(a) * sp,
+          life: 0.8 + Math.random() * 0.4,
+          max: 1.2,
+          color: Math.random() < 0.8 ? '#f6f2e4' : '#9ab0d8',
+          size: 5 + Math.random() * 3,
+          grav: 160,
+          glow: false,
+          rot: Math.random() * 6,
+          spin: (Math.random() - 0.5) * 18,
+        });
+      }
     }
     if (this.decals.length < 160 && e.kind !== 'ghost') {
       this.decals.push({ x: e.x, y: e.y + e.r * 0.5, r: e.r * (0.6 + Math.random() * 0.5), life: 8, seed: Math.random() * 1000 });
@@ -2461,8 +2511,9 @@ export class Game {
       this.gold += pk.value;
     } else if (pk.kind === 'heal') {
       sfx.heal();
-      p.hp = Math.min(p.maxHp, p.hp + pk.value);
-      this.texts.push({ x: p.x, y: p.y - 30, vy: -50, text: `+${pk.value}`, life: 0.9, max: 0.9, color: '#7dff9a', size: 16 });
+      const heal = pk.value * (this.trait('bomber') ? 2 : 1);
+      p.hp = Math.min(p.maxHp, p.hp + heal);
+      this.texts.push({ x: p.x, y: p.y - 30, vy: -50, text: `+${heal}`, life: 0.9, max: 0.9, color: '#7dff9a', size: 16 });
     } else if (pk.kind === 'magnet') {
       sfx.heal();
       for (const g of this.pickups) if (g.kind === 'gem' || g.kind === 'coin') g.vacuum = true;
@@ -2533,6 +2584,10 @@ export class Game {
   private updateParticles(dt: number) {
     for (const pt of this.particles) {
       pt.life -= dt;
+      if (pt.spin) {
+        pt.rot = (pt.rot ?? 0) + pt.spin * dt;
+        pt.x += Math.sin(pt.rot * 0.7) * 30 * dt;
+      }
       pt.vy += pt.grav * dt;
       pt.vx *= 0.94;
       pt.vy *= pt.grav ? 0.98 : 0.94;
@@ -2809,7 +2864,7 @@ export class Game {
       if (e.kind === 'ghost') ctx.globalAlpha = 0.78;
       let jx = 0;
       if (e.kind === 'reaper' && e.tier === 7) ctx.globalAlpha = 0.8 * (e.windup > 0 ? Math.max(0.1, e.windup / 0.45) : 1);
-      else if (e.kind === 'reaper' && e.windup > 0) jx = (Math.random() - 0.5) * 6;
+      else if ((e.kind === 'reaper' || e.kind === 'knight') && e.windup > 0) jx = (Math.random() - 0.5) * 6;
       ctx.save();
       ctx.translate(Math.round(e.x + jx), Math.round(e.y - bob + (e.kind === 'bat' ? Math.sin(e.anim * 0.5) * 3 - 6 : 0)));
       if (e.face < 0) ctx.scale(-1, 1);
@@ -2828,6 +2883,17 @@ export class Game {
       }
       ctx.restore();
       ctx.globalAlpha = 1;
+      if (e.kind === 'knight' && e.windup > 0) {
+        // 돌진 예고 느낌표
+        const ex = Math.round(e.x);
+        const ey = Math.round(e.y - spr.h / 2 - 20);
+        ctx.fillStyle = '#1a1424';
+        ctx.fillRect(ex - 4, ey - 1, 8, 14);
+        ctx.fillRect(ex - 4, ey + 14, 8, 7);
+        ctx.fillStyle = '#ff3a3a';
+        ctx.fillRect(ex - 2, ey, 4, 11);
+        ctx.fillRect(ex - 2, ey + 15, 4, 4);
+      }
       if (e.kind === 'golem') this.hpBar(e, spr.h / 2 + 6, '#ffb347');
     }
   }
@@ -3351,6 +3417,18 @@ export class Game {
     for (const pt of this.particles) {
       if (pt.glow !== glowPass) continue;
       ctx.globalAlpha = Math.min(1, (pt.life / pt.max) * 1.5);
+      if (pt.spin) {
+        ctx.save();
+        ctx.translate(Math.round(pt.x), Math.round(pt.y));
+        ctx.rotate(pt.rot ?? 0);
+        ctx.scale(1, Math.abs(Math.cos((pt.rot ?? 0) * 1.3)) * 0.8 + 0.2);
+        ctx.fillStyle = '#1a1424';
+        ctx.fillRect(-pt.size / 2 - 1, -pt.size * 0.4 - 1, pt.size + 2, pt.size * 0.8 + 2);
+        ctx.fillStyle = pt.color;
+        ctx.fillRect(-pt.size / 2, -pt.size * 0.4, pt.size, pt.size * 0.8);
+        ctx.restore();
+        continue;
+      }
       ctx.fillStyle = pt.color;
       const s = pt.size * (glowPass ? pt.life / pt.max + 0.3 : 1);
       ctx.fillRect(Math.round(pt.x - s / 2), Math.round(pt.y - s / 2), Math.ceil(s), Math.ceil(s));
