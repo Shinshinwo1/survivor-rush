@@ -113,7 +113,7 @@ app.innerHTML = `
         </div>
       </div>
       <p class="best"></p>
-      <p class="controls"><kbd>WASD</kbd> 이동 · <kbd>Esc</kbd> 일시정지 · 모바일은 화면을 드래그 · 게임패드 지원</p>
+      <p class="controls"><span class="ctl-key"><kbd>WASD</kbd> 이동 · <kbd>Esc</kbd> 일시정지 · 게임패드 지원</span><span class="ctl-touch">화면을 드래그해서 이동 · 공격은 자동</span></p>
     </div>
   </section>
 

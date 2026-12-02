@@ -381,6 +381,7 @@ kbd {
   color: var(--ink);
   background: var(--paper-2);
   text-align: center;
+  text-shadow: none;
 }
 
 .btn {
@@ -615,6 +616,20 @@ h1 span::after {
   font-size: 11px;
   color: #d8cfc4;
   text-shadow: 2px 2px 0 var(--ink);
+}
+
+.ctl-touch {
+  display: none;
+}
+
+/* 터치 기기(폰·태블릿)에서는 키보드 안내 대신 터치 안내 */
+@media (hover: none) and (pointer: coarse) {
+  .ctl-key {
+    display: none;
+  }
+  .ctl-touch {
+    display: inline;
+  }
 }
 
 .controls kbd {
