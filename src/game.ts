@@ -326,6 +326,7 @@ export interface RunResult {
   damage: [WeaponId, number][];
   bosses: number[];
   evolved: number;
+  evolvedIds: WeaponId[];
 }
 
 export interface ChestReward {
@@ -359,6 +360,7 @@ type DecorKind = 'desk' | 'books' | 'plant' | 'lamp';
 
 const CHALK = ['#ffffff', '#ffd8e4', '#d8ecff', '#fff4b0'];
 const BEAM_EVO = '#9ad8ff';
+const NIGHT_BOLT = '#a8c8ff';
 
 const glowCache = new Map<string, HTMLCanvasElement>();
 function glow(color: string): HTMLCanvasElement {
@@ -374,6 +376,37 @@ function glow(color: string): HTMLCanvasElement {
   g.fillStyle = grad;
   g.fillRect(0, 0, 64, 64);
   glowCache.set(color, c);
+  return c;
+}
+
+let shadowCanvas: HTMLCanvasElement | null = null;
+function shadowDisc(): HTMLCanvasElement {
+  if (shadowCanvas) return shadowCanvas;
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 16;
+  const g = c.getContext('2d')!;
+  g.fillStyle = 'rgba(0,0,0,0.32)';
+  g.beginPath();
+  g.ellipse(32, 8, 32, 8, 0, 0, Math.PI * 2);
+  g.fill();
+  shadowCanvas = c;
+  return c;
+}
+
+let lightDiscCanvas: HTMLCanvasElement | null = null;
+function lightDisc(): HTMLCanvasElement {
+  if (lightDiscCanvas) return lightDiscCanvas;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d')!;
+  const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  grad.addColorStop(0, 'rgba(0,0,0,1)');
+  grad.addColorStop(0.55, 'rgba(0,0,0,0.6)');
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 128, 128);
+  lightDiscCanvas = c;
   return c;
 }
 
@@ -541,7 +574,7 @@ export class Game {
     this.light = document.createElement('canvas');
     this.lctx = this.light.getContext('2d')!;
     this.groundPattern = ctx.createPattern(buildGround(), 'repeat');
-    for (let i = 0; i < 36; i++) this.fireflies.push({ x: Math.random(), y: Math.random(), p: Math.random() * 10 });
+    for (let i = 0; i < 26; i++) this.fireflies.push({ x: Math.random(), y: Math.random(), p: Math.random() * 10 });
     this.resize();
     window.addEventListener('resize', () => this.resize());
     this.bindInput();
@@ -1107,6 +1140,7 @@ export class Game {
       damage: [...this.damageBy.entries()].sort((a, b) => b[1] - a[1]),
       bosses: [...this.bossKills],
       evolved: this.evolved.size,
+      evolvedIds: [...this.evolved],
     });
   }
 
@@ -2079,7 +2113,7 @@ export class Game {
         let struck = 0;
         for (let i = 0; i < strikes && visible.length > 0; i++) {
           const t = visible.splice(Math.floor(Math.random() * visible.length), 1)[0];
-          this.strike(t.x, t.y, r, dmg, 'lightning');
+          this.strike(t.x, t.y, r, dmg, 'lightning', evo);
           if (this.synergies.has('superconduct')) this.query(t.x, t.y, r, (e) => this.chill(e, 2, 0.5));
           if (this.synergies.has('elements')) {
             this.query(t.x, t.y, r * 1.3, (e) => this.chill(e, 1.5, 0));
@@ -2459,9 +2493,10 @@ export class Game {
     this.bombs = this.bombs.filter((b) => b.t < b.dur).concat(fresh);
   }
 
-  private strike(tx: number, ty: number, r: number, dmg: number, src: WeaponId) {
+  private strike(tx: number, ty: number, r: number, dmg: number, src: WeaponId, evo = false) {
     this.query(tx, ty, r, (e) => this.hitEnemy(e, dmg, tx, ty, 120, src));
-    this.fx.push({ kind: 'bolt', x: tx, y: ty, life: 0.28, max: 0.28, dir: 0, len: 0, r, color: '#ffe46a', seed: Math.random() * 1000 });
+    // 밤샘 벼락치기(각성): 한밤중의 푸른 번개가 두 갈래로 내리친다
+    this.fx.push({ kind: 'bolt', x: tx, y: ty, life: 0.3, max: 0.3, dir: 0, len: 0, r, color: evo ? NIGHT_BOLT : '#ffe46a', seed: Math.random() * 1000 });
     for (let k = 0; k < 10 && this.particles.length < 800; k++) {
       const a = Math.random() * Math.PI * 2;
       const s = 80 + Math.random() * 200;
@@ -2705,7 +2740,7 @@ export class Game {
         const id = evoReady[0];
         this.evolved.add(id);
         anyEvo = true;
-        rewards.push({ icon: id, name: WEAPONS[id].evo.name, desc: WEAPONS[id].evo.desc, color: '#ffd36b', evo: true });
+        rewards.push({ icon: `${id}-evo`, name: WEAPONS[id].evo.name, desc: WEAPONS[id].evo.desc, color: '#ffd36b', evo: true });
         continue;
       }
       const fusable = fusableRelics(this.passives, this.relics);
@@ -2774,9 +2809,14 @@ export class Game {
     this.canvas.height = Math.floor(this.h * this.dpr);
     this.canvas.style.width = `${this.w}px`;
     this.canvas.style.height = `${this.h}px`;
-    this.light.width = Math.ceil(this.w / 2);
-    this.light.height = Math.ceil(this.h / 2);
+    this.light.width = Math.ceil(this.w / 3);
+    this.light.height = Math.ceil(this.h / 3);
     this.scale = Math.min(1.25, Math.max(0.62, Math.min(this.w, this.h) / 620));
+  }
+
+  // 화면 밖(여유 m 포함)에 있는 것은 그리지 않는다
+  private onScreen(x: number, y: number, m: number) {
+    return Math.abs(x - this.cam.x) < this.viewW / 2 + m && Math.abs(y - this.cam.y) < this.viewH / 2 + m;
   }
 
   private toScreen(x: number, y: number): [number, number] {
@@ -3016,6 +3056,7 @@ export class Game {
     const ctx = this.ctx;
     const s = sprites();
     for (const pk of this.pickups) {
+      if (!this.onScreen(pk.x, pk.y, 40)) continue;
       let spr: Sprite;
       if (pk.kind === 'gem') spr = pk.value >= 20 ? s.gemRed : pk.value >= 3 ? s.gemGreen : s.gemBlue;
       else if (pk.kind === 'coin') spr = s.coin;
@@ -3031,15 +3072,16 @@ export class Game {
   private drawEnemies() {
     const ctx = this.ctx;
     this.enemies.sort((a, b) => a.y - b.y);
+    const shadow = shadowDisc();
     for (const e of this.enemies) {
       const spr = this.spriteFor(e);
+      if (!this.onScreen(e.x, e.y, spr.w)) continue;
       const frame = Math.floor(e.anim) % spr.frames.length;
       const img = e.flash > 0 ? spr.white[frame] : spr.frames[frame];
       const bob = spr.frames.length === 1 ? Math.abs(Math.sin(e.anim)) * 2 : 0;
-      ctx.fillStyle = 'rgba(0,0,0,0.32)';
-      ctx.beginPath();
-      ctx.ellipse(e.x, e.y + spr.h / 2 - 3, spr.w * 0.32, 4 + spr.w * 0.04, 0, 0, Math.PI * 2);
-      ctx.fill();
+      const sw = spr.w * 0.64;
+      const sh = 8 + spr.w * 0.08;
+      ctx.drawImage(shadow, e.x - sw / 2, e.y + spr.h / 2 - 3 - sh / 2, sw, sh);
       if (e.kind === 'ghost') ctx.globalAlpha = 0.78;
       let jx = 0;
       if (e.kind === 'reaper' && e.tier === 7) ctx.globalAlpha = 0.8 * (e.windup > 0 ? Math.max(0.1, e.windup / 0.45) : 1);
@@ -3173,9 +3215,10 @@ export class Game {
       ctx.fillRect(-18, -3, 4, 6);
       ctx.fillStyle = '#c0c4d0';
       ctx.fillRect(-14, -3, 3, 6);
-      ctx.fillStyle = evo ? '#ffe9a0' : '#ffd23f';
+      // 각성(연필 토네이도): 주황빛 특제 연필
+      ctx.fillStyle = evo ? '#ff8a5a' : '#ffd23f';
       ctx.fillRect(-11, -3, 21, 6);
-      ctx.fillStyle = evo ? '#ffb020' : '#d8a020';
+      ctx.fillStyle = evo ? '#d8503a' : '#d8a020';
       ctx.fillRect(-11, 1, 21, 2);
       ctx.fillStyle = '#f0c890';
       ctx.beginPath();
@@ -3711,17 +3754,26 @@ export class Game {
         const jitter = i === 10 ? 0 : (hash2(i, Math.floor(f.seed + this.clock * 30)) - 0.5) * 50;
         pts.push([f.x + jitter, y]);
       }
+      const night = f.color === NIGHT_BOLT;
+      // 각성 번개는 중간에서 한 갈래가 더 갈라진다
+      const fork: [number, number][] = [];
+      if (night) {
+        const [fx0, fy0] = pts[4];
+        for (let i = 0; i <= 5; i++) fork.push([fx0 + i * 9 + (hash2(i + 20, Math.floor(f.seed + this.clock * 30)) - 0.5) * 24, fy0 + (i / 5) * (f.y - fy0) * 0.8]);
+      }
       for (const [w, col] of [
-        [10, `rgba(255,200,40,${t * 0.5})`],
-        [3, `rgba(255,255,230,${t})`],
+        [night ? 14 : 10, night ? `rgba(120,100,255,${t * 0.55})` : `rgba(255,200,40,${t * 0.5})`],
+        [3, night ? `rgba(225,240,255,${t})` : `rgba(255,255,230,${t})`],
       ] as const) {
         ctx.strokeStyle = col;
         ctx.lineWidth = w;
-        ctx.beginPath();
-        pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-        ctx.stroke();
+        for (const line of night ? [pts, fork] : [pts]) {
+          ctx.beginPath();
+          line.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+          ctx.stroke();
+        }
       }
-      const g = glow('rgba(255,225,110,0.9)');
+      const g = glow(night ? 'rgba(150,190,255,0.9)' : 'rgba(255,225,110,0.9)');
       const s = f.r * 3 * (0.6 + t);
       ctx.drawImage(g, f.x - s / 2, f.y - s / 2, s, s);
     }
@@ -3748,7 +3800,7 @@ export class Game {
     const l = this.lctx;
     const lw = this.light.width;
     const lh = this.light.height;
-    const k = 0.5;
+    const k = 1 / 3;
     // 해가 지며 점점 어두워지는 교실 (야자 시간)
     const over = this.running && this.time >= VICTORY_TIME;
     const baseDark = over ? Math.min(0.72, 0.62 + this.overMinutes * 0.02) : this.running ? Math.min(0.6, 0.28 + this.time / 1900) : 0.3;
@@ -3767,7 +3819,7 @@ export class Game {
       const drift = (((-this.cam.x * this.scale * k * 0.35 + this.clock * 4) % (lw + skew)) + lw + skew) % (lw + skew);
       for (let i = 0; i < 4; i++) {
         const x = ((drift + i * (lw / 3.2)) % (lw + skew)) - skew * 0.2;
-        const w = 26 + (i % 2) * 22;
+        const w = (26 + (i % 2) * 22) * k * 2;
         l.fillStyle = `rgba(0,0,0,${0.28 * sun})`;
         l.beginPath();
         l.moveTo(x, 0);
@@ -3785,12 +3837,9 @@ export class Game {
       const x = sx * k;
       const y = sy * k;
       if (x + rr < 0 || y + rr < 0 || x - rr > lw || y - rr > lh) return;
-      const g = l.createRadialGradient(x, y, 0, x, y, rr);
-      g.addColorStop(0, `rgba(0,0,0,${strength})`);
-      g.addColorStop(0.55, `rgba(0,0,0,${strength * 0.6})`);
-      g.addColorStop(1, 'rgba(0,0,0,0)');
-      l.fillStyle = g;
-      l.fillRect(x - rr, y - rr, rr * 2, rr * 2);
+      // 미리 그려 둔 빛 원판을 늘려 찍는다 (매 프레임 그라디언트를 만들지 않아 훨씬 가볍다)
+      l.globalAlpha = Math.min(1, strength);
+      l.drawImage(lightDisc(), x - rr, y - rr, rr * 2, rr * 2);
     };
 
     if (this.running || this.ended) hole(this.player.x, this.player.y, 330 - 140 * bo);
@@ -3810,6 +3859,7 @@ export class Game {
     for (const e of this.enemies) if (e.kind === 'reaper') hole(e.x, e.y, 120, 0.5);
     for (const h of this.hazards) if (h.kind === 'line' && h.fired) hole(h.x, h.y, 260, 0.6);
 
+    l.globalAlpha = 1;
     this.ctx.imageSmoothingEnabled = true;
     this.ctx.drawImage(this.light, 0, 0, this.w, this.h);
     this.ctx.imageSmoothingEnabled = false;

@@ -819,6 +819,37 @@ function relic(hi: string, base: string, dark: string) {
   };
 }
 
+// 각성한 필기구 아이콘: 색을 바꾸고 왼쪽 위에 반짝이를 단다
+const EVO_PAL: Record<string, Palette> = {
+  wand: { B: '#e8b020', b: '#a87810', W: '#fff0a0', S: '#fff0c0' },
+  aura: { M: '#ff7ab8', m: '#ffd0e8' },
+  orbit: { Y: '#ff8a5a', y: '#d8503a', T: '#ffe9b0', P: '#ffd23f' },
+  lightning: { Y: '#a8c8ff' },
+  whip: { R: '#c8904a', k: '#7a4a1a' },
+  fire: { G: '#ff8ad0', B: '#8ae8ff', W: '#ffffff' },
+  axe: { R: '#ffcf4a', r: '#c88a1a', Y: '#ffffff' },
+  cross: { W: '#fff3c0', l: '#f0c860' },
+  frost: { B: '#e8f4ff', b: '#9ac8f0', h: '#ffffff' },
+  beam: { R: '#9ad8ff', r: '#e0f4ff', k: '#9ad8ff', S: '#e8eef8', B: '#4a9ae8' },
+  spirit: { Y: '#ff8ac0', y: '#d85a98', P: '#ffe35a', k: '#a83a70' },
+  bomb: { B: '#f4f4fa', W: '#ffffff', F: '#ffd8e4', f: '#d8a0b0' },
+};
+for (const [id, over] of Object.entries(EVO_PAL)) {
+  const base = ICONS[id];
+  const w = Math.max(...base.rows.map((r) => r.length));
+  const rows = base.rows.map((r) => r.padEnd(w, '.').split(''));
+  for (const [x, y] of [
+    [1, 0],
+    [0, 1],
+    [1, 1],
+    [2, 1],
+    [1, 2],
+  ]) {
+    if (rows[y] && rows[y][x] === '.') rows[y][x] = 'Z';
+  }
+  ICONS[`${id}-evo`] = { rows: rows.map((r) => r.join('')), pal: { ...base.pal, ...over, Z: '#fff8c0' } };
+}
+
 const iconCache = new Map<string, string>();
 export function iconUrl(id: string): string {
   let url = iconCache.get(id);

@@ -444,7 +444,7 @@ function renderBook() {
     .map((id) => {
       const w = WEAPONS[id];
       const pa = PASSIVES[w.evo.passive];
-      return recipe(id, `${w.name} LV8`, w.evo.passive, pa.name, id, `★ ${w.evo.name}`, w.evo.desc, '#e8a020');
+      return recipe(id, `${w.name} LV8`, w.evo.passive, pa.name, `${id}-evo`, `★ ${w.evo.name}`, w.evo.desc, '#e8a020');
     })
     .join('');
   const syn = SYNERGIES.filter((sy) => sy.parts.length === 2).map(synergyRecipe).join('');
@@ -574,7 +574,7 @@ game.onHud = (h) => {
 const weaponSlots = (h: HudState) =>
   slotsHtml(
     h.weapons.map(([id, lv, evo, limit]) => ({
-      icon: id,
+      icon: evo ? `${id}-evo` : id,
       color: evo ? '#ffd36b' : WEAPONS[id].color,
       name: evo ? WEAPONS[id].evo.name : WEAPONS[id].name,
       label: limit ? `★${limit}` : evo ? '★' : String(lv),
@@ -789,8 +789,8 @@ game.onEnd = (r: RunResult) => {
         .map(
           ([id, d]) => `
         <div class="dmg-row" style="--c:${WEAPONS[id].color}">
-          <img src="${iconUrl(id)}" alt="" />
-          <span class="dmg-name">${WEAPONS[id].name}</span>
+          <img src="${iconUrl(r.evolvedIds.includes(id) ? `${id}-evo` : id)}" alt="" />
+          <span class="dmg-name">${r.evolvedIds.includes(id) ? `★ ${WEAPONS[id].evo.name}` : WEAPONS[id].name}</span>
           <span class="dmg-bar"><i style="width:${(d / max) * 100}%"></i></span>
           <b>${Math.round(d).toLocaleString()}</b>
         </div>`,
