@@ -45,7 +45,8 @@ function sprite(frames: string[][], pal: Palette, scale: number): Sprite {
 }
 
 // ---------- characters (교복 입은 학생) ----------
-const HERO_TOP = [
+// 걷기 4프레임: 서기 → 왼발 들기(오른팔 앞으로) → 서기 → 오른발 들기(왼팔 앞으로)
+const HEAD = [
   '....HHHHH....',
   '...HHhhhHH...',
   '..HHHHHHHHH..',
@@ -53,16 +54,8 @@ const HERO_TOP = [
   '..HSESSSESH..',
   '...SpSSSpS...',
   '....SSmSS....',
-  '...rRWWWRr...',
-  '..rRRWBWRRr..',
-  '..rRRRBRRRr..',
-  '..SrRRRRRrS..',
-  '....bbbbb....',
 ];
-const HERO_A = [...HERO_TOP, '....bb.bb....', '....bb.bb....', '...KKK.KKK...'];
-const HERO_B = [...HERO_TOP, '....bbbb.....', '....bb.bb....', '...KK...KK...'];
-// 긴 머리 + 치마 교복
-const HERO_LONG_TOP = [
+const HEAD_LONG = [
   '....HHHHH....',
   '...HHhhhHH...',
   '..HHHHHHHHH..',
@@ -70,14 +63,34 @@ const HERO_LONG_TOP = [
   '..HSESSSESH..',
   '..HSpSSSpSH..',
   '..HHSSmSSHH..',
-  '..HrRWWWRrH..',
-  '..HRRWBWRRH..',
-  '..rRRRBRRRr..',
-  '..SrRRRRRrS..',
-  '...bbbbbbb...',
 ];
-const HERO_LONG_A = [...HERO_LONG_TOP, '....SS.SS....', '....WW.WW....', '...KKK.KKK...'];
-const HERO_LONG_B = [...HERO_LONG_TOP, '....SSSS.....', '....WW.WW....', '...KK...KK...'];
+// 팔: N 내림 · L 화면 왼쪽 손이 앞으로(위로) · R 화면 오른쪽 손이 앞으로
+const ARMS: Record<'N' | 'L' | 'R', [string, string]> = {
+  N: ['..rRRRBRRRr..', '..SrRRRRRrS..'],
+  L: ['..SRRRBRRRr..', '...rRRRRRrS..'],
+  R: ['..rRRRBRRRS..', '..SrRRRRRr...'],
+};
+// 다리: N 두 발 · L 화면 왼쪽 발을 들어 올림 · R 오른쪽 발
+const LEGS: Record<'N' | 'L' | 'R', string[]> = {
+  N: ['....bb.bb....', '....bb.bb....', '...KKK.KKK...'],
+  L: ['....bb.bb....', '...KKK.bb....', '.......KKK...'],
+  R: ['....bb.bb....', '....bb.KKK...', '...KKK.......'],
+};
+const LEGS_LONG: Record<'N' | 'L' | 'R', string[]> = {
+  N: ['....SS.SS....', '....WW.WW....', '...KKK.KKK...'],
+  L: ['....SS.SS....', '...KKK.WW....', '.......KKK...'],
+  R: ['....SS.SS....', '....WW.KKK...', '...KKK.......'],
+};
+
+function heroFrame(long: boolean, arm: 'N' | 'L' | 'R', leg: 'N' | 'L' | 'R'): string[] {
+  const [a9, a10] = ARMS[arm];
+  if (long) return [...HEAD_LONG, '..HrRWWWRrH..', '..HRRWBWRRH..', a9, a10, '...bbbbbbb...', ...LEGS_LONG[leg]];
+  return [...HEAD, '...rRWWWRr...', '..rRRWBWRRr..', a9, a10, '....bbbbb....', ...LEGS[leg]];
+}
+
+function heroFrames(long: boolean): string[][] {
+  return [heroFrame(long, 'N', 'N'), heroFrame(long, 'R', 'L'), heroFrame(long, 'N', 'N'), heroFrame(long, 'L', 'R')];
+}
 
 export interface HeroPalette {
   H: string;
@@ -91,7 +104,7 @@ export interface HeroPalette {
 
 export function heroSprite(p: HeroPalette): Sprite {
   const { long, ...cols } = p;
-  const frames = long ? [HERO_LONG_A, HERO_LONG_B] : [HERO_A, HERO_B];
+  const frames = heroFrames(!!long);
   return sprite(frames, { ...cols, S: '#f6cfa6', E: '#1a1020', p: '#f4a49a', m: '#c8604e', W: '#f4f4f8', K: '#2a2a34' }, 3);
 }
 

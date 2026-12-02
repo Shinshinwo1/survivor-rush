@@ -984,7 +984,7 @@ export class Game {
       p.dirX = mx / l;
       p.dirY = my / l;
       if (Math.abs(mx) > 0.15) p.facing = mx > 0 ? 1 : -1;
-      p.step += dt * 9;
+      p.step += dt * 8;
       if (Math.random() < dt * 8) this.dust(p.x, p.y + 18);
     }
     p.iframes = Math.max(0, p.iframes - dt);
@@ -3454,13 +3454,12 @@ export class Game {
     ctx.ellipse(p.x, p.y + spr.h / 2 - 3, 14, 5, 0, 0, Math.PI * 2);
     ctx.fill();
     if (p.iframes > 0 && Math.floor(this.clock * 20) % 2 === 0) ctx.globalAlpha = 0.45;
-    const frame = p.moving ? Math.floor(p.step) % 2 : 0;
-    const bob = p.moving ? Math.abs(Math.sin(p.step * Math.PI * 0.5)) * 2 : Math.sin(this.clock * 3) > 0.7 ? 1 : 0;
+    // 걷기 4프레임: 발을 든 프레임(1, 3)에서 몸이 한 칸 올라간다. 기울이거나 찌그러뜨리지 않는다
+    const frame = p.moving ? Math.floor(p.step) % spr.frames.length : 0;
+    const bob = p.moving ? (frame % 2 ? 3 : 0) : Math.sin(this.clock * 2.5) > 0.6 ? 1 : 0;
     ctx.save();
     ctx.translate(Math.round(p.x), Math.round(p.y - bob + spr.h / 2));
-    if (p.moving) ctx.rotate(p.dirX * 0.07);
-    const squash = p.moving ? 1 + Math.sin(p.step * Math.PI) * 0.04 : 1 + Math.sin(this.clock * 2.5) * 0.015;
-    ctx.scale(p.facing / squash, squash);
+    ctx.scale(p.facing, 1);
     ctx.drawImage(p.hurt > 0.15 ? spr.white[frame] : spr.frames[frame], -spr.w / 2, -spr.h);
     ctx.restore();
     ctx.globalAlpha = 1;
@@ -4307,8 +4306,8 @@ export class Game {
     const y = this.h - 14;
     this.parade.forEach((spr, i) => {
       const x = Math.round(base + (this.parade.length - 1 - i) * gap);
-      const frame = Math.abs(Math.floor(this.clock * 6 + i)) % 2;
-      const bob = frame ? 2 : 0;
+      const frame = Math.abs(Math.floor(this.clock * 7 + i * 2)) % spr.frames.length;
+      const bob = frame % 2 ? 3 : 0;
       ctx.fillStyle = 'rgba(0,0,0,0.35)';
       ctx.beginPath();
       ctx.ellipse(x, y, 14, 4, 0, 0, Math.PI * 2);
