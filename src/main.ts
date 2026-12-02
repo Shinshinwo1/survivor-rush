@@ -13,6 +13,7 @@ import {
   RELICS,
   SYNERGIES,
   TROPHIES,
+  TROPHY_COMBOS,
   WEAPONS,
   describeChoice,
   describeTrophy,
@@ -569,7 +570,12 @@ function togglePause(force?: boolean) {
       ([id, lv]) =>
         `<li style="--c:${TROPHIES[id].color}">${ico(`trophy-${id}`)}<span><strong>전리품 · ${TROPHIES[id].name} LV ${lv}</strong><small>[${TROPHIES[id].kind}] ${describeTrophy(id, lv)}</small></span></li>`,
     );
-    const all = [...trophies, ...syns, ...relics, ...limits];
+    const trophyCombos = TROPHY_COMBOS.filter((c) => lastHud!.trophyCombos.includes(c.id)).map((c) =>
+      c.parts.length > 2
+        ? `<li style="--c:#e8a020">${ico('trophy-graduate')}<span><strong>전리품 세트 · ${c.name}</strong><small>${c.desc}</small></span></li>`
+        : `<li style="--c:#b06aff">${ico('trophy-combo')}<span><strong>전리품 조합 · ${c.name}</strong><small>${c.desc}</small></span></li>`,
+    );
+    const all = [...trophyCombos, ...trophies, ...syns, ...relics, ...limits];
     $('.pause-combos').innerHTML = all.length ? `<h3>콤보 · 꿀템 · 전리품</h3><ul class="combo-list">${all.join('')}</ul>` : '';
     $('.stat-list').innerHTML = game.stats.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
   }

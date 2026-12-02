@@ -6,6 +6,7 @@ import {
   RELICS,
   SYNERGIES,
   TROPHIES,
+  TROPHY_COMBOS,
   TROPHY_MAX,
   WEAPONS,
   describeTrophy,
@@ -14,6 +15,7 @@ import {
   micStats,
   omrStats,
   remoteStats,
+  trophyComboReady,
   trophyForBoss,
   whistleStats,
   rollChoices,
@@ -271,6 +273,7 @@ export interface HudState {
   passives: [PassiveId, number][];
   relics: RelicId[];
   trophies: [TrophyId, number][];
+  trophyCombos: string[];
   synergies: string[];
 }
 
@@ -418,6 +421,7 @@ export class Game {
   private relics = new Set<RelicId>();
   private trophies = new Map<TrophyId, number>();
   private trophyTimers = new Map<TrophyId, number>();
+  private trophyCombos = new Set<string>();
   private limits = new Map<WeaponId, number>();
   private synergies = new Set<string>();
 
@@ -514,6 +518,7 @@ export class Game {
     this.relics = new Set();
     this.trophies = new Map();
     this.trophyTimers = new Map();
+    this.trophyCombos = new Set();
     this.limits = new Map();
     this.synergies = new Set();
     this.heavenTimer = 3;
@@ -652,7 +657,13 @@ export class Game {
     return this.trophies.get(id) ?? 0;
   }
   private get might() {
-    return (1 + 0.1 * this.pl('might')) * (1 + 0.05 * this.meta('might')) * this.ch.might * (1 + gritStats(this.tl('grit')).might);
+    return (
+      (1 + 0.1 * this.pl('might')) *
+      (1 + 0.05 * this.meta('might')) *
+      this.ch.might *
+      (1 + gritStats(this.tl('grit')).might) *
+      (this.trophyCombos.has('graduate') ? 1.25 : 1)
+    );
   }
   private get cdMult() {
     return (1 - 0.08 * this.pl('haste')) * this.ch.cd * (this.relics.has('hourglass') ? 0.85 : 1);
@@ -676,7 +687,7 @@ export class Game {
     return this.pl('amount') + (this.relics.has('hourglass') ? 1 : 0);
   }
   private get critChance() {
-    return 0.08 + 0.04 * this.pl('luck') + (this.relics.has('berserk') ? 0.1 : 0) + (this.relics.has('gambler') ? 0.08 : 0) + omrStats(this.tl('omr')).crit;
+    return 0.08 + 0.04 * this.pl('luck') + (this.relics.has('berserk') ? 0.1 : 0) + (this.relics.has('gambler') ? 0.08 : 0) + omrStats(this.tl('omr')).crit + (this.trophyCombos.has('perfect') ? 0.1 : 0);
   }
   private get durMult() {
     return (1 + 0.12 * this.pl('duration')) * (this.relics.has('eclipse') ? 1.3 : 1);
@@ -924,6 +935,7 @@ export class Game {
       passives: [...this.passives.entries()],
       relics: [...this.relics],
       trophies: [...this.trophies.entries()],
+      trophyCombos: [...this.trophyCombos],
       synergies: [...this.synergies],
     });
   }
@@ -1490,7 +1502,9 @@ export class Game {
     const aura = this.weapons.get('aura');
     const blessed =
       aura && this.synergies.has('sanctuary') && Math.hypot(e.x - this.player.x, e.y - this.player.y) < this.auraRadius(aura, this.evolved.has('aura')) + e.r ? 1.25 : 1;
-    const amount = dmg * this.might * (src ? this.weaponMult(src) : 1) * chilled * blessed * (0.9 + Math.random() * 0.2) * (crit ? this.critMult : 1);
+    const cliff = this.trophyCombos.has('cliff') && this.player.hp <= this.player.maxHp * 0.4 ? 1.5 : 1;
+    const amount = dmg * this.might * (src ? this.weaponMult(src) : 1) * chilled * blessed * cliff * (0.9 + Math.random() * 0.2) * (crit ? this.critMult : 1);
+    if (crit && this.trophyCombos.has('perfect')) this.lifesteal(0.6);
     e.hp -= amount;
     e.flash = 0.09;
     if (src) this.damageBy.set(src, (this.damageBy.get(src) ?? 0) + Math.min(amount, e.hp + amount));
@@ -1953,54 +1967,61 @@ export class Game {
   private tickTrophy(id: TrophyId, dt: number, cd: number) {
     const t = (this.trophyTimers.get(id) ?? 1) - dt;
     if (t <= 0) {
-      this.trophyTimers.set(id, cd * this.cdMult);
+      this.trophyTimers.set(id, cd * this.cdMult * (this.trophyCombos.has('graduate') ? 0.7 : 1));
       return true;
     }
     this.trophyTimers.set(id, t);
     return false;
   }
 
+  private micRing(lv: number) {
+    const p = this.player;
+    const st = micStats(lv);
+    const broadcast = this.trophyCombos.has('broadcast');
+    for (let i = 0; i < st.n; i++) {
+      const a = this.clock + (i / st.n) * Math.PI * 2;
+      this.projectiles.push(
+        this.mkProjectile('bubble', null, p.x, p.y - 10, Math.cos(a) * 320, Math.sin(a) * 320, 9 * this.areaMult, st.dmg * (broadcast ? 1.6 : 1), broadcast ? 999 : 3, 1.3, false),
+      );
+    }
+    this.texts.push({ x: p.x, y: p.y - 44, vy: -24, text: '에… 또…', life: 1, max: 1, color: '#e8f0ff', size: 14 });
+    sfx.bossShot();
+  }
+
   private updateTrophies(dt: number) {
     const p = this.player;
     const area = this.areaMult;
     const mic = this.tl('mic');
-    if (mic) {
-      const st = micStats(mic);
-      if (this.tickTrophy('mic', dt, st.cd)) {
-        for (let i = 0; i < st.n; i++) {
-          const a = this.clock + (i / st.n) * Math.PI * 2;
-          this.projectiles.push(this.mkProjectile('bubble', null, p.x, p.y - 10, Math.cos(a) * 320, Math.sin(a) * 320, 9 * area, st.dmg, 3, 1.3, false));
-        }
-        this.texts.push({ x: p.x, y: p.y - 44, vy: -24, text: '에… 또…', life: 1, max: 1, color: '#e8f0ff', size: 14 });
-        sfx.bossShot();
-      }
-    }
+    if (mic && this.tickTrophy('mic', dt, micStats(mic).cd)) this.micRing(mic);
     const whistle = this.tl('whistle');
     if (whistle) {
       const st = whistleStats(whistle);
       if (this.tickTrophy('whistle', dt, st.cd)) {
-        const r = st.r * area;
+        const r = st.r * area * (this.trophyCombos.has('assembly') ? 1.4 : 1);
         this.query(p.x, p.y, r, (e) => {
           this.hitEnemy(e, st.dmg, p.x, p.y, 700, null);
           this.chill(e, 0, st.freeze);
         });
         this.fx.push({ kind: 'nova', x: p.x, y: p.y, life: 0.5, max: 0.5, dir: 0, len: 0, r, color: '#ffe46a', seed: 0 });
-        this.texts.push({ x: p.x, y: p.y - 44, vy: -24, text: '삐이익!', life: 1, max: 1, color: '#ffe46a', size: 16 });
+        this.texts.push({ x: p.x, y: p.y - 60, vy: -24, text: '삐이익!', life: 1, max: 1, color: '#ffe46a', size: 16 });
         this.shake = Math.max(this.shake, 5);
         sfx.whistle();
+        if (mic && this.trophyCombos.has('assembly')) this.micRing(mic);
       }
     }
     const remote = this.tl('remote');
     if (remote) {
       const st = remoteStats(remote);
       if (this.tickTrophy('remote', dt, st.cd)) {
+        const n = st.n + (this.trophyCombos.has('drill') ? 2 : 0);
+        const r = 85 * area * (this.trophyCombos.has('cliff') ? 1.3 : 1);
         const targets = this.nearestEnemies(16, 520);
-        for (let i = 0; i < st.n; i++) {
+        for (let i = 0; i < n; i++) {
           const t = targets.length ? targets[Math.floor(Math.random() * targets.length)] : null;
           const a = Math.random() * Math.PI * 2;
           const tx = t ? t.x : p.x + Math.cos(a) * 180;
           const ty = t ? t.y : p.y + Math.sin(a) * 180;
-          this.bombs.push({ sx: p.x, sy: p.y - 10, tx, ty, t: 0, dur: 0.5 + i * 0.06, r: 85 * area, dmg: st.dmg, evo: false, mini: false, src: null });
+          this.bombs.push({ sx: p.x, sy: p.y - 10, tx, ty, t: 0, dur: 0.5 + i * 0.06, r, dmg: st.dmg, evo: false, mini: false, src: null });
         }
       }
     }
@@ -2020,13 +2041,28 @@ export class Game {
     const lv = cur + 1;
     this.trophies.set(id, lv);
     if (id === 'grit') this.revives++;
+    // 아직 발동하지 않은 조합은 이름만 힌트로 보여준다
+    const hints = TROPHY_COMBOS.filter((c) => c.parts.length === 2 && c.parts.includes(id) && !this.trophyCombos.has(c.id) && !trophyComboReady(c, this.trophies));
+    const rewards: ChestReward[] = [
+      {
+        icon: `trophy-${id}`,
+        name: `${def.name}${lv > 1 ? ` LV ${lv}` : ''}`,
+        desc: `[${def.kind}] ${describeTrophy(id, lv)}${hints.length ? ` · 조합 힌트: ${hints.map((c) => `「${c.name}」`).join(' ')}` : ''}`,
+        color: def.color,
+        evo: true,
+      },
+    ];
+    for (const c of TROPHY_COMBOS) {
+      if (this.trophyCombos.has(c.id) || !trophyComboReady(c, this.trophies)) continue;
+      this.trophyCombos.add(c.id);
+      const full = c.parts.length > 2;
+      rewards.push({ icon: full ? 'trophy-graduate' : 'trophy-combo', name: `${full ? '전리품 세트' : '전리품 조합'} · ${c.name}`, desc: c.desc, color: full ? '#ffcf4a' : '#b06aff', evo: true });
+      this.banner = { text: `${full ? '전리품 세트' : '전리품 조합'} · ${c.name}`, sub: c.lore, life: 3, color: full ? '#ffcf4a' : '#d08aff' };
+    }
     this.flash = 0.5;
     sfx.evolve();
     this.emitHud();
-    this.onChest(
-      [{ icon: `trophy-${id}`, name: `${def.name}${lv > 1 ? ` LV ${lv}` : ''}`, desc: `[${def.kind}] ${describeTrophy(id, lv)}`, color: def.color, evo: true }],
-      lv > 1 ? '전리품 강화!' : '보스 전리품 획득!',
-    );
+    this.onChest(rewards, rewards.length > 1 ? '전리품 조합 발동!' : lv > 1 ? '전리품 강화!' : '보스 전리품 획득!');
   }
 
   private chill(e: Enemy, slow: number, freeze: number) {
@@ -2054,7 +2090,11 @@ export class Game {
     for (const b of this.bombs) {
       b.t += dt;
       if (b.t < b.dur) continue;
-      this.query(b.tx, b.ty, b.r, (e) => this.hitEnemy(e, b.dmg, b.tx, b.ty, 300, b.src));
+      const drill = !b.src && this.trophyCombos.has('drill');
+      this.query(b.tx, b.ty, b.r, (e) => {
+        this.hitEnemy(e, b.dmg, b.tx, b.ty, 300, b.src);
+        if (drill) this.chill(e, 0, 1);
+      });
       this.fx.push({ kind: 'nova', x: b.tx, y: b.ty, life: 0.35, max: 0.35, dir: 0, len: 0, r: b.r, color: '#ffffff', seed: 0 });
       for (let k = 0; k < (b.mini ? 8 : 18) && this.particles.length < 800; k++) {
         const a = Math.random() * Math.PI * 2;

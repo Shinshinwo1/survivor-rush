@@ -793,6 +793,14 @@ const ICONS: Record<string, { rows: string[]; pal: Palette }> = {
     rows: ['....P.....', '...PP...P.', '...PPP.PP.', '..PPLPPPP.', '..PLLLPPP.', '.PPLWLLPP.', '.PLLWWLLP.', '.PLLWWLLP.', '..PLLLLP..', '...PPPP...'],
     pal: { P: '#8a4ad8', L: '#c89aff', W: '#fff0ff' },
   },
+  'trophy-combo': {
+    rows: ['.PP..CC.', 'P..PC..C', 'P..CP..C', 'P..CP..C', 'P..PC..C', '.PP..CC.'],
+    pal: { P: '#b06aff', C: '#ffc83a' },
+  },
+  'trophy-graduate': {
+    rows: ['....KK....', '..KKhhKK..', 'KKKKKKKKKK', '..KKKKKK.Y', '...BBBB..Y', '...BBBB.YY'],
+    pal: { K: '#2a2a3a', h: '#5a5a70', B: '#3a3a4a', Y: '#ffd23f' },
+  },
   'relic-berserk': relic('#ffd8b0', '#ff8a4a', '#9a3a10'),
   'relic-hourglass': relic('#d0f8ff', '#3ac8f0', '#16608a'),
   'relic-phoenix': relic('#ffd0c8', '#e8504a', '#8a1a1a'),
