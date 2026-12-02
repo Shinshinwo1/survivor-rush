@@ -259,6 +259,28 @@ interface Particle {
 
 const PAPER_KINDS = new Set(['bat', 'zombie', 'slime', 'slimeling']);
 
+// 30cm 자 휘두르기: 보이는 자의 궤적과 판정이 일치하도록 부채꼴로 쓸면서 맞힌다
+const RULER_A0 = -0.85;
+const RULER_A1 = 0.6;
+const RULER_SWING = 0.16;
+const RULER_LIFE = 0.26;
+const rulerAngle = (t: number) => {
+  const prog = Math.min(1, t / RULER_SWING);
+  return RULER_A0 + (RULER_A1 - RULER_A0) * (1 - Math.pow(1 - prog, 3));
+};
+
+interface Sweep {
+  dir: number;
+  offY: number;
+  t: number;
+  prev: number;
+  len: number;
+  half: number;
+  dmg: number;
+  evo: boolean;
+  hit: Set<number>;
+}
+
 // 필기구마다 맞았을 때 튀는 조각 색 (샤프심 가루, 연필 부스러기, 형광 잉크…)
 const HIT_COLORS: Record<string, [string, string]> = {
   wand: ['#5a6070', '#c8d0e0'],
@@ -284,7 +306,7 @@ interface Decal {
 }
 
 interface Fx {
-  kind: 'bolt' | 'slash' | 'ring' | 'corpse' | 'nova' | 'beam' | 'puff' | 'wave';
+  kind: 'bolt' | 'ring' | 'corpse' | 'nova' | 'beam' | 'puff' | 'wave';
   x: number;
   y: number;
   life: number;
@@ -487,6 +509,7 @@ export class Game {
   private enemyShots: EnemyShot[] = [];
   private hazards: Hazard[] = [];
   private zones: Zone[] = [];
+  private sweeps: Sweep[] = [];
   private bombs: Bomb[] = [];
   private pickups: Pickup[] = [];
   private texts: FloatText[] = [];
@@ -629,6 +652,7 @@ export class Game {
     this.enemyShots = [];
     this.hazards = [];
     this.zones = [];
+    this.sweeps = [];
     this.bombs = [];
     this.pickups = [];
     this.texts = [];
@@ -975,6 +999,7 @@ export class Game {
     this.updateEnemies(dt);
     this.updateWeapons(dt);
     this.updateTrophies(dt);
+    this.updateSweeps(dt);
     this.updateProjectiles(dt);
     this.updateEnemyShots(dt);
     this.updateHazards(dt);
@@ -2139,17 +2164,7 @@ export class Game {
         const half = (whip >= 8 ? 34 : 24) * area * (evo ? 1.2 : 1);
         const dirs = whip >= 4 ? [p.facing, -p.facing] : [p.facing];
         dirs.forEach((dir, i) => {
-          const y = p.y - 4 + i * 10;
-          const x0 = dir > 0 ? p.x : p.x - len;
-          const x1 = dir > 0 ? p.x + len : p.x;
-          const cx = (x0 + x1) / 2;
-          this.query(cx, y, len / 2 + half, (e) => {
-            if (e.x + e.r >= x0 && e.x - e.r <= x1 && Math.abs(e.y - y) <= half + e.r) {
-              this.hitEnemy(e, dmg, p.x, y, 200, 'whip');
-              if (evo) this.lifesteal(1);
-            }
-          });
-          this.fx.push({ kind: 'slash', x: p.x, y, life: 0.24, max: 0.24, dir, len, r: half, color: evo ? '#f0b860' : '#bfe4ff', seed: i });
+          this.sweeps.push({ dir, offY: -4 + i * 10, t: 0, prev: RULER_A0, len, half, dmg, evo, hit: new Set() });
         });
         sfx.whip();
       }
@@ -2424,6 +2439,35 @@ export class Game {
     sfx.evolve();
     this.emitHud();
     this.onChest(rewards, rewards.length > 1 ? '전리품 조합 발동!' : lv > 1 ? '전리품 강화!' : '보스 전리품 획득!');
+  }
+
+  private updateSweeps(dt: number) {
+    const p = this.player;
+    for (const sw of this.sweeps) {
+      sw.t += dt;
+      const ang = rulerAngle(sw.t);
+      if (sw.prev < RULER_A1 - 1e-4 || sw.t <= dt) {
+        const px = p.x;
+        const py = p.y + sw.offY;
+        const lo = sw.prev;
+        const hi = ang;
+        this.query(px, py, sw.len, (e) => {
+          if (sw.hit.has(e.id)) return;
+          const rx = (e.x - px) * sw.dir;
+          const ry = e.y - py;
+          const dist = Math.hypot(rx, ry);
+          // 적의 크기와 자의 두께만큼 각도 여유를 준다
+          const pad = dist < 1 ? Math.PI : Math.asin(Math.min(1, (e.r + sw.half * 0.35) / dist));
+          const a = Math.atan2(ry, rx);
+          if (a + pad < lo || a - pad > hi) return;
+          sw.hit.add(e.id);
+          this.hitEnemy(e, sw.dmg, px, py, 200, 'whip');
+          if (sw.evo) this.lifesteal(1);
+        });
+        sw.prev = ang;
+      }
+    }
+    this.sweeps = this.sweeps.filter((sw) => sw.t < RULER_LIFE);
   }
 
   private chill(e: Enemy, slow: number, freeze: number) {
@@ -3263,40 +3307,37 @@ export class Game {
         ctx.globalAlpha = 1;
         continue;
       }
-      if (f.kind !== 'slash') continue;
-      // 30cm 자: 플레이어를 축으로 자가 부채꼴로 휙 휘둘러진다
-      const t = f.life / f.max;
-      const prog = Math.min(1, (1 - t) * 1.6);
-      const evo = f.color !== '#bfe4ff';
-      const a0 = -1.05;
-      const a1 = 0.75;
-      const ang = a0 + (a1 - a0) * (1 - Math.pow(1 - prog, 3));
-      const thick = Math.max(8, f.r * 0.42) * (evo ? 0.6 : 1);
+    }
+    // 30cm 자: 플레이어를 축으로 자가 부채꼴로 휙 휘둘러진다 (판정과 같은 궤적)
+    for (const sw of this.sweeps) {
+      const t = 1 - sw.t / RULER_LIFE;
+      const ang = rulerAngle(sw.t);
+      const thick = Math.max(8, sw.half * 0.42) * (sw.evo ? 0.6 : 1);
       ctx.save();
-      ctx.translate(this.player.x, f.y);
-      ctx.scale(f.dir, 1);
+      ctx.translate(this.player.x, this.player.y + sw.offY);
+      ctx.scale(sw.dir, 1);
       ctx.globalAlpha = Math.min(1, t * 2.5) * 0.22;
-      ctx.fillStyle = evo ? '#ffd08a' : '#cfeaff';
+      ctx.fillStyle = sw.evo ? '#ffd08a' : '#cfeaff';
       ctx.beginPath();
       ctx.moveTo(0, 0);
-      ctx.arc(0, 0, f.len, a0, ang);
+      ctx.arc(0, 0, sw.len, RULER_A0, ang);
       ctx.closePath();
       ctx.fill();
       ctx.globalAlpha = Math.min(1, t * 3);
       ctx.rotate(ang);
       ctx.fillStyle = '#1a1424';
-      ctx.fillRect(-2, -thick / 2 - 2, f.len + 4, thick + 4);
-      ctx.fillStyle = evo ? '#c8904a' : '#a8dcff';
-      ctx.fillRect(0, -thick / 2, f.len, thick);
-      ctx.fillStyle = evo ? '#e8b878' : '#e4f4ff';
-      ctx.fillRect(0, -thick / 2, f.len, Math.max(2, thick * 0.25));
-      if (evo) {
+      ctx.fillRect(-2, -thick / 2 - 2, sw.len + 4, thick + 4);
+      ctx.fillStyle = sw.evo ? '#c8904a' : '#a8dcff';
+      ctx.fillRect(0, -thick / 2, sw.len, thick);
+      ctx.fillStyle = sw.evo ? '#e8b878' : '#e4f4ff';
+      ctx.fillRect(0, -thick / 2, sw.len, Math.max(2, thick * 0.25));
+      if (sw.evo) {
         ctx.fillStyle = '#e8383f';
-        ctx.fillRect(f.len - 10, -thick / 2, 10, thick);
+        ctx.fillRect(sw.len - 10, -thick / 2, 10, thick);
       } else {
         // 눈금
         ctx.fillStyle = '#2a4a6a';
-        for (let x = 6, i = 0; x < f.len - 3; x += 7, i++) ctx.fillRect(x, thick / 2 - (i % 5 === 0 ? thick * 0.6 : thick * 0.32), 1.5, i % 5 === 0 ? thick * 0.6 : thick * 0.32);
+        for (let x = 6, i = 0; x < sw.len - 3; x += 7, i++) ctx.fillRect(x, thick / 2 - (i % 5 === 0 ? thick * 0.6 : thick * 0.32), 1.5, i % 5 === 0 ? thick * 0.6 : thick * 0.32);
       }
       ctx.restore();
       ctx.globalAlpha = 1;
