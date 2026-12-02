@@ -547,7 +547,7 @@ export class Game {
   private pendingLevelUps = 0;
   private nextId = 1;
   private spawnAcc = 0;
-  private nextElite = 40;
+  private nextElite = 50;
   private nextSwarm = 60;
   private swarmIdx = 0;
   private bossIdx = 0;
@@ -693,7 +693,7 @@ export class Game {
     this.xp = 0;
     this.pendingLevelUps = 0;
     this.spawnAcc = 0;
-    this.nextElite = 40;
+    this.nextElite = 50;
     this.nextSwarm = 60;
     this.swarmIdx = 0;
     this.bossIdx = 0;
@@ -1139,6 +1139,11 @@ export class Game {
   private get otSpeed() {
     return this.time >= VICTORY_TIME ? Math.min(1.8, 1.15 + 0.06 * this.overMinutes) : 1;
   }
+  // 초반 완화: 시작할 때 0.72배에서 3분(중간고사)까지 서서히 1배로 올라간다
+  private get earlyEase() {
+    return Math.min(1, 0.72 + 0.28 * (this.time / 180));
+  }
+
   private get enemyCap() {
     return this.time >= VICTORY_TIME ? MAX_ENEMIES_OVERTIME : MAX_ENEMIES;
   }
@@ -1245,7 +1250,7 @@ export class Game {
     const def = ENEMY_DEFS[kind];
     const [sx, sy] = x !== undefined && y !== undefined ? [x, y] : this.spawnPos();
     const hpScale = 1 + (this.time / 60) * 0.5 + Math.pow(this.time / 300, 2) * 0.9;
-    const hp = def.hp * hpScale * (kind === 'reaper' ? 1 : this.otHp);
+    const hp = def.hp * hpScale * (kind === 'reaper' ? 1 : this.otHp * this.earlyEase);
     const e: Enemy = {
       id: this.nextId++,
       kind,
@@ -1255,7 +1260,7 @@ export class Game {
       hp,
       maxHp: hp,
       speed: def.speed * (0.9 + Math.random() * 0.2) * (kind === 'reaper' ? 1 : this.otSpeed),
-      dmg: def.dmg * (1 + this.time / 220) * this.otDmg,
+      dmg: def.dmg * (1 + this.time / 220) * this.otDmg * (kind === 'reaper' ? 1 : this.earlyEase),
       xp: def.xp,
       flash: 0,
       kx: 0,
@@ -1292,13 +1297,13 @@ export class Game {
     const t = this.time;
     const over = t >= VICTORY_TIME;
     const rate = over ? Math.min(44, 20 + this.overMinutes * 5) : Math.min(18, 0.8 + t / 16 + Math.pow(t / 170, 2));
-    this.spawnAcc += dt * rate;
+    this.spawnAcc += dt * rate * this.earlyEase;
     while (this.spawnAcc >= 1) {
       this.spawnAcc -= 1;
       if (this.enemies.length < this.enemyCap) {
         const e = this.spawnEnemy(this.pickKind());
         // 우등생: 1분 15초부터 가끔 왕관을 쓴 강화 개체가 섞여 나온다
-        const eliteChance = t < 75 ? 0 : 0.03 + 0.05 * Math.min(1, (t - 75) / 465) + (over ? 0.04 : 0);
+        const eliteChance = t < 100 ? 0 : 0.03 + 0.05 * Math.min(1, (t - 100) / 440) + (over ? 0.04 : 0);
         if (Math.random() < eliteChance) this.makeElite(e);
       }
     }
