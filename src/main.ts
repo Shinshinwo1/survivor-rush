@@ -1,8 +1,8 @@
 import './style.css';
 import fontUrl from 'galmuri/dist/Galmuri11-Bold.woff2?url';
-import { isMusicOn, isSfxOn, setMusic, setSfx, sfx, startMusic, stopMusic, unlockAudio } from './audio';
+import { isMusicOn, isSfxOn, setMusic, setMusicDuck, setSfx, sfx, startMusic, stopMusic, unlockAudio } from './audio';
 import { BOSS_TIMES, Game, VICTORY_TIME, type ChestReward, type HudState, type RunResult } from './game';
-import { heroPortrait, iconUrl } from './sprites';
+import { heroPortrait, heroSprite, iconUrl } from './sprites';
 import {
   CHARACTERS,
   LIMIT_BONUS,
@@ -96,6 +96,7 @@ app.innerHTML = `
         <div class="toggles">
           <button class="chip sfx-toggle"></button>
           <button class="chip music-toggle"></button>
+          <button class="chip shake-toggle"></button>
         </div>
       </div>
       <p class="best"></p>
@@ -173,6 +174,7 @@ app.innerHTML = `
       <div class="toggles">
         <button class="chip sfx-toggle"></button>
         <button class="chip music-toggle"></button>
+          <button class="chip shake-toggle"></button>
       </div>
       <div class="btn-row">
         <button class="btn primary resume-btn">수업 복귀</button>
@@ -216,9 +218,12 @@ type ScreenId = keyof typeof screens;
 
 function show(id: ScreenId | null) {
   for (const [k, el] of Object.entries(screens)) el.hidden = k !== id;
+  game.paradeOn = id === 'title';
+  setMusicDuck(game.running && id !== null);
 }
 
 const game = new Game(canvas);
+game.setParade(CHARACTERS.map((c) => heroSprite(c.palette)));
 if (import.meta.env.DEV) Object.assign(window, { __game: game });
 let currentChar: CharacterDef = CHARACTERS.find((c) => c.id === save.lastChar) ?? CHARACTERS[0];
 
@@ -229,6 +234,10 @@ const fmt = (t: number) => {
 
 // ---------- sound toggles ----------
 function syncToggles() {
+  for (const b of $$('.shake-toggle')) {
+    b.textContent = `화면 흔들림 ${game.shakeOn ? 'ON' : 'OFF'}`;
+    b.classList.toggle('off', !game.shakeOn);
+  }
   for (const b of $$('.sfx-toggle')) {
     b.textContent = `효과음 ${isSfxOn() ? 'ON' : 'OFF'}`;
     b.classList.toggle('off', !isSfxOn());
@@ -240,6 +249,14 @@ function syncToggles() {
 }
 for (const b of $$('.sfx-toggle')) b.addEventListener('click', () => (setSfx(!isSfxOn()), syncToggles(), sfx.click()));
 for (const b of $$('.music-toggle')) b.addEventListener('click', () => (setMusic(!isMusicOn()), syncToggles()));
+for (const b of $$('.shake-toggle')) {
+  b.addEventListener('click', () => {
+    game.shakeOn = !game.shakeOn;
+    localStorage.setItem('vs-shake', game.shakeOn ? '1' : '0');
+    syncToggles();
+    sfx.click();
+  });
+}
 syncToggles();
 
 // ---------- title ----------
@@ -276,6 +293,17 @@ for (const b of $$('.back-btn')) {
 }
 
 // ---------- hero select ----------
+function heroStats(c: CharacterDef) {
+  const clamp = (v: number) => Math.max(0.12, Math.min(1, v));
+  const rows: [string, number][] = [
+    ['체력', clamp((120 + c.maxHp) / 155 + c.armor * 0.08)],
+    ['공격', clamp((c.might - 0.85) / 0.32)],
+    ['연사', clamp((1.08 - c.cd) / 0.2)],
+    ['이속', clamp((c.speed - 0.88) / 0.29)],
+  ];
+  return rows.map(([k, v]) => `<span class="stat"><em>${k}</em><i><b style="width:${Math.round(v * 100)}%"></b></i></span>`).join('');
+}
+
 function renderHeroes() {
   const wrap = $('.heroes');
   wrap.innerHTML = '';
@@ -291,6 +319,7 @@ function renderHeroes() {
         <span class="hero-title">${c.title}</span>
         <strong>${c.name}</strong>
         <span class="hero-desc">${c.desc}</span>
+        <span class="hero-stats">${heroStats(c)}</span>
         <span class="hero-weapon"><img src="${iconUrl(c.weapon)}" alt="" />주무기 · ${w.name}</span>
       </div>`;
     btn.addEventListener('click', () => startRun(c));

@@ -299,6 +299,13 @@ export interface RunConfig {
   meta: Record<MetaId, number>;
 }
 
+interface Banner {
+  text: string;
+  sub: string;
+  life: number;
+  color: string;
+}
+
 export const VICTORY_TIME = 600;
 const MAX_ENEMIES = 420;
 const MAX_ENEMIES_OVERTIME = 500;
@@ -447,7 +454,19 @@ export class Game {
   private heavenTimer = 3;
   private healBudget = 0;
   private flash = 0;
-  private banner: { text: string; sub: string; life: number; color: string } | null = null;
+  private banner: Banner | null = null;
+  private bannerQueue: Banner[] = [];
+  private slowmo = 0;
+  private lead = { x: 0, y: 0 };
+  private pickChain = 0;
+  private pickChainT = 0;
+  private heartT = 0;
+  private warnPulse = 0;
+  private bossWarned = 0;
+  private secretWarnedAt = 0;
+  private parade: Sprite[] = [];
+  paradeOn = true;
+  shakeOn = localStorage.getItem('vs-shake') !== '0';
   private revives = 0;
   rerolls = 0;
   private currentChoices: Choice[] = [];
@@ -481,12 +500,34 @@ export class Game {
       const dt = Math.min(0.033, (now - last) / 1000);
       last = now;
       this.clock += dt;
-      if (this.running && !this.paused) this.update(dt);
+      if (this.running && !this.paused) {
+        // 보스 격파 순간 잠깐 슬로모션
+        const k = this.slowmo > 0 ? 0.3 : 1;
+        this.slowmo = Math.max(0, this.slowmo - dt);
+        this.update(dt * k);
+      }
       else if (!this.running) this.idle(dt);
       this.render();
       requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);
+  }
+
+  // 알림판이 겹치면 순서대로 보여준다 (앞 알림은 짧게 줄이고 넘긴다)
+  // urgent: 보스 예고·등장처럼 바로 보여야 하는 알림은 줄 맨 앞으로
+  private announce(b: Banner, urgent = false) {
+    if (!this.banner || this.banner.life < 0.4) {
+      this.banner = b;
+      return;
+    }
+    this.banner.life = Math.min(this.banner.life, urgent ? 0.3 : 0.9);
+    if (urgent) this.bannerQueue.unshift(b);
+    else this.bannerQueue.push(b);
+    if (this.bannerQueue.length > 4) this.bannerQueue.pop();
+  }
+
+  setParade(sprites: Sprite[]) {
+    this.parade = sprites;
   }
 
   private freshPlayer() {
@@ -539,8 +580,15 @@ export class Game {
     this.cleared = false;
     this.shake = 0;
     this.flash = 0;
+    this.slowmo = 0;
+    this.lead = { x: 0, y: 0 };
+    this.pickChain = 0;
+    this.warnPulse = 0;
+    this.bossWarned = 0;
+    this.secretWarnedAt = 0;
     this.revives = cfg.meta.revive;
     this.rerolls = 2 + cfg.meta.reroll;
+    this.bannerQueue = [];
     this.banner = { text: '시험을 격파하라!', sub: '방학까지 10분 · 중간고사 · 기말고사 · 수능', life: 2.8, color: '#ffe46a' };
     this.running = true;
     this.paused = false;
@@ -587,7 +635,7 @@ export class Game {
   private fuse(id: RelicId) {
     this.relics.add(id);
     if (id === 'phoenix') this.revives++;
-    this.banner = { text: '꿀템 합성!', sub: RELICS[id].name, life: 2.4, color: RELICS[id].color };
+    this.announce({ text: '꿀템 합성!', sub: RELICS[id].name, life: 2.4, color: RELICS[id].color });
     this.flash = 0.4;
     sfx.evolve();
   }
@@ -598,7 +646,7 @@ export class Game {
       if (synergyReady(syn, this.weapons)) {
         this.synergies.add(syn.id);
         const triple = syn.parts.length === 3;
-        this.banner = { text: `${triple ? '트리플 콤보' : '콤보'} · ${syn.name}`, sub: syn.lore, life: triple ? 3.4 : 2.8, color: triple ? '#ffd36b' : '#8ad0ff' };
+        this.announce({ text: `${triple ? '트리플 콤보' : '콤보'} · ${syn.name}`, sub: syn.lore, life: triple ? 3.4 : 2.8, color: triple ? '#ffd36b' : '#8ad0ff' });
         this.flash = 0.4;
         sfx.evolve();
       }
@@ -790,9 +838,22 @@ export class Game {
     p.hp = Math.min(p.maxHp, p.hp + this.regen * dt);
     this.healBudget = Math.min(8, this.healBudget + dt * 8);
 
-    this.cam.x += (p.x - this.cam.x) * Math.min(1, dt * 10);
-    this.cam.y += (p.y - this.cam.y) * Math.min(1, dt * 10);
+    // 이동 방향을 조금 앞서 보여주는 카메라
+    const lk = Math.min(1, dt * 2.5);
+    this.lead.x += ((p.moving ? p.dirX * 46 : 0) - this.lead.x) * lk;
+    this.lead.y += ((p.moving ? p.dirY * 34 : 0) - this.lead.y) * lk;
+    this.cam.x += (p.x + this.lead.x - this.cam.x) * Math.min(1, dt * 10);
+    this.cam.y += (p.y + this.lead.y - this.cam.y) * Math.min(1, dt * 10);
     this.shake = Math.max(0, this.shake - dt * 30);
+    this.warnPulse = Math.max(0, this.warnPulse - dt);
+    this.pickChainT += dt;
+    if (p.hp < p.maxHp * 0.3 && p.hp > 0) {
+      this.heartT -= dt;
+      if (this.heartT <= 0) {
+        this.heartT = 0.4 + (p.hp / p.maxHp) * 2;
+        sfx.heartbeat();
+      }
+    }
     this.flash = Math.max(0, this.flash - dt * 3);
 
     this.spawn(dt);
@@ -820,7 +881,9 @@ export class Game {
     this.decals = this.decals.filter((d) => d.life > 0);
     if (this.banner) {
       this.banner.life -= dt;
-      if (this.banner.life <= 0) this.banner = null;
+      // 기다리는 알림이 있으면 지금 알림은 짧게 보여주고 넘긴다
+      if (this.bannerQueue.length) this.banner.life = Math.min(this.banner.life, 1.1);
+      if (this.banner.life <= 0) this.banner = this.bannerQueue.shift() ?? null;
     }
     this.enemies = this.enemies.filter((e) => !e.dead);
 
@@ -841,12 +904,12 @@ export class Game {
   // 10분 = 방학 클리어. 게임은 끝나지 않고 '보충수업'으로 넘어가 급격히 어려워진다
   private startOvertime() {
     this.cleared = true;
-    this.banner = { text: '방학 취소! 보충수업 시작', sub: '지금부터 진짜 지옥이다 · 버틸수록 더 어려워진다', life: 3.4, color: '#ff4a5a' };
+    this.announce({ text: '방학 취소! 보충수업 시작', sub: '지금부터 진짜 지옥이다 · 버틸수록 더 어려워진다', life: 3.4, color: '#ff4a5a' }, true);
     this.flash = 0.7;
     this.shake = 16;
     sfx.bell();
     sfx.boss();
-    setIntensity(2);
+    setIntensity(3);
   }
 
   // 보충수업 도중 스스로 하교하면 결과 화면으로 (방학 보상 포함)
@@ -878,7 +941,7 @@ export class Game {
     p.hp = p.maxHp * 0.6;
     p.iframes = 2.5;
     this.nova(p.x, p.y, 320, 9999, '#ffe9a0');
-    this.banner = { text: '재시험!', sub: '한 번 더 기회가 주어졌다', life: 2.4, color: '#ffe9a0' };
+    this.announce({ text: '재시험!', sub: '한 번 더 기회가 주어졌다', life: 2.4, color: '#ffe9a0' }, true);
     sfx.evolve();
   }
 
@@ -1037,7 +1100,20 @@ export class Game {
       const label = { bat: '쪽지시험이 쏟아진다', skeleton: '문제집 군단이 포위한다', ghost: '5교시 졸음이 몰려온다', knight: '알람시계가 일제히 울린다', witch: '학생주임 총출동' }[
         kind as 'bat'
       ];
-      this.banner = { text: label, sub: '포위망을 뚫어라', life: 2.2, color: '#ff9a8a' };
+      this.announce({ text: label, sub: '포위망을 뚫어라', life: 2.2, color: '#ff9a8a' });
+    }
+
+    if (this.bossWarned === this.bossIdx && this.bossIdx < BOSS_TIMES.length && t >= BOSS_TIMES[this.bossIdx] - 3) {
+      this.bossWarned++;
+      this.announce({ text: `${BOSS_NAMES[this.bossIdx]} 3초 전!`, sub: '시험지를 나눠 주는 중… 자리를 정돈하세요', life: 2.6, color: '#ff7a5a' }, true);
+      this.warnPulse = 3;
+      sfx.siren();
+    }
+    if (this.secretWarnedAt !== this.nextSecret && t >= this.nextSecret - 3) {
+      this.secretWarnedAt = this.nextSecret;
+      this.announce({ text: '무언가 다가온다…', sub: '복도 끝에서 발소리가 들린다', life: 2.6, color: '#d08aff' }, true);
+      this.warnPulse = 3;
+      sfx.siren();
     }
 
     if (this.bossIdx < BOSS_TIMES.length && t >= BOSS_TIMES[this.bossIdx]) {
@@ -1046,7 +1122,7 @@ export class Game {
       boss.tier = this.bossIdx - 1;
       boss.maxHp = boss.hp = ENEMY_DEFS.reaper.hp * this.bossIdx * (1 + t / 240);
       boss.speed = ENEMY_DEFS.reaper.speed + this.bossIdx * 8;
-      this.banner = { text: `${BOSS_NAMES[boss.tier]} 시작!`, sub: BOSS_SUBS[boss.tier], life: 3, color: '#ff4a5a' };
+      this.announce({ text: `${BOSS_NAMES[boss.tier]} 시작!`, sub: BOSS_SUBS[boss.tier], life: 3, color: '#ff4a5a' }, true);
       this.shake = 12;
       sfx.bell();
       sfx.boss();
@@ -1066,7 +1142,7 @@ export class Game {
       boss.speed = ENEMY_DEFS.reaper.speed + 10 + this.secretCount * 4;
       boss.dmg *= 1.2;
       boss.xp = 300;
-      this.banner = { text: `시크릿 보스 · ${BOSS_NAMES[tier]}`, sub: BOSS_SUBS[tier], life: 3.2, color: '#d08aff' };
+      this.announce({ text: `시크릿 보스 · ${BOSS_NAMES[tier]}`, sub: BOSS_SUBS[tier], life: 3.2, color: '#d08aff' }, true);
       this.shake = 14;
       this.flash = 0.4;
       sfx.bell();
@@ -1289,7 +1365,7 @@ export class Game {
     const p = this.player;
     if (!e.enraged && e.hp < e.maxHp * 0.5) {
       e.enraged = true;
-      this.banner = { text: `${BOSS_NAMES[e.tier]} · ${ENRAGE_TEXT[e.tier]}`, sub: '보스가 폭주한다!', life: 2.4, color: '#ff4a5a' };
+      this.announce({ text: `${BOSS_NAMES[e.tier]} · ${ENRAGE_TEXT[e.tier]}`, sub: '보스가 폭주한다!', life: 2.4, color: '#ff4a5a' });
       this.shake = Math.max(this.shake, 10);
       sfx.boss();
     }
@@ -1516,12 +1592,13 @@ export class Game {
       e.kx += (dx / d) * knock * def.knock;
       e.ky += (dy / d) * knock * def.knock;
     }
-    if (this.texts.length < 140) {
+    // 화면이 숫자로 뒤덮이지 않게: 붐빌 때는 일반 피해 숫자를 줄인다
+    if (this.texts.length < 110 && (crit || this.texts.length < 55 || Math.random() < 0.25)) {
       this.texts.push({
         x: e.x + (Math.random() - 0.5) * 14,
         y: e.y - e.r - 4,
         vy: -70,
-        text: String(Math.round(amount)),
+        text: crit ? `${Math.round(amount)}!` : String(Math.round(amount)),
         life: crit ? 0.8 : 0.55,
         max: crit ? 0.8 : 0.55,
         color: crit ? '#ffd36b' : '#ffffff',
@@ -1587,15 +1664,16 @@ export class Game {
       this.pickups.push(this.mkPickup(e.x, e.y, 'chest', 3));
       if (trophyForBoss(e.tier)) this.pickups.push(this.mkPickup(e.x + 50, e.y, 'trophy', e.tier));
       for (let i = 0; i < 12; i++) this.pickups.push(this.mkPickup(e.x + (Math.random() - 0.5) * 80, e.y + (Math.random() - 0.5) * 80, 'coin', 5));
-      this.banner = {
+      this.announce({
         text: `${BOSS_NAMES[e.tier]} 격파!`,
         sub: e.tier >= 3 ? '보스 전리품과 전설의 족보를 챙기세요' : '전설의 족보를 획득하세요',
         life: 3,
         color: e.tier >= 3 ? '#d08aff' : '#ffd36b',
-      };
+      });
       this.shake = 18;
       this.flash = 0.8;
-      setIntensity(this.time >= VICTORY_TIME ? 2 : 1);
+      this.slowmo = 0.75;
+      setIntensity(this.time >= VICTORY_TIME ? 3 : 1);
     } else if (e.kind === 'golem') {
       this.pickups.push(this.mkPickup(e.x, e.y, 'chest', 1));
     } else if (e.kind === 'slime' && this.enemies.length < this.enemyCap) {
@@ -2057,7 +2135,7 @@ export class Game {
       this.trophyCombos.add(c.id);
       const full = c.parts.length > 2;
       rewards.push({ icon: full ? 'trophy-graduate' : 'trophy-combo', name: `${full ? '전리품 세트' : '전리품 조합'} · ${c.name}`, desc: c.desc, color: full ? '#ffcf4a' : '#b06aff', evo: true });
-      this.banner = { text: `${full ? '전리품 세트' : '전리품 조합'} · ${c.name}`, sub: c.lore, life: 3, color: full ? '#ffcf4a' : '#d08aff' };
+      this.announce({ text: `${full ? '전리품 세트' : '전리품 조합'} · ${c.name}`, sub: c.lore, life: 3, color: full ? '#ffcf4a' : '#d08aff' });
     }
     this.flash = 0.5;
     sfx.evolve();
@@ -2318,12 +2396,15 @@ export class Game {
   private collect(pk: Pickup) {
     const p = this.player;
     if (pk.kind === 'gem') {
-      sfx.pickup();
+      this.pickChain = this.pickChainT < 0.35 ? this.pickChain + 1 : 0;
+      this.pickChainT = 0;
+      sfx.pickup(this.pickChain);
       this.xp += pk.value * this.xpMult;
       while (this.xp >= xpForLevel(this.level)) {
         this.xp -= xpForLevel(this.level);
         this.level++;
         this.pendingLevelUps++;
+        this.texts.push({ x: p.x, y: p.y - 46, vy: -40, text: 'LEVEL UP!', life: 1.1, max: 1.1, color: '#d8f04a', size: 18 });
         this.fx.push({ kind: 'ring', x: p.x, y: p.y, life: 0.6, max: 0.6, dir: 0, len: 0, r: 140, color: '#7cc8ff', seed: 0 });
         for (let i = 0; i < 24; i++) {
           const a = (i / 24) * Math.PI * 2;
@@ -2441,8 +2522,9 @@ export class Game {
     ctx.fillStyle = '#2a1c12';
     ctx.fillRect(0, 0, this.w, this.h);
 
-    const sx = (Math.random() - 0.5) * this.shake;
-    const sy = (Math.random() - 0.5) * this.shake;
+    const shake = this.shakeOn ? this.shake : 0;
+    const sx = (Math.random() - 0.5) * shake;
+    const sy = (Math.random() - 0.5) * shake;
 
     ctx.save();
     ctx.translate(this.w / 2 + sx, this.h / 2 + sy);
@@ -2485,6 +2567,7 @@ export class Game {
       ctx.fillStyle = `rgba(255,250,235,${this.flash * 0.35})`;
       ctx.fillRect(0, 0, this.w, this.h);
     }
+    if (!this.running) this.drawParade();
     if (this.running) {
       const p = this.player;
       const low = p.hp / p.maxHp;
@@ -2496,7 +2579,15 @@ export class Game {
         ctx.fillStyle = g;
         ctx.fillRect(0, 0, this.w, this.h);
       }
-      this.drawBossPointer();
+      if (this.warnPulse > 0) {
+        const a = (Math.sin(this.clock * 12) * 0.5 + 0.5) * Math.min(1, this.warnPulse) * 0.45;
+        const g = ctx.createRadialGradient(this.w / 2, this.h / 2, Math.min(this.w, this.h) * 0.35, this.w / 2, this.h / 2, Math.hypot(this.w, this.h) / 1.7);
+        g.addColorStop(0, 'rgba(255,60,40,0)');
+        g.addColorStop(1, `rgba(255,60,40,${a})`);
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, this.w, this.h);
+      }
+      this.drawPointers();
       this.drawBanner();
       this.drawJoystick();
     }
@@ -2718,9 +2809,11 @@ export class Game {
     const frame = p.moving ? Math.floor(p.step) % 2 : 0;
     const bob = p.moving ? Math.abs(Math.sin(p.step * Math.PI * 0.5)) * 2 : Math.sin(this.clock * 3) > 0.7 ? 1 : 0;
     ctx.save();
-    ctx.translate(Math.round(p.x), Math.round(p.y - bob));
-    ctx.scale(p.facing, 1);
-    ctx.drawImage(p.hurt > 0.15 ? spr.white[frame] : spr.frames[frame], -spr.w / 2, -spr.h / 2);
+    ctx.translate(Math.round(p.x), Math.round(p.y - bob + spr.h / 2));
+    if (p.moving) ctx.rotate(p.dirX * 0.07);
+    const squash = p.moving ? 1 + Math.sin(p.step * Math.PI) * 0.04 : 1 + Math.sin(this.clock * 2.5) * 0.015;
+    ctx.scale(p.facing / squash, squash);
+    ctx.drawImage(p.hurt > 0.15 ? spr.white[frame] : spr.frames[frame], -spr.w / 2, -spr.h);
     ctx.restore();
     ctx.globalAlpha = 1;
 
@@ -3333,10 +3426,17 @@ export class Game {
     ctx.globalAlpha = 1;
   }
 
-  private drawBossPointer() {
-    const boss = this.enemies.find((e) => e.kind === 'reaper' && !e.dead);
-    if (!boss) return;
-    const [bx, by] = this.toScreen(boss.x, boss.y);
+  // 화면 밖의 보스·족보·전리품을 가리키는 화살표
+  private drawPointers() {
+    for (const e of this.enemies) if (e.kind === 'reaper' && !e.dead) this.edgeArrow(e.x, e.y, e.tier >= 3 ? '#b06aff' : '#ff2a3d', 1);
+    for (const pk of this.pickups) {
+      if (pk.kind === 'chest') this.edgeArrow(pk.x, pk.y, '#ffcf4a', 0.8);
+      else if (pk.kind === 'trophy') this.edgeArrow(pk.x, pk.y, '#d08aff', 0.9);
+    }
+  }
+
+  private edgeArrow(wx: number, wy: number, color: string, size: number) {
+    const [bx, by] = this.toScreen(wx, wy);
     if (bx > 30 && bx < this.w - 30 && by > 30 && by < this.h - 30) return;
     const a = Math.atan2(by - this.h / 2, bx - this.w / 2);
     const m = 40;
@@ -3345,9 +3445,9 @@ export class Game {
     ctx.save();
     ctx.translate(this.w / 2 + Math.cos(a) * k, this.h / 2 + Math.sin(a) * k);
     ctx.rotate(a);
-    const pulse = 1 + Math.sin(this.clock * 8) * 0.15;
+    const pulse = size * (1 + Math.sin(this.clock * 8) * 0.15);
     ctx.scale(pulse, pulse);
-    ctx.fillStyle = '#ff2a3d';
+    ctx.fillStyle = color;
     ctx.strokeStyle = '#0c0910';
     ctx.lineWidth = 3;
     ctx.beginPath();
@@ -3359,6 +3459,26 @@ export class Game {
     ctx.stroke();
     ctx.fill();
     ctx.restore();
+  }
+
+  // 타이틀 화면: 등교하는 학생들
+  private drawParade() {
+    if (!this.paradeOn || !this.parade.length) return;
+    const ctx = this.ctx;
+    const gap = 62;
+    const span = this.w + this.parade.length * gap + 120;
+    const base = ((this.clock * 42) % span) - this.parade.length * gap;
+    const y = this.h - 14;
+    this.parade.forEach((spr, i) => {
+      const x = Math.round(base + (this.parade.length - 1 - i) * gap);
+      const frame = Math.floor(this.clock * 6 + i) % 2;
+      const bob = frame ? 2 : 0;
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.beginPath();
+      ctx.ellipse(x, y, 14, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.drawImage(spr.frames[frame], x - spr.w / 2, y - spr.h - bob + 4);
+    });
   }
 
   private drawBanner() {

@@ -82,7 +82,11 @@ export const sfx = {
   hit: () => tone('hit', 0.045, 260, 0.05, 'square', 0.025, 120),
   crit: () => tone('crit', 0.08, 900, 0.08, 'square', 0.03, 300),
   kill: () => noise('kill', 0.035, 0.08, 0.08, 1800),
-  pickup: () => tone('pickup', 0.025, 1100 + Math.random() * 300, 0.06, 'sine', 0.04, 1800),
+  // chain: 연속으로 주울수록 음이 올라간다
+  pickup: (chain = 0) => {
+    const f = 880 * Math.pow(2, Math.min(chain, 24) / 24);
+    tone('pickup', 0.025, f, 0.07, 'sine', 0.04, f * 1.5);
+  },
   coin: () => {
     tone('coin1', 0.05, 1320, 0.06, 'square', 0.025);
     tone('coin2', 0.05, 1760, 0.1, 'square', 0.025, undefined, 0.05);
@@ -133,6 +137,16 @@ export const sfx = {
   // 학교 종: 딩동댕동
   bell: () => bellChime([659.3, 523.3, 587.3, 392], 0.45),
   bossShot: () => tone('bshot', 0.12, 520, 0.12, 'square', 0.035, 260),
+  siren: () => {
+    for (let i = 0; i < 3; i++) {
+      tone(`sir${i}a`, 0, 660, 0.22, 'square', 0.035, 880, i * 0.5);
+      tone(`sir${i}b`, 0, 880, 0.22, 'square', 0.035, 660, i * 0.5 + 0.25);
+    }
+  },
+  heartbeat: () => {
+    tone('hb1', 0.3, 70, 0.12, 'sine', 0.16, 45);
+    tone('hb2', 0.3, 62, 0.14, 'sine', 0.12, 40, 0.16);
+  },
   warn: () => {
     tone('warn1', 0.25, 880, 0.08, 'square', 0.035);
     tone('warn2', 0.25, 880, 0.08, 'square', 0.035, undefined, 0.12);
@@ -151,8 +165,8 @@ function bellChime(notes: number[], gap: number) {
 }
 
 // ---------- music ----------
-const BPM = 120;
-const STEP = 60 / BPM / 2;
+// 보충수업(intensity 3)에서는 템포가 빨라진다
+const stepLen = () => 60 / (intensity >= 3 ? 138 : 120) / 2;
 // 하굣길 같은 경쾌한 진행: A minor → F → C → G, one bar each, eighth-note arpeggios over a pulsing bass
 const PROGRESSION = [
   { bass: 55, arp: [220, 261.6, 329.6, 440, 329.6, 261.6, 220, 261.6] },
@@ -181,6 +195,31 @@ function note(freq: number, t: number, dur: number, type: OscillatorType, vol: n
   osc.stop(t + dur + 0.05);
 }
 
+let noiseBuf: AudioBuffer | null = null;
+function noiseBuffer(a: AudioContext) {
+  if (!noiseBuf) {
+    noiseBuf = a.createBuffer(1, Math.floor(a.sampleRate * 0.25), a.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  return noiseBuf;
+}
+
+function drum(t: number, dur: number, vol: number, type: BiquadFilterType, freq: number) {
+  if (!ctx || !musicBus) return;
+  const src = ctx.createBufferSource();
+  src.buffer = noiseBuffer(ctx);
+  const f = ctx.createBiquadFilter();
+  f.type = type;
+  f.frequency.value = freq;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  src.connect(f).connect(g).connect(musicBus);
+  src.start(t);
+  src.stop(t + dur + 0.02);
+}
+
 function kick(t: number) {
   if (!ctx || !musicBus) return;
   const osc = ctx.createOscillator();
@@ -200,11 +239,18 @@ function schedule() {
     const bar = PROGRESSION[Math.floor(step / 8) % PROGRESSION.length];
     const s = step % 8;
     if (s % 4 === 0) {
-      note(bar.bass, nextTime, STEP * 3.5, 'triangle', 0.09);
+      note(bar.bass, nextTime, stepLen() * 3.5, 'triangle', 0.09);
       // octave-up bass so phone and laptop speakers still carry the line
-      note(bar.bass * 2, nextTime, STEP * 3, 'square', 0.03);
+      note(bar.bass * 2, nextTime, stepLen() * 3, 'square', 0.03);
     }
+    const STEP = stepLen();
     if (s % 2 === 0 && intensity > 0) kick(nextTime);
+    // 드럼: 하이햇은 8분음표, 스네어는 2·4박
+    if (intensity > 0) {
+      drum(nextTime, 0.03, s % 2 ? 0.018 : 0.03, 'highpass', 7000);
+      if (s === 2 || s === 6) drum(nextTime, 0.12, 0.07, 'bandpass', 1800);
+    }
+    if (intensity >= 3 && s % 2) drum(nextTime + STEP / 2, 0.025, 0.014, 'highpass', 8000);
     note(bar.arp[s], nextTime, STEP * 0.9, 'square', 0.03);
     if (intensity > 1) {
       const lead = LEAD[step % LEAD.length];
@@ -235,6 +281,13 @@ export function setIntensity(level: number) {
   intensity = level;
 }
 
+// 일시정지·레벨업 화면에서는 음악을 살짝 줄인다
+let ducked = false;
+export function setMusicDuck(on: boolean) {
+  ducked = on;
+  if (ctx && musicBus && musicOn) musicBus.gain.setTargetAtTime(on ? MUSIC_VOL * 0.35 : MUSIC_VOL, ctx.currentTime, 0.08);
+}
+
 export function isSfxOn() {
   return sfxOn;
 }
@@ -249,7 +302,7 @@ export function setSfx(v: boolean) {
 export function setMusic(v: boolean) {
   musicOn = v;
   localStorage.setItem('vs-music', v ? '1' : '0');
-  if (musicBus) musicBus.gain.value = v ? MUSIC_VOL : 0;
+  if (musicBus) musicBus.gain.value = v ? MUSIC_VOL * (ducked ? 0.35 : 1) : 0;
 }
 export function unlockAudio() {
   ac();

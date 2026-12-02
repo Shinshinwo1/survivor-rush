@@ -693,6 +693,39 @@ h1 span::after {
   line-height: 1.5;
 }
 
+.hero-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px 10px;
+  margin: 2px 0;
+}
+
+.hero-stats .stat {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  color: var(--ink-2);
+}
+
+.hero-stats em {
+  font-style: normal;
+  width: 22px;
+}
+
+.hero-stats i {
+  flex: 1;
+  height: 6px;
+  background: var(--rule);
+  border: 1px solid #1f1d2b55;
+}
+
+.hero-stats b {
+  display: block;
+  height: 100%;
+  background: var(--blue);
+}
+
 .hero-weapon {
   display: flex;
   align-items: center;
