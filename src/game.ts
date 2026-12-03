@@ -217,7 +217,10 @@ interface Zone {
   maxLife: number;
   tick: number;
   evo: boolean;
+  // chalk: 분필 가루 폭풍의 느려지게 하는 구름
   kind?: 'chalk';
+  // 형광펜이 직접 그어 나가는 큰 자국
+  pen?: boolean;
 }
 
 type PickupKind = 'gem' | 'coin' | 'heal' | 'magnet' | 'chest' | 'trophy';
@@ -313,7 +316,7 @@ interface Decal {
 }
 
 interface Fx {
-  kind: 'bolt' | 'ring' | 'corpse' | 'nova' | 'beam' | 'puff' | 'wave' | 'chain';
+  kind: 'bolt' | 'ring' | 'corpse' | 'nova' | 'beam' | 'puff' | 'wave' | 'chain' | 'streak' | 'scorch';
   x: number;
   y: number;
   life: number;
@@ -562,6 +565,8 @@ export class Game {
   private projAngle = 0;
   private projTick = 0;
   private projHum = 0;
+  // 손에 잠깐 나타나는 필기구 (샤프 · 레이저 포인터 · 수정테이프)
+  private tools = { pen: { t: 0, ang: 0 }, laser: { t: 0, ang: 0 }, tape: { t: 0, ang: 0 } };
   private projOn = false;
   private heavenTimer = 3;
   private healBudget = 0;
@@ -686,6 +691,7 @@ export class Game {
     this.limits = new Map();
     this.synergies = new Set();
     this.heavenTimer = 3;
+    this.tools = { pen: { t: 0, ang: 0 }, laser: { t: 0, ang: 0 }, tape: { t: 0, ang: 0 } };
     this.auraPulse = 3;
     this.trailTick = 0;
     this.projOn = false;
@@ -1015,6 +1021,7 @@ export class Game {
     this.updateEvent(dt);
     this.buildGrid();
     this.updateEnemies(dt);
+    for (const tool of Object.values(this.tools)) tool.t = Math.max(0, tool.t - dt);
     this.updateWeapons(dt);
     this.updateTrophies(dt);
     this.updateSweeps(dt);
@@ -2108,13 +2115,16 @@ export class Game {
         // 황금 샤프(각성): 관통 대신 다음 적에게 튕긴다 (pierce = 튕길 수 있는 횟수)
         const pierce = evo ? 7 : 1 + (wand >= 5 ? 1 : 0) + (wand >= 8 ? 1 : 0);
         const targets = this.nearestEnemies(count, 650);
+        const aim = targets[0] ? Math.atan2(targets[0].y - (p.y - 8), targets[0].x - p.x) : Math.atan2(p.dirY, p.dirX);
+        this.tools.pen = { t: 0.28, ang: aim };
+        const tip = this.toolTip(aim);
         for (let i = 0; i < count; i++) {
           const t = targets[i] ?? targets[0];
           let dx = p.dirX;
           let dy = p.dirY;
           if (t) {
-            dx = t.x - p.x;
-            dy = t.y - p.y;
+            dx = t.x - tip.x;
+            dy = t.y - tip.y;
             const d = Math.hypot(dx, dy) || 1;
             dx /= d;
             dy /= d;
@@ -2125,7 +2135,7 @@ export class Game {
             dy = Math.sin(a);
           }
           this.projectiles.push(
-            this.mkProjectile('orb', 'wand', p.x, p.y - 6, dx * (evo ? 620 : 460), dy * (evo ? 620 : 460), (wand >= 8 ? 8 : 6) * area * (evo ? 1.3 : 1), dmg, pierce, 1.6, evo),
+            this.mkProjectile('orb', 'wand', tip.x, tip.y, dx * (evo ? 620 : 460), dy * (evo ? 620 : 460), (wand >= 8 ? 8 : 6) * area * (evo ? 1.3 : 1), dmg, pierce, 1.6, evo),
           );
         }
         sfx.shoot();
@@ -2244,7 +2254,7 @@ export class Game {
           const a = Math.random() * Math.PI * 2;
           const x = t ? t.x : p.x + Math.cos(a) * 140;
           const y = t ? t.y : p.y + Math.sin(a) * 140;
-          this.zones.push({ x, y, r, dps, life: dur, maxLife: dur, tick: 0, evo });
+          this.zones.push({ x, y, r, dps, life: dur, maxLife: dur, tick: 0, evo, pen: true });
         }
         sfx.fire();
       }
@@ -2324,6 +2334,7 @@ export class Game {
           const a = off + (i / n) * Math.PI * 2;
           this.projectiles.push(this.mkProjectile('ice', 'frost', p.x, p.y - 4, Math.cos(a) * 380, Math.sin(a) * 380, 7 * area * (evo ? 1.3 : 1), dmg, pierce, 0.9 * this.durMult, evo));
         }
+        this.tools.tape = { t: 0.45, ang: off };
         sfx.ice();
       }
     }
@@ -2380,8 +2391,10 @@ export class Game {
         const width = (10 + (beam >= 6 ? 6 : 0)) * area;
         const n = 1 + (beam >= 4 ? 1 : 0) + (beam >= 7 ? 1 : 0) + prism + this.amount;
         const t = this.nearestEnemies(1, 600)[0];
-        const base = t ? Math.atan2(t.y - p.y, t.x - p.x) : Math.atan2(p.dirY, p.dirX);
-        for (let i = 0; i < n; i++) this.fireBeam(p.x, p.y - 6, base + (i - (n - 1) / 2) * 0.35, len, width, dmg, false);
+        const base = t ? Math.atan2(t.y - (p.y - 8), t.x - p.x) : Math.atan2(p.dirY, p.dirX);
+        this.tools.laser = { t: 0.4, ang: base };
+        const tip = this.toolTip(base, 26);
+        for (let i = 0; i < n; i++) this.fireBeam(tip.x, tip.y, base + (i - (n - 1) / 2) * 0.35, len, width, dmg, false);
         sfx.beam();
       }
     }
@@ -2592,6 +2605,12 @@ export class Game {
   }
 
   // 밤샘 벼락치기: 맞은 자리에서 가까운 적 3명에게 차례로 튄다
+  // 손에 든 필기구 끝(발사 위치)
+  private toolTip(ang: number, reach = 24) {
+    const p = this.player;
+    return { x: p.x + Math.cos(ang) * reach, y: p.y - 8 + Math.sin(ang) * reach };
+  }
+
   // 프로젝터 본체: 학생 머리 위에 둥실 떠 있다
   private projectorDevice() {
     const p = this.player;
@@ -2732,6 +2751,8 @@ export class Game {
     this.query(tx, ty, r, (e) => this.hitEnemy(e, dmg, tx, ty, 120, src));
     // 밤샘 벼락치기(각성): 한밤중의 푸른 번개가 두 갈래로 내리친다
     this.fx.push({ kind: 'bolt', x: tx, y: ty, life: 0.3, max: 0.3, dir: 0, len: 0, r, color: evo ? NIGHT_BOLT : '#ffe46a', seed: Math.random() * 1000 });
+    this.fx.push({ kind: 'nova', x: tx, y: ty, life: 0.25, max: 0.25, dir: 0, len: 0, r: r * 1.3, color: '#ffffff', seed: 0 });
+    if (this.fx.length < 400) this.fx.push({ kind: 'scorch', x: tx, y: ty, life: 1.6, max: 1.6, dir: 0, len: 0, r: r * 0.7, color: evo ? '60,70,140' : '60,40,20', seed: Math.random() * 1000 });
     for (let k = 0; k < 10 && this.particles.length < 800; k++) {
       const a = Math.random() * Math.PI * 2;
       const s = 80 + Math.random() * 200;
@@ -2894,6 +2915,7 @@ export class Game {
     const dx = t.x - from.x;
     const dy = t.y - from.y;
     const d = Math.hypot(dx, dy) || 1;
+    this.fx.push({ kind: 'streak', x: from.x, y: from.y, life: 0.22, max: 0.22, dir: Math.atan2(dy, dx), len: d, r: 2, color: '255,215,90', seed: 0 });
     pr.x = from.x;
     pr.y = from.y;
     pr.vx = (dx / d) * pr.speed0;
@@ -3151,6 +3173,8 @@ export class Game {
     this.drawFireflies();
     ctx.globalCompositeOperation = 'source-over';
     this.drawProjectorDevice();
+    this.drawHighlighterPens();
+    this.drawHeldTools();
     this.drawHazards();
     this.drawEnemyShots();
     this.drawTexts();
@@ -3489,6 +3513,7 @@ export class Game {
     ctx.translate(Math.round(p.x), Math.round(p.y - bob + spr.h / 2));
     ctx.scale(p.facing, 1);
     ctx.drawImage(p.hurt > 0.15 ? spr.white[frame] : spr.frames[frame], -spr.w / 2, -spr.h);
+    if (this.weapons.has('aura')) this.drawHeadphones(spr);
     ctx.restore();
     ctx.globalAlpha = 1;
 
@@ -3500,6 +3525,41 @@ export class Game {
     ctx.fillRect(p.x - w / 2, y, w * Math.max(0, p.hp / p.maxHp), 4);
   }
 
+  // 헤드폰을 낀 학생: 공격할 때마다 이어컵이 반짝인다
+  private drawHeadphones(spr: Sprite) {
+    const ctx = this.ctx;
+    const evo = this.evolved.has('aura');
+    const beat = Math.max(0, this.auraTick - 0.3) / 0.15;
+    const cup = evo ? '#ff7ab8' : '#4ad0a8';
+    const shine = evo ? '#ffd0e8' : '#a8ffe0';
+    const top = -spr.h + 3;
+    // 머리띠
+    ctx.strokeStyle = '#1a1424';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.ellipse(0, top + 14, 15, 15, 0, Math.PI * 1.05, Math.PI * 1.95);
+    ctx.stroke();
+    ctx.strokeStyle = '#6a7088';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    // 이어컵
+    for (const side of [-1, 1]) {
+      const cx = side * 15 - 4;
+      ctx.fillStyle = '#1a1424';
+      ctx.fillRect(cx - 1, top + 9, 10, 14);
+      ctx.fillStyle = cup;
+      ctx.fillRect(cx, top + 10, 8, 12);
+      ctx.fillStyle = shine;
+      ctx.fillRect(cx + 1, top + 11, 3, 4);
+      if (beat > 0) {
+        ctx.globalAlpha = beat * 0.8;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(cx, top + 10, 8, 12);
+        ctx.globalAlpha = 1;
+      }
+    }
+  }
+
   private drawOrbit() {
     // 회전 연필
     const lv = this.weapons.get('orbit');
@@ -3509,6 +3569,19 @@ export class Game {
     const ctx = this.ctx;
     const p = this.player;
     const k = this.areaMult * o.size;
+    // 지나간 자리에 남는 연필선
+    ctx.lineCap = 'round';
+    for (let i = 0; i < o.count; i++) {
+      const a = this.orbitAngle + (i / o.count) * Math.PI * 2;
+      for (let j = 0; j < 4; j++) {
+        ctx.strokeStyle = evo ? `rgba(255,170,110,${0.5 - j * 0.12})` : `rgba(235,238,250,${0.42 - j * 0.1})`;
+        ctx.lineWidth = (3.4 - j * 0.7) * k;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, o.radius, a - 0.16 * (j + 1) - 0.06, a - 0.16 * j - 0.06);
+        ctx.stroke();
+      }
+    }
+    ctx.lineCap = 'butt';
     for (let i = 0; i < o.count; i++) {
       const a = this.orbitAngle + (i / o.count) * Math.PI * 2;
       const x = p.x + Math.cos(a) * o.radius;
@@ -3558,6 +3631,29 @@ export class Game {
         ctx.drawImage(f.sprite, -f.sprite.width / 2, -f.sprite.height / 2);
         ctx.restore();
         ctx.globalAlpha = 1;
+      }
+      if (f.kind === 'scorch') {
+        // 벼락 맞은 자리: 별 모양으로 그을린 자국이 서서히 사라진다
+        const t = f.life / f.max;
+        ctx.globalAlpha = Math.min(1, t * 1.5) * 0.45;
+        ctx.strokeStyle = `rgb(${f.color})`;
+        ctx.lineWidth = 3;
+        ctx.lineCap = 'round';
+        for (let i = 0; i < 7; i++) {
+          const a = hash2(Math.floor(f.seed), i) * Math.PI * 2;
+          const l = f.r * (0.5 + hash2(i, Math.floor(f.seed)) * 0.6);
+          ctx.beginPath();
+          ctx.moveTo(f.x, f.y);
+          ctx.lineTo(f.x + Math.cos(a) * l, f.y + Math.sin(a) * l * 0.6);
+          ctx.stroke();
+        }
+        ctx.fillStyle = `rgb(${f.color})`;
+        ctx.beginPath();
+        ctx.ellipse(f.x, f.y, f.r * 0.35, f.r * 0.22, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.lineCap = 'butt';
+        ctx.globalAlpha = 1;
+        continue;
       }
       if (f.kind === 'puff') {
         // 칠판지우개: 뭉게뭉게 퍼지는 분필 가루 구름
@@ -3617,9 +3713,16 @@ export class Game {
     const ctx = this.ctx;
     for (const pr of this.projectiles) {
       if (pr.kind === 'orb') {
-        // 샤프심
+        // 샤프심 (뒤로 흑연 꼬리가 남는다)
         const a = Math.atan2(pr.vy, pr.vx);
         const len = pr.r * 2.2;
+        const tail = Math.min(pr.age, 0.06);
+        ctx.strokeStyle = pr.evo ? 'rgba(255,220,120,0.5)' : 'rgba(90,96,112,0.45)';
+        ctx.lineWidth = Math.max(1.5, pr.r * 0.5);
+        ctx.beginPath();
+        ctx.moveTo(pr.x - pr.vx * tail, pr.y - pr.vy * tail);
+        ctx.lineTo(pr.x, pr.y);
+        ctx.stroke();
         ctx.save();
         ctx.translate(pr.x, pr.y);
         ctx.rotate(a);
@@ -3651,8 +3754,15 @@ export class Game {
         continue;
       }
       if (pr.kind === 'ice') {
-        // 수정테이프
+        // 수정테이프 (풀려 나온 테이프 꼬리)
         const a = Math.atan2(pr.vy, pr.vx);
+        const tail = Math.min(pr.age, 0.07);
+        ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+        ctx.lineWidth = Math.max(2, pr.r * 0.7);
+        ctx.beginPath();
+        ctx.moveTo(pr.x - pr.vx * tail, pr.y - pr.vy * tail);
+        ctx.lineTo(pr.x, pr.y);
+        ctx.stroke();
         ctx.save();
         ctx.translate(pr.x, pr.y);
         ctx.rotate(a);
@@ -3683,12 +3793,27 @@ export class Game {
         continue;
       }
       if (pr.kind === 'cross') {
-        // 종이비행기: 날아가는 방향을 바라본다
+        // 종이비행기: 날아가는 방향을 바라보며 살짝 흔들리고, 날개 끝에 비행운이 남는다
         const k = pr.r / 13;
         const a = Math.atan2(pr.vy, pr.vx);
+        const bank = Math.sin(pr.age * 11 + pr.spin) * 0.12;
+        const sp = Math.hypot(pr.vx, pr.vy);
+        if (sp > 60) {
+          const back = Math.min(pr.age, 0.09);
+          ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+          ctx.lineWidth = 1.5;
+          for (const side of [-1, 1]) {
+            const wx = pr.x - Math.sin(a) * side * 9 * k - Math.cos(a) * 9 * k;
+            const wy = pr.y + Math.cos(a) * side * 9 * k - Math.sin(a) * 9 * k;
+            ctx.beginPath();
+            ctx.moveTo(wx, wy);
+            ctx.lineTo(wx - pr.vx * back, wy - pr.vy * back);
+            ctx.stroke();
+          }
+        }
         ctx.save();
         ctx.translate(pr.x, pr.y);
-        ctx.rotate(a);
+        ctx.rotate(a + bank);
         ctx.scale(k, k);
         ctx.fillStyle = '#1a1424';
         ctx.beginPath();
@@ -4027,6 +4152,121 @@ export class Game {
     ctx.drawImage(lf, lx - ls / 2, ly - ls / 2, ls, ls);
   }
 
+  // 형광펜이 바닥에 쓱쓱 긋고 지나간다 (적 위에 그려야 가려지지 않는다)
+  private drawHighlighterPens() {
+    const ctx = this.ctx;
+    for (const z of this.zones) {
+      if (!z.pen) continue;
+      const age = z.maxLife - z.life;
+      if (age >= 0.55) continue;
+      const seed = Math.abs(Math.floor(z.x * 7 + z.y * 13));
+      const tilt = -0.35 + (seed % 7) * 0.05;
+      const strokeW = Math.max(10, z.r * 0.34);
+      const i = Math.min(2, Math.floor(age / 0.12)) - 1;
+      const prog = Math.min(1, Math.max(0, (age - (i + 1) * 0.07) / 0.18));
+      const half = z.r * (i === 0 ? 0.95 : 0.72);
+      const px = -half + (i === 1 ? strokeW * 0.4 : 0) + half * 2 * prog;
+      const py = i * strokeW * 0.95 - strokeW * 0.2;
+      const lift = Math.max(0, (age - 0.4) / 0.15);
+      const col = z.evo ? `hsl(${(seed * 37 + (i + 1) * 70) % 360},100%,62%)` : '#f2ff2a';
+      ctx.save();
+      ctx.globalAlpha = 1 - lift;
+      ctx.translate(z.x, z.y);
+      ctx.rotate(tilt);
+      ctx.translate(px, py - lift * 14);
+      ctx.rotate(-0.75 - tilt);
+      ctx.fillStyle = '#1a1424';
+      ctx.fillRect(-3, -30, 12, 32);
+      ctx.fillStyle = col;
+      ctx.fillRect(-2, -12, 10, 13);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-2, -29, 10, 17);
+      ctx.fillStyle = col;
+      ctx.fillRect(-2, -29, 10, 6);
+      ctx.fillStyle = '#1a1424';
+      ctx.beginPath();
+      ctx.moveTo(-3, 1);
+      ctx.lineTo(9, 1);
+      ctx.lineTo(6, 8);
+      ctx.lineTo(0, 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = col;
+      ctx.fillRect(1, 2, 4, 5);
+      ctx.restore();
+    }
+  }
+
+  // 손에 잠깐 쥔 필기구: 샤프 · 레이저 포인터 · 수정테이프
+  private drawHeldTools() {
+    if (!this.running) return;
+    const ctx = this.ctx;
+    const p = this.player;
+    const { pen, laser, tape } = this.tools;
+    const hold = (ang: number, reach: number, t: number, max: number, draw: (click: number) => void) => {
+      if (t <= 0) return;
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, t / 0.08) * Math.min(1, (max - t) / 0.04 + 0.4);
+      ctx.translate(Math.round(p.x + Math.cos(ang) * reach), Math.round(p.y - 8 + Math.sin(ang) * reach));
+      ctx.rotate(ang);
+      if (Math.cos(ang) < 0) ctx.scale(1, -1);
+      draw(max - t);
+      ctx.restore();
+    };
+    // 샤프: 딸깍 누르며 발사
+    hold(pen.ang, 12, pen.t, 0.28, (age) => {
+      const gold = this.evolved.has('wand');
+      const click = age < 0.07 ? 2 : 0;
+      ctx.fillStyle = '#1a1424';
+      ctx.fillRect(-13 + click, -4, 27, 8);
+      ctx.fillStyle = '#e8ecf4';
+      ctx.fillRect(-12 + click, -3, 3, 6);
+      ctx.fillStyle = gold ? '#e8b020' : '#3a7ad8';
+      ctx.fillRect(-9, -3, 15, 6);
+      ctx.fillStyle = gold ? '#a87810' : '#24509a';
+      ctx.fillRect(-1, -3, 6, 6);
+      ctx.fillStyle = '#c8ccd8';
+      ctx.fillRect(-8, -5, 8, 2);
+      ctx.fillRect(6, -2, 5, 4);
+      ctx.fillStyle = '#2a2a2a';
+      ctx.fillRect(11, -1, 3, 2);
+      if (age < 0.08) {
+        const g = glow(gold ? 'rgba(255,220,120,0.9)' : 'rgba(200,220,255,0.9)');
+        ctx.drawImage(g, 4, -10, 20, 20);
+      }
+    });
+    // 레이저 포인터: 끝에서 빨간 불빛
+    hold(laser.ang, 14, laser.t, 0.4, () => {
+      ctx.fillStyle = '#1a1424';
+      ctx.fillRect(-12, -4, 26, 8);
+      ctx.fillStyle = '#b8c0d0';
+      ctx.fillRect(-11, -3, 20, 6);
+      ctx.fillStyle = '#e8eef8';
+      ctx.fillRect(-11, -3, 20, 2);
+      ctx.fillStyle = '#e0303a';
+      ctx.fillRect(-4, -4, 4, 2);
+      ctx.fillStyle = '#5a6070';
+      ctx.fillRect(9, -2, 4, 4);
+      const g = glow('rgba(255,40,60,0.95)');
+      ctx.drawImage(g, 4, -10, 20, 20);
+    });
+    // 수정테이프: 디스펜서가 빙글 돌며 테이프를 뿌린다
+    hold(tape.ang + (0.45 - tape.t) * 14, 18, tape.t, 0.45, () => {
+      ctx.fillStyle = '#1a1424';
+      ctx.fillRect(-10, -7, 20, 14);
+      ctx.fillStyle = this.evolved.has('frost') ? '#e8f4ff' : '#4aa0f0';
+      ctx.fillRect(-9, -6, 18, 12);
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(-2, 0, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#9ac8f0';
+      ctx.fillRect(-3, -1, 2, 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(9, -1, 6, 3);
+    });
+  }
+
   // 프로젝터 본체 (밝게 보이도록 조명 위에 그린다)
   private drawProjectorDevice() {
     if (!this.projOn || !this.running) return;
@@ -4165,6 +4405,15 @@ export class Game {
         const dot = glow(proj ? 'rgba(160,220,255,0.9)' : 'rgba(255,40,60,0.95)');
         const ds = f.r * 4 * (0.6 + t * 0.4);
         ctx.drawImage(dot, ex - ds / 2, ey - ds / 2, ds, ds);
+      } else if (f.kind === 'streak') {
+        // 황금 샤프가 튕겨 나간 길
+        const t = f.life / f.max;
+        ctx.strokeStyle = `rgba(${f.color},${t * 0.9})`;
+        ctx.lineWidth = 3 * t + 1;
+        ctx.beginPath();
+        ctx.moveTo(f.x, f.y);
+        ctx.lineTo(f.x + Math.cos(f.dir) * f.len, f.y + Math.sin(f.dir) * f.len);
+        ctx.stroke();
       } else if (f.kind === 'wave') {
         // 헤드폰 음파: 안쪽에서 바깥으로 퍼지는 두 겹의 원
         const t = f.life / f.max;
