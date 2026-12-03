@@ -238,6 +238,8 @@ export interface SynergyDef {
   name: string;
   lore: string;
   desc: string;
+  // 트리플 콤보 전용: 능력치와 별개로 생기는 새 능력
+  ability?: { name: string; desc: string };
 }
 
 // 콤보: 재료 무기가 모두 최대 레벨이면 자동으로 발동
@@ -251,9 +253,30 @@ export const SYNERGIES: SynergyDef[] = [
   { id: 'napalm', parts: ['bomb', 'fire'], name: '형광 분필', lore: '분필 가루에 형광 잉크가 섞인다', desc: '폭발한 자리에 형광 자국이 남습니다.' },
   { id: 'ghostfire', parts: ['spirit', 'fire'], name: '형광 포스트잇', lore: '포스트잇마다 형광펜으로 별표를 친다', desc: '포스트잇 피해량 +40%, 맞힌 자리에 형광 자국이 남습니다.' },
   { id: 'bladestorm', parts: ['orbit', 'whip'], name: '제도 세트', lore: '자와 연필을 함께 쥐면 선이 반듯해진다', desc: '연필 +4, 자 피해량 +30%' },
-  { id: 'heaven', parts: ['aura', 'cross', 'beam'], name: '점심시간', lore: '음악·종이비행기·레이저 포인터, 종이 울리면 모두 뛰쳐나간다', desc: '6초마다 점심시간 종이 울려 주변의 모든 적에게 큰 피해를 주고 체력을 20 회복합니다.' },
-  { id: 'elements', parts: ['fire', 'frost', 'lightning'], name: '시험 전날 밤', lore: '형광펜·수정테이프·벼락치기, 밤샘의 삼위일체', desc: '세 무기 피해량 +40%, 벼락이 떨어진 자리에 형광 자국과 수정액이 퍼집니다.' },
-  { id: 'armory', parts: ['orbit', 'axe', 'whip'], name: '필통 대폭발', lore: '연필·사전·자를 한 몸처럼 다루는 필기의 달인', desc: '세 무기 피해량 +35%, 사전·자 재사용 대기시간 -20%, 연필 회전 속도 +50%' },
+  {
+    id: 'heaven',
+    parts: ['aura', 'cross', 'beam'],
+    name: '점심시간',
+    lore: '음악·종이비행기·레이저 포인터, 종이 울리면 모두 뛰쳐나간다',
+    desc: '세 무기 피해량 +30%',
+    ability: { name: '점심시간 종', desc: '6초마다 머리 위에서 종이 울려 주변의 모든 적에게 큰 피해를 주고 체력을 20 회복합니다.' },
+  },
+  {
+    id: 'elements',
+    parts: ['fire', 'frost', 'lightning'],
+    name: '시험 전날 밤',
+    lore: '형광펜·수정테이프·벼락치기, 밤샘의 삼위일체',
+    desc: '세 무기 피해량 +40%, 벼락이 떨어진 자리에 형광 자국과 수정액이 퍼집니다.',
+    ability: { name: '밤샘 폭풍', desc: '10초마다 초승달이 뜨며 주변 적들에게 푸른 벼락 8줄기가 쏟아지고, 맞은 적은 잠깐 굳습니다.' },
+  },
+  {
+    id: 'armory',
+    parts: ['orbit', 'axe', 'whip'],
+    name: '필통 대폭발',
+    lore: '연필·사전·자를 한 몸처럼 다루는 필기의 달인',
+    desc: '세 무기 피해량 +35%, 사전·자 재사용 대기시간 -20%, 연필 회전 속도 +50%',
+    ability: { name: '필통 터뜨리기', desc: '8초마다 머리 위의 필통이 터지며 연필 12자루와 사전 4권이 사방으로 날아갑니다.' },
+  },
 ];
 
 export function synergyReady(s: SynergyDef, weapons: Map<WeaponId, number>) {

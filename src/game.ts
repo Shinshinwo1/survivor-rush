@@ -158,7 +158,7 @@ interface Hazard {
 }
 
 interface Projectile {
-  kind: 'orb' | 'axe' | 'cross' | 'ice' | 'wisp' | 'bubble';
+  kind: 'orb' | 'axe' | 'cross' | 'ice' | 'wisp' | 'bubble' | 'pencil';
   src: WeaponId | null;
   x: number;
   y: number;
@@ -316,7 +316,7 @@ interface Decal {
 }
 
 interface Fx {
-  kind: 'bolt' | 'ring' | 'corpse' | 'nova' | 'beam' | 'puff' | 'wave' | 'chain' | 'streak' | 'scorch';
+  kind: 'bolt' | 'ring' | 'corpse' | 'nova' | 'beam' | 'puff' | 'wave' | 'chain' | 'streak' | 'scorch' | 'icon';
   x: number;
   y: number;
   life: number;
@@ -569,6 +569,8 @@ export class Game {
   private tools = { pen: { t: 0, ang: 0 }, laser: { t: 0, ang: 0 }, tape: { t: 0, ang: 0 } };
   private projOn = false;
   private heavenTimer = 3;
+  private stormTimer = 5;
+  private caseTimer = 4;
   private healBudget = 0;
   private flash = 0;
   private banner: Banner | null = null;
@@ -691,6 +693,8 @@ export class Game {
     this.limits = new Map();
     this.synergies = new Set();
     this.heavenTimer = 3;
+    this.stormTimer = 5;
+    this.caseTimer = 4;
     this.tools = { pen: { t: 0, ang: 0 }, laser: { t: 0, ang: 0 }, tape: { t: 0, ang: 0 } };
     this.auraPulse = 3;
     this.trailTick = 0;
@@ -789,7 +793,12 @@ export class Game {
       if (synergyReady(syn, this.weapons)) {
         this.synergies.add(syn.id);
         const triple = syn.parts.length === 3;
-        this.announce({ text: `${triple ? '트리플 콤보' : '콤보'} · ${syn.name}`, sub: syn.lore, life: triple ? 3.4 : 2.8, color: triple ? '#ffd36b' : '#8ad0ff' });
+        this.announce({
+          text: `${triple ? '트리플 콤보' : '콤보'} · ${syn.name}`,
+          sub: syn.ability ? `새 능력 · ${syn.ability.name}` : syn.lore,
+          life: triple ? 3.4 : 2.8,
+          color: triple ? '#ffd36b' : '#8ad0ff',
+        });
         this.flash = 0.4;
         sfx.evolve();
       }
@@ -904,6 +913,7 @@ export class Game {
     if (id === 'spirit' && this.synergies.has('ghostfire')) m *= 1.4;
     if ((id === 'fire' || id === 'frost' || id === 'lightning') && this.synergies.has('elements')) m *= 1.4;
     if ((id === 'orbit' || id === 'axe' || id === 'whip') && this.synergies.has('armory')) m *= 1.35;
+    if ((id === 'aura' || id === 'cross' || id === 'beam') && this.synergies.has('heaven')) m *= 1.3;
     return m;
   }
 
@@ -2446,9 +2456,69 @@ export class Game {
           this.fx.push({ kind: 'bolt', x: p.x + Math.cos(a) * r * 0.55, y: p.y + Math.sin(a) * r * 0.55, life: 0.4, max: 0.4, dir: 0, len: 0, r: 40, color: '#fff2b0', seed: Math.random() * 1000 });
         }
         this.texts.push({ x: p.x, y: p.y - 40, vy: -50, text: '+20', life: 0.9, max: 0.9, color: '#7dff9a', size: 15 });
+        this.fx.push({ kind: 'icon', x: p.x, y: p.y, life: 1, max: 1, dir: 0, len: 0, r: 0, color: 'bell', seed: 0 });
         this.flash = Math.max(this.flash, 0.25);
         this.shake = Math.max(this.shake, 6);
+        sfx.bell();
         sfx.zap();
+      }
+    }
+
+    // 시험 전날 밤 · 밤샘 폭풍: 초승달이 뜨고 푸른 벼락이 쏟아진다
+    if (this.synergies.has('elements')) {
+      this.stormTimer -= dt;
+      if (this.stormTimer <= 0) {
+        this.stormTimer = 10;
+        const vw = this.viewW / 2;
+        const vh = this.viewH / 2;
+        const pool = this.enemies.filter((e) => !e.dead && Math.abs(e.x - p.x) < vw && Math.abs(e.y - p.y) < vh);
+        const r = 60 * area;
+        for (let i = 0; i < 8; i++) {
+          let tx: number;
+          let ty: number;
+          if (pool.length) {
+            const t = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
+            tx = t.x;
+            ty = t.y;
+          } else {
+            const a = (i / 8) * Math.PI * 2;
+            tx = p.x + Math.cos(a) * 180;
+            ty = p.y + Math.sin(a) * 180;
+          }
+          this.strike(tx, ty, r, 90, 'lightning', true);
+          this.query(tx, ty, r, (e) => this.chill(e, 1.5, 0.8));
+          const dur = 2 * this.durMult;
+          if (this.zones.length < 80) this.zones.push({ x: tx, y: ty, r: r * 0.9, dps: 20, life: dur, maxLife: dur, tick: 0, evo: true });
+        }
+        this.fx.push({ kind: 'icon', x: p.x, y: p.y, life: 1.2, max: 1.2, dir: 0, len: 0, r: 0, color: 'moon', seed: 0 });
+        this.texts.push({ x: p.x, y: p.y - 100, vy: -20, text: '밤샘 폭풍!', life: 1.2, max: 1.2, color: '#a8c8ff', size: 16 });
+        this.shake = Math.max(this.shake, 8);
+        sfx.zap();
+      }
+    }
+
+    // 필통 대폭발 · 필통 터뜨리기: 연필과 사전이 사방으로 튀어 나간다
+    if (this.synergies.has('armory')) {
+      this.caseTimer -= dt;
+      if (this.caseTimer <= 0) {
+        this.caseTimer = 8;
+        const off = Math.random() * Math.PI;
+        for (let i = 0; i < 12; i++) {
+          const a = off + (i / 12) * Math.PI * 2;
+          this.projectiles.push(this.mkProjectile('pencil', 'orbit', p.x, p.y - 30, Math.cos(a) * 520, Math.sin(a) * 520, 10 * area, 40, 3, 0.9, false));
+        }
+        for (let i = 0; i < 4; i++) {
+          const a = off + Math.PI / 4 + (i / 4) * Math.PI * 2;
+          this.projectiles.push(this.mkProjectile('axe', 'axe', p.x, p.y - 30, Math.cos(a) * 380, Math.sin(a) * 380, 16 * area, 70, 999, 1.1, false));
+        }
+        this.fx.push({ kind: 'icon', x: p.x, y: p.y, life: 0.45, max: 0.45, dir: 0, len: 0, r: 0, color: 'case', seed: 0 });
+        for (let i = 0; i < 12 && this.particles.length < 800; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const sp = 60 + Math.random() * 160;
+          this.particles.push({ x: p.x, y: p.y - 30, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.5, max: 0.5, color: Math.random() < 0.5 ? '#ffd23f' : '#f4efe2', size: 4, grav: 120, glow: false });
+        }
+        this.shake = Math.max(this.shake, 7);
+        sfx.boom();
       }
     }
   }
@@ -3175,6 +3245,7 @@ export class Game {
     this.drawProjectorDevice();
     this.drawHighlighterPens();
     this.drawHeldTools();
+    this.drawComboIcons();
     this.drawHazards();
     this.drawEnemyShots();
     this.drawTexts();
@@ -3775,6 +3846,40 @@ export class Game {
         ctx.restore();
         continue;
       }
+      if (pr.kind === 'pencil') {
+        // 필통에서 튀어나온 연필: 날아가는 방향을 향한다
+        const k = pr.r / 10;
+        ctx.save();
+        ctx.translate(pr.x, pr.y);
+        ctx.rotate(Math.atan2(pr.vy, pr.vx));
+        ctx.scale(k, k);
+        ctx.fillStyle = '#1a1424';
+        ctx.fillRect(-19, -4, 30, 8);
+        ctx.beginPath();
+        ctx.moveTo(10, -4);
+        ctx.lineTo(21, 0);
+        ctx.lineTo(10, 4);
+        ctx.fill();
+        ctx.fillStyle = '#ff8aa0';
+        ctx.fillRect(-18, -3, 4, 6);
+        ctx.fillStyle = '#c0c4d0';
+        ctx.fillRect(-14, -3, 3, 6);
+        ctx.fillStyle = '#ffd23f';
+        ctx.fillRect(-11, -3, 21, 6);
+        ctx.fillStyle = '#d8a020';
+        ctx.fillRect(-11, 1, 21, 2);
+        ctx.fillStyle = '#f0c890';
+        ctx.beginPath();
+        ctx.moveTo(10, -3);
+        ctx.lineTo(17, -1);
+        ctx.lineTo(17, 1);
+        ctx.lineTo(10, 3);
+        ctx.fill();
+        ctx.fillStyle = '#2a2a2a';
+        ctx.fillRect(16, -1, 3, 2);
+        ctx.restore();
+        continue;
+      }
       if (pr.kind === 'bubble') {
         // 교장 선생님의 마이크: 훈화 말씀 말풍선
         const r = pr.r;
@@ -4197,6 +4302,80 @@ export class Game {
     }
   }
 
+  // 트리플 콤보 능력이 터질 때 머리 위에 뜨는 그림: 종 · 초승달 · 필통
+  private drawComboIcons() {
+    const ctx = this.ctx;
+    const p = this.player;
+    for (const f of this.fx) {
+      if (f.kind !== 'icon') continue;
+      const age = f.max - f.life;
+      const t = f.life / f.max;
+      const pop = Math.min(1, age / 0.12);
+      const scale = (0.6 + 0.4 * pop) * (f.color === 'case' ? 1 + Math.max(0, age - 0.25) * 2 : 1);
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, t * 3);
+      ctx.translate(p.x, p.y - 64 - age * 10);
+      ctx.scale(scale, scale);
+      if (f.color === 'bell') {
+        // 흔들리는 금빛 종
+        ctx.rotate(Math.sin(age * 22) * 0.35 * t);
+        ctx.fillStyle = '#1a1424';
+        ctx.beginPath();
+        ctx.moveTo(-13, 10);
+        ctx.quadraticCurveTo(-12, -14, 0, -15);
+        ctx.quadraticCurveTo(12, -14, 13, 10);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillRect(-15, 8, 30, 5);
+        ctx.fillStyle = '#ffcf4a';
+        ctx.beginPath();
+        ctx.moveTo(-11, 9);
+        ctx.quadraticCurveTo(-10, -12, 0, -13);
+        ctx.quadraticCurveTo(10, -12, 11, 9);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillRect(-13, 9, 26, 3);
+        ctx.fillStyle = '#fff3b0';
+        ctx.fillRect(-6, -8, 3, 12);
+        ctx.fillStyle = '#1a1424';
+        ctx.fillRect(-3, 12, 6, 5);
+        ctx.fillRect(-2, -19, 4, 5);
+      } else if (f.color === 'moon') {
+        // 밤샘의 초승달
+        const g = glow('rgba(150,190,255,0.9)');
+        ctx.drawImage(g, -30, -30, 60, 60);
+        ctx.fillStyle = '#1a1424';
+        ctx.beginPath();
+        ctx.arc(0, 0, 15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#e8f0ff';
+        ctx.beginPath();
+        ctx.arc(0, 0, 13, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#2a2448';
+        ctx.beginPath();
+        ctx.arc(7, -5, 12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(14, -14, 2, 2);
+        ctx.fillRect(-16, 10, 2, 2);
+      } else if (f.color === 'case') {
+        // 지퍼 달린 필통 (부풀다가 터진다)
+        ctx.fillStyle = '#1a1424';
+        ctx.fillRect(-20, -9, 40, 18);
+        ctx.fillStyle = '#3a6ad8';
+        ctx.fillRect(-19, -8, 38, 16);
+        ctx.fillStyle = '#6a9af0';
+        ctx.fillRect(-19, -8, 38, 4);
+        ctx.fillStyle = '#ffd23f';
+        ctx.fillRect(-19, -1, 38, 2);
+        ctx.fillStyle = '#e8ecf4';
+        ctx.fillRect(12, -3, 4, 6);
+      }
+      ctx.restore();
+    }
+  }
+
   // 손에 잠깐 쥔 필기구: 샤프 · 레이저 포인터 · 수정테이프
   private drawHeldTools() {
     if (!this.running) return;
@@ -4316,7 +4495,7 @@ export class Game {
     this.drawProjector();
     const ghost = this.synergies.has('ghostfire');
     for (const pr of this.projectiles) {
-      if (pr.kind === 'axe') continue;
+      if (pr.kind === 'axe' || pr.kind === 'pencil') continue;
       const g = glow(
         pr.kind === 'cross'
           ? 'rgba(220,230,255,0.16)'

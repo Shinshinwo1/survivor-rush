@@ -428,13 +428,17 @@ function recipeN(inputs: [string, string][], out: string, outName: string, desc:
 function recipe(a: string, aName: string, b: string, bName: string, out: string, outName: string, desc: string, color: string) {
   return recipeN([[a, aName], [b, bName]], out, outName, desc, color);
 }
+function synergyText(sy: (typeof SYNERGIES)[number]) {
+  return sy.ability ? `${sy.desc} · 새 능력 「${sy.ability.name}」 ${sy.ability.desc}` : sy.desc;
+}
+
 function synergyRecipe(sy: (typeof SYNERGIES)[number]) {
   const triple = sy.parts.length === 3;
   return recipeN(
     sy.parts.map((w) => [w, `${WEAPONS[w].name} LV8`]),
     triple ? 'synergy3' : 'synergy',
     sy.name,
-    sy.desc,
+    synergyText(sy),
     triple ? '#e8a020' : '#3a7ad8',
     sy.lore,
   );
@@ -691,7 +695,7 @@ function togglePause(force?: boolean) {
     const syns = SYNERGIES.filter((sy) => lastHud!.synergies.includes(sy.id)).map(
       (sy) =>
         sy.parts.length === 3
-          ? `<li style="--c:#e8a020">${ico('synergy3')}<span><strong>트리플 콤보 · ${sy.name}</strong><small>${sy.desc}</small></span></li>`
+          ? `<li style="--c:#e8a020">${ico('synergy3')}<span><strong>트리플 콤보 · ${sy.name}</strong><small>${synergyText(sy)}</small></span></li>`
           : `<li style="--c:#3a7ad8">${ico('synergy')}<span><strong>콤보 · ${sy.name}</strong><small>${sy.desc}</small></span></li>`,
     );
     const limits = lastHud.weapons
