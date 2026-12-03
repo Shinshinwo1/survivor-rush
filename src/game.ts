@@ -316,7 +316,7 @@ interface Decal {
 }
 
 interface Fx {
-  kind: 'bolt' | 'ring' | 'corpse' | 'nova' | 'beam' | 'puff' | 'wave' | 'chain' | 'streak' | 'scorch' | 'icon';
+  kind: 'bolt' | 'ring' | 'corpse' | 'nova' | 'beam' | 'puff' | 'wave' | 'chain' | 'streak' | 'scorch' | 'icon' | 'note' | 'food';
   x: number;
   y: number;
   life: number;
@@ -571,6 +571,11 @@ export class Game {
   private heavenTimer = 3;
   private stormTimer = 5;
   private caseTimer = 4;
+  // 밤샘 폭풍: 차례로 떨어질 벼락 목록 / 잠깐 밤처럼 어두워지는 정도
+  private stormQueue: { e: Enemy | null; x: number; y: number; t: number }[] = [];
+  private nightFlash = 0;
+  // 필통 터뜨리기: 필통이 흔들리다 터지기까지 남은 시간
+  private caseBurst = 0;
   private healBudget = 0;
   private flash = 0;
   private banner: Banner | null = null;
@@ -695,6 +700,9 @@ export class Game {
     this.heavenTimer = 3;
     this.stormTimer = 5;
     this.caseTimer = 4;
+    this.stormQueue = [];
+    this.nightFlash = 0;
+    this.caseBurst = 0;
     this.tools = { pen: { t: 0, ang: 0 }, laser: { t: 0, ang: 0 }, tape: { t: 0, ang: 0 } };
     this.auraPulse = 3;
     this.trailTick = 0;
@@ -2450,13 +2458,25 @@ export class Game {
         const r = 360 * area;
         this.query(p.x, p.y, r, (e) => this.hitEnemy(e, 140, p.x, p.y, 260, null));
         this.player.hp = Math.min(this.player.maxHp, this.player.hp + 20);
-        this.fx.push({ kind: 'nova', x: p.x, y: p.y, life: 0.7, max: 0.7, dir: 0, len: 0, r, color: '#fff2b0', seed: 0 });
+        // 종소리가 금빛 음파로 퍼진다
+        for (let i = 0; i < 3; i++) {
+          const life = 0.55 + i * 0.2;
+          this.fx.push({ kind: 'wave', x: p.x, y: p.y, life, max: life, dir: 0, len: 0, r: r * (0.55 + i * 0.22), color: '255,215,90', seed: 0 });
+        }
+        // 음표가 사방으로 튀어 나간다
+        for (let i = 0; i < 10; i++) {
+          const a = (i / 10) * Math.PI * 2 + Math.random() * 0.3;
+          this.fx.push({ kind: 'note', x: p.x, y: p.y - 30, life: 0.9, max: 0.9, dir: a, len: 120 + Math.random() * 60, r: 0, color: i % 2 ? '#fff3b0' : '#ffd36b', seed: i });
+        }
+        // 급식(바나나우유)이 튀어나왔다가 학생에게 돌아오며 회복
         for (let i = 0; i < 6; i++) {
-          const a = (i / 6) * Math.PI * 2 + this.clock;
-          this.fx.push({ kind: 'bolt', x: p.x + Math.cos(a) * r * 0.55, y: p.y + Math.sin(a) * r * 0.55, life: 0.4, max: 0.4, dir: 0, len: 0, r: 40, color: '#fff2b0', seed: Math.random() * 1000 });
+          this.fx.push({ kind: 'food', x: p.x, y: p.y, life: 1, max: 1, dir: (i / 6) * Math.PI * 2 + 0.3, len: 70, r: 0, color: '', seed: i });
+        }
+        for (let i = 0; i < 14 && this.particles.length < 800; i++) {
+          this.particles.push({ x: p.x + (Math.random() - 0.5) * 30, y: p.y + 10 - Math.random() * 30, vx: (Math.random() - 0.5) * 20, vy: -60 - Math.random() * 60, life: 0.8, max: 0.8, color: Math.random() < 0.5 ? '#7dff9a' : '#d8ffe4', size: 3, grav: 0, glow: true });
         }
         this.texts.push({ x: p.x, y: p.y - 40, vy: -50, text: '+20', life: 0.9, max: 0.9, color: '#7dff9a', size: 15 });
-        this.fx.push({ kind: 'icon', x: p.x, y: p.y, life: 1, max: 1, dir: 0, len: 0, r: 0, color: 'bell', seed: 0 });
+        this.fx.push({ kind: 'icon', x: p.x, y: p.y, life: 1.2, max: 1.2, dir: 0, len: 0, r: 0, color: 'bell', seed: 0 });
         this.flash = Math.max(this.flash, 0.25);
         this.shake = Math.max(this.shake, 6);
         sfx.bell();
@@ -2472,29 +2492,39 @@ export class Game {
         const vw = this.viewW / 2;
         const vh = this.viewH / 2;
         const pool = this.enemies.filter((e) => !e.dead && Math.abs(e.x - p.x) < vw && Math.abs(e.y - p.y) < vh);
-        const r = 60 * area;
         for (let i = 0; i < 8; i++) {
-          let tx: number;
-          let ty: number;
+          const delay = 0.25 + i * 0.09;
           if (pool.length) {
             const t = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
-            tx = t.x;
-            ty = t.y;
+            this.stormQueue.push({ e: t, x: t.x, y: t.y, t: delay });
           } else {
             const a = (i / 8) * Math.PI * 2;
-            tx = p.x + Math.cos(a) * 180;
-            ty = p.y + Math.sin(a) * 180;
+            this.stormQueue.push({ e: null, x: p.x + Math.cos(a) * 180, y: p.y + Math.sin(a) * 180, t: delay });
           }
-          this.strike(tx, ty, r, 90, 'lightning', true);
-          this.query(tx, ty, r, (e) => this.chill(e, 1.5, 0.8));
-          const dur = 2 * this.durMult;
-          if (this.zones.length < 80) this.zones.push({ x: tx, y: ty, r: r * 0.9, dps: 20, life: dur, maxLife: dur, tick: 0, evo: true });
         }
-        this.fx.push({ kind: 'icon', x: p.x, y: p.y, life: 1.2, max: 1.2, dir: 0, len: 0, r: 0, color: 'moon', seed: 0 });
-        this.texts.push({ x: p.x, y: p.y - 100, vy: -20, text: '밤샘 폭풍!', life: 1.2, max: 1.2, color: '#a8c8ff', size: 16 });
-        this.shake = Math.max(this.shake, 8);
+        this.nightFlash = 1.5;
+        this.fx.push({ kind: 'icon', x: p.x, y: p.y, life: 1.5, max: 1.5, dir: 0, len: 0, r: 0, color: 'moon', seed: 0 });
+        this.texts.push({ x: p.x, y: p.y - 136, vy: -16, text: '밤샘 폭풍!', life: 1.3, max: 1.3, color: '#a8c8ff', size: 16 });
+      }
+    }
+    this.nightFlash = Math.max(0, this.nightFlash - dt);
+    if (this.stormQueue.length) {
+      const r = 62 * area;
+      for (const q of this.stormQueue) {
+        q.t -= dt;
+        if (q.t > 0) continue;
+        if (q.e && !q.e.dead) {
+          q.x = q.e.x;
+          q.y = q.e.y;
+        }
+        this.strike(q.x, q.y, r, 90, 'lightning', true);
+        this.query(q.x, q.y, r, (e) => this.chill(e, 1.5, 0.8));
+        const dur = 2 * this.durMult;
+        if (this.zones.length < 80) this.zones.push({ x: q.x, y: q.y, r: r * 0.9, dps: 20, life: dur, maxLife: dur, tick: 0, evo: true });
+        this.shake = Math.max(this.shake, 5);
         sfx.zap();
       }
+      this.stormQueue = this.stormQueue.filter((q) => q.t > 0);
     }
 
     // 필통 대폭발 · 필통 터뜨리기: 연필과 사전이 사방으로 튀어 나간다
@@ -2502,22 +2532,33 @@ export class Game {
       this.caseTimer -= dt;
       if (this.caseTimer <= 0) {
         this.caseTimer = 8;
+        this.caseBurst = 0.34;
+        this.fx.push({ kind: 'icon', x: p.x, y: p.y, life: 0.85, max: 0.85, dir: 0, len: 0, r: 0, color: 'case', seed: 0 });
+      }
+    }
+    if (this.caseBurst > 0) {
+      this.caseBurst -= dt;
+      if (this.caseBurst <= 0) {
         const off = Math.random() * Math.PI;
         for (let i = 0; i < 12; i++) {
           const a = off + (i / 12) * Math.PI * 2;
-          this.projectiles.push(this.mkProjectile('pencil', 'orbit', p.x, p.y - 30, Math.cos(a) * 520, Math.sin(a) * 520, 10 * area, 40, 3, 0.9, false));
+          this.projectiles.push(this.mkProjectile('pencil', 'orbit', p.x, p.y - 40, Math.cos(a) * 520, Math.sin(a) * 520, 10 * area, 40, 3, 0.9, false));
         }
         for (let i = 0; i < 4; i++) {
           const a = off + Math.PI / 4 + (i / 4) * Math.PI * 2;
-          this.projectiles.push(this.mkProjectile('axe', 'axe', p.x, p.y - 30, Math.cos(a) * 380, Math.sin(a) * 380, 16 * area, 70, 999, 1.1, false));
+          this.projectiles.push(this.mkProjectile('axe', 'axe', p.x, p.y - 40, Math.cos(a) * 380, Math.sin(a) * 380, 16 * area, 70, 999, 1.1, false));
         }
-        this.fx.push({ kind: 'icon', x: p.x, y: p.y, life: 0.45, max: 0.45, dir: 0, len: 0, r: 0, color: 'case', seed: 0 });
-        for (let i = 0; i < 12 && this.particles.length < 800; i++) {
+        // 지우개·종이·클립 색 조각이 팔랑팔랑 흩어진다
+        const confetti = ['#ff8aa0', '#ffd23f', '#3a7ad8', '#4ab85a', '#ffffff', '#c8ccd8'];
+        for (let i = 0; i < 18 && this.particles.length < 820; i++) {
           const a = Math.random() * Math.PI * 2;
-          const sp = 60 + Math.random() * 160;
-          this.particles.push({ x: p.x, y: p.y - 30, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.5, max: 0.5, color: Math.random() < 0.5 ? '#ffd23f' : '#f4efe2', size: 4, grav: 120, glow: false });
+          const sp = 80 + Math.random() * 200;
+          this.particles.push({ x: p.x, y: p.y - 40, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 60, life: 0.9, max: 1, color: confetti[i % confetti.length], size: 5, grav: 260, glow: false, rot: Math.random() * 6, spin: (Math.random() - 0.5) * 20 });
         }
-        this.shake = Math.max(this.shake, 7);
+        this.fx.push({ kind: 'wave', x: p.x, y: p.y, life: 0.45, max: 0.45, dir: 0, len: 0, r: 220 * area, color: '255,210,63', seed: 0 });
+        this.fx.push({ kind: 'nova', x: p.x, y: p.y - 40, life: 0.3, max: 0.3, dir: 0, len: 0, r: 60, color: '#ffffff', seed: 0 });
+        this.texts.push({ x: p.x, y: p.y - 92, vy: -30, text: '와르르!', life: 0.9, max: 0.9, color: '#ffd23f', size: 17 });
+        this.shake = Math.max(this.shake, 9);
         sfx.boom();
       }
     }
@@ -3231,6 +3272,12 @@ export class Game {
     ctx.restore();
 
     this.drawLighting();
+    if (this.nightFlash > 0) {
+      // 밤샘 폭풍: 잠깐 깊은 밤처럼 어두워진다
+      const k = Math.min(1, this.nightFlash / 0.4, (1.5 - this.nightFlash) / 0.2);
+      ctx.fillStyle = `rgba(10,12,48,${0.45 * k})`;
+      ctx.fillRect(0, 0, this.w, this.h);
+    }
 
     ctx.save();
     ctx.translate(this.w / 2 + sx, this.h / 2 + sy);
@@ -3847,8 +3894,15 @@ export class Game {
         continue;
       }
       if (pr.kind === 'pencil') {
-        // 필통에서 튀어나온 연필: 날아가는 방향을 향한다
+        // 필통에서 튀어나온 연필: 날아가는 방향을 향하고 뒤로 잔상이 남는다
         const k = pr.r / 10;
+        const tail = Math.min(pr.age, 0.07);
+        ctx.strokeStyle = 'rgba(255,230,140,0.45)';
+        ctx.lineWidth = 4 * k;
+        ctx.beginPath();
+        ctx.moveTo(pr.x - pr.vx * tail, pr.y - pr.vy * tail);
+        ctx.lineTo(pr.x, pr.y);
+        ctx.stroke();
         ctx.save();
         ctx.translate(pr.x, pr.y);
         ctx.rotate(Math.atan2(pr.vy, pr.vx));
@@ -4302,75 +4356,191 @@ export class Game {
     }
   }
 
-  // 트리플 콤보 능력이 터질 때 머리 위에 뜨는 그림: 종 · 초승달 · 필통
+  // 트리플 콤보 능력이 터질 때 머리 위에 뜨는 그림: 종 · 초승달 · 필통 / 음표 · 급식
   private drawComboIcons() {
     const ctx = this.ctx;
     const p = this.player;
+    const s = sprites();
     for (const f of this.fx) {
-      if (f.kind !== 'icon') continue;
       const age = f.max - f.life;
       const t = f.life / f.max;
+      if (f.kind === 'note') {
+        // 종소리 음표: 바깥으로 튀어 나가며 흔들린다
+        const q = 1 - Math.pow(1 - Math.min(1, age / f.max), 2);
+        const x = f.x + Math.cos(f.dir) * f.len * q;
+        const y = f.y + Math.sin(f.dir) * f.len * q * 0.7 + Math.sin(age * 14 + f.seed) * 4;
+        ctx.globalAlpha = Math.min(1, t * 2.5);
+        this.drawNote(Math.round(x), Math.round(y), f.color, f.seed % 2 === 0);
+        ctx.globalAlpha = 1;
+        continue;
+      }
+      if (f.kind === 'food') {
+        // 바나나우유가 튀어나왔다가 학생에게 쏙 돌아온다
+        const q = age / f.max;
+        const out = q < 0.45 ? Math.sin((q / 0.45) * Math.PI * 0.5) : 1 - (q - 0.45) / 0.55;
+        const x = p.x + Math.cos(f.dir) * f.len * out;
+        const y = p.y - 10 + Math.sin(f.dir) * f.len * out * 0.7 - Math.sin(q * Math.PI) * 26;
+        const spr = s.milk;
+        const k = 0.7 * (q > 0.85 ? (1 - q) / 0.15 : 1);
+        ctx.drawImage(spr.frames[0], Math.round(x - (spr.w * k) / 2), Math.round(y - (spr.h * k) / 2), spr.w * k, spr.h * k);
+        continue;
+      }
+      if (f.kind !== 'icon') continue;
       const pop = Math.min(1, age / 0.12);
-      const scale = (0.6 + 0.4 * pop) * (f.color === 'case' ? 1 + Math.max(0, age - 0.25) * 2 : 1);
+      // 끝날 때는 반투명해지지 않고 쏙 줄어들며 사라진다
+      const out = Math.min(1, f.life / 0.18);
+      const pp = (0.6 + 0.4 * pop) * (0.2 + 0.8 * out);
       ctx.save();
-      ctx.globalAlpha = Math.min(1, t * 3);
-      ctx.translate(p.x, p.y - 64 - age * 10);
-      ctx.scale(scale, scale);
+      ctx.globalAlpha = Math.min(1, f.life / 0.08);
       if (f.color === 'bell') {
-        // 흔들리는 금빛 종
-        ctx.rotate(Math.sin(age * 22) * 0.35 * t);
+        // 크게 흔들리는 금빛 종과 추, 반짝이는 빛
+        ctx.translate(p.x, p.y - 74 - Math.min(age, 0.3) * 20);
+        ctx.scale(1.5 * pp, 1.5 * pp);
+        const g = glow('rgba(255,220,110,0.8)');
+        const gs = 70 + Math.sin(age * 20) * 6;
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.drawImage(g, -gs / 2, -gs / 2, gs, gs);
+        ctx.globalCompositeOperation = 'source-over';
+        const swing = Math.sin(age * 18) * 0.4 * t;
+        ctx.rotate(swing);
+        // 추
+        ctx.save();
+        ctx.rotate(-swing * 1.6);
+        ctx.fillStyle = '#1a1424';
+        ctx.fillRect(-1.5, 4, 3, 9);
+        ctx.beginPath();
+        ctx.arc(0, 15, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#c88a1a';
+        ctx.beginPath();
+        ctx.arc(0, 15, 3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        // 종 몸통
         ctx.fillStyle = '#1a1424';
         ctx.beginPath();
-        ctx.moveTo(-13, 10);
-        ctx.quadraticCurveTo(-12, -14, 0, -15);
-        ctx.quadraticCurveTo(12, -14, 13, 10);
+        ctx.moveTo(-14, 11);
+        ctx.quadraticCurveTo(-13, -15, 0, -16);
+        ctx.quadraticCurveTo(13, -15, 14, 11);
         ctx.closePath();
         ctx.fill();
-        ctx.fillRect(-15, 8, 30, 5);
+        ctx.fillRect(-16, 9, 32, 5);
         ctx.fillStyle = '#ffcf4a';
         ctx.beginPath();
-        ctx.moveTo(-11, 9);
-        ctx.quadraticCurveTo(-10, -12, 0, -13);
-        ctx.quadraticCurveTo(10, -12, 11, 9);
+        ctx.moveTo(-12, 10);
+        ctx.quadraticCurveTo(-11, -13, 0, -14);
+        ctx.quadraticCurveTo(11, -13, 12, 10);
         ctx.closePath();
         ctx.fill();
-        ctx.fillRect(-13, 9, 26, 3);
-        ctx.fillStyle = '#fff3b0';
-        ctx.fillRect(-6, -8, 3, 12);
+        ctx.fillStyle = '#e8a020';
+        ctx.fillRect(-14, 10, 28, 3);
+        ctx.fillRect(-11, 2, 22, 2);
+        ctx.fillStyle = '#fff6c8';
+        ctx.fillRect(-7, -9, 3, 13);
+        ctx.fillRect(-5, -11, 3, 2);
         ctx.fillStyle = '#1a1424';
-        ctx.fillRect(-3, 12, 6, 5);
-        ctx.fillRect(-2, -19, 4, 5);
+        ctx.fillRect(-2.5, -21, 5, 6);
+        ctx.fillStyle = '#c88a1a';
+        ctx.fillRect(-1.5, -20, 3, 4);
       } else if (f.color === 'moon') {
-        // 밤샘의 초승달
-        const g = glow('rgba(150,190,255,0.9)');
-        ctx.drawImage(g, -30, -30, 60, 60);
+        // 별이 반짝이는 큰 초승달
+        ctx.translate(p.x, p.y - 80 - Math.min(age, 0.4) * 15);
+        ctx.scale(1.6 * pp, 1.6 * pp);
+        const g = glow('rgba(140,180,255,0.95)');
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.drawImage(g, -40, -40, 80, 80);
+        ctx.globalCompositeOperation = 'source-over';
         ctx.fillStyle = '#1a1424';
         ctx.beginPath();
-        ctx.arc(0, 0, 15, 0, Math.PI * 2);
+        ctx.arc(0, 0, 16, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = '#e8f0ff';
+        ctx.fillStyle = '#f2f6ff';
         ctx.beginPath();
-        ctx.arc(0, 0, 13, 0, Math.PI * 2);
+        ctx.arc(0, 0, 14, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = '#2a2448';
+        ctx.fillStyle = '#c8d4f0';
         ctx.beginPath();
-        ctx.arc(7, -5, 12, 0, Math.PI * 2);
+        ctx.arc(-4, 5, 3, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(14, -14, 2, 2);
-        ctx.fillRect(-16, 10, 2, 2);
+        ctx.fillStyle = '#20204a';
+        ctx.beginPath();
+        ctx.arc(7, -5, 12.5, 0, Math.PI * 2);
+        ctx.fill();
+        for (const [sx, sy, ph] of [[-22, -12, 0], [20, 10, 1.3], [-14, 18, 2.6], [24, -18, 3.9]] as const) {
+          const tw = 0.5 + 0.5 * Math.sin(age * 10 + ph);
+          ctx.fillStyle = `rgba(255,255,255,${0.4 + tw * 0.6})`;
+          ctx.fillRect(sx - 1, sy - 3 - tw, 2, 6 + tw * 2);
+          ctx.fillRect(sx - 3 - tw, sy - 1, 6 + tw * 2, 2);
+        }
       } else if (f.color === 'case') {
-        // 지퍼 달린 필통 (부풀다가 터진다)
+        // 필통: 부들부들 떨며 부풀다가, 뚜껑이 날아가며 활짝 열린다
+        const burstAt = 0.34;
+        const shaking = age < burstAt;
+        const fly = age - burstAt;
+        const jx = shaking ? (Math.random() - 0.5) * 7 * (age / burstAt) : 0;
+        const jy = shaking ? (Math.random() - 0.5) * 3 * (age / burstAt) : 0;
+        // 터지는 순간 크게 부풀었다가 통통 튀며 제자리로
+        const swell = shaking ? 1 + (age / burstAt) * 0.22 : 1 + 0.35 * Math.exp(-fly * 9) * Math.cos(fly * 30);
+        ctx.translate(p.x + jx, p.y - 46 + jy);
+        ctx.scale(1.4 * swell * pp, 1.4 * swell * pp);
+        // 몸통
         ctx.fillStyle = '#1a1424';
-        ctx.fillRect(-20, -9, 40, 18);
+        ctx.fillRect(-21, -6, 42, 16);
         ctx.fillStyle = '#3a6ad8';
-        ctx.fillRect(-19, -8, 38, 16);
-        ctx.fillStyle = '#6a9af0';
-        ctx.fillRect(-19, -8, 38, 4);
+        ctx.fillRect(-20, -5, 40, 14);
+        ctx.fillStyle = '#2a4aa8';
+        ctx.fillRect(-20, 6, 40, 3);
         ctx.fillStyle = '#ffd23f';
-        ctx.fillRect(-19, -1, 38, 2);
+        ctx.fillRect(-20, -5, 40, 2);
         ctx.fillStyle = '#e8ecf4';
-        ctx.fillRect(12, -3, 4, 6);
+        ctx.fillRect(-15, 0, 9, 4);
+        ctx.fillStyle = '#ff8aa0';
+        ctx.fillRect(-14, 1, 3, 2);
+        if (!shaking) {
+          // 열린 속: 어두운 안쪽과 남은 연필 몇 자루
+          ctx.fillStyle = '#121022';
+          ctx.fillRect(-19, -5, 38, 3);
+          for (const [px, col, hh] of [[-12, '#ffd23f', 7], [-4, '#4ab85a', 5], [6, '#ff8aa0', 8], [13, '#3a7ad8', 4]] as const) {
+            ctx.fillStyle = '#1a1424';
+            ctx.fillRect(px - 2, -5 - hh, 4, hh + 1);
+            ctx.fillStyle = col;
+            ctx.fillRect(px - 1, -4 - hh, 2, hh);
+            ctx.fillStyle = '#f0d0a0';
+            ctx.fillRect(px - 1, -5 - hh, 2, 2);
+          }
+        }
+        // 뚜껑: 포물선을 그리며 빙글빙글 날아간다
+        ctx.save();
+        if (!shaking) {
+          ctx.translate(-16 + fly * 70, -8 - fly * 150 + fly * fly * 260);
+          ctx.rotate(-fly * 11);
+          ctx.translate(16, 0);
+        }
+        ctx.fillStyle = '#1a1424';
+        ctx.fillRect(-21, -13, 42, 9);
+        ctx.fillStyle = '#6a9af0';
+        ctx.fillRect(-20, -12, 40, 7);
+        ctx.fillStyle = '#9ac0ff';
+        ctx.fillRect(-20, -12, 40, 2);
+        ctx.fillStyle = '#e8ecf4';
+        ctx.fillRect(13, -11, 4, 4);
+        ctx.restore();
+        if (shaking) {
+          // 뚜껑 틈으로 삐져나온 연필 끝
+          const peek = (age / burstAt) * 3;
+          ctx.fillStyle = '#1a1424';
+          ctx.fillRect(-12, -9 - peek, 5, 4 + peek);
+          ctx.fillRect(4, -10 - peek, 5, 5 + peek);
+          ctx.fillStyle = '#ffd23f';
+          ctx.fillRect(-11, -8 - peek, 3, 3 + peek);
+          ctx.fillStyle = '#ff8aa0';
+          ctx.fillRect(5, -9 - peek, 3, 4 + peek);
+          // 김이 모락모락 (곧 터질 것 같은 느낌)
+          ctx.fillStyle = 'rgba(255,255,255,0.7)';
+          const ph = age * 30;
+          ctx.fillRect(-24 - (ph % 6), -10 - (ph % 8), 3, 3);
+          ctx.fillRect(22 + (ph % 5), -12 - ((ph + 3) % 8), 3, 3);
+        }
       }
       ctx.restore();
     }
