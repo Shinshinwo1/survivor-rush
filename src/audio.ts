@@ -137,6 +137,11 @@ export const sfx = {
   // 학교 종: 딩동댕동
   bell: () => bellChime([659.3, 523.3, 587.3, 392], 0.45),
   bossShot: () => tone('bshot', 0.12, 520, 0.12, 'square', 0.035, 260),
+  // 빔 프로젝터 팬: 아주 작게 웅~
+  projector: () => {
+    tone('proj1', 1, 110, 0.5, 'triangle', 0.018, 118);
+    tone('proj2', 1, 220, 0.35, 'sine', 0.008, 236, 0.05);
+  },
   siren: () => {
     for (let i = 0; i < 3; i++) {
       tone(`sir${i}a`, 0, 660, 0.22, 'square', 0.035, 880, i * 0.5);

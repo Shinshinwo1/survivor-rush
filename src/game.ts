@@ -561,6 +561,7 @@ export class Game {
   private trailTick = 0;
   private projAngle = 0;
   private projTick = 0;
+  private projHum = 0;
   private projOn = false;
   private heavenTimer = 3;
   private healBudget = 0;
@@ -2330,9 +2331,10 @@ export class Game {
     const beam = this.weapons.get('beam');
     this.projOn = !!beam && this.evolved.has('beam');
     if (beam && this.projOn) {
-      // 빔 프로젝터(각성): 목표를 따라 움직이는 굵은 빔 + 끝에서 스크린처럼 퍼지는 빛
+      // 빔 프로젝터(각성): 머리 위에 뜬 프로젝터가 목표를 따라 빛을 비추고, 끝에 펼쳐진 스크린이 적을 태운다
+      const dev = this.projectorDevice();
       const t = this.nearestEnemies(1, 650)[0];
-      const want = t ? Math.atan2(t.y - (p.y - 6), t.x - p.x) : this.projAngle;
+      const want = t ? Math.atan2(t.y - dev.y, t.x - dev.x) : this.projAngle;
       let diff = want - this.projAngle;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
@@ -2341,35 +2343,35 @@ export class Game {
       if (this.projTick <= 0) {
         this.projTick = 0.12;
         const dmg = (20 + 8 * 3) * 0.32;
-        const { len, width, cone, coneLen } = this.projectorShape();
-        const ca = Math.cos(this.projAngle);
-        const sa = Math.sin(this.projAngle);
-        const ox = p.x;
-        const oy = p.y - 6;
-        const hit = new Set<number>();
-        for (let d = width; d < len; d += width * 1.2) {
-          this.query(ox + ca * d, oy + sa * d, width, (e) => {
-            if (hit.has(e.id)) return;
-            hit.add(e.id);
-            this.hitEnemy(e, dmg, ox, oy, 30, 'beam');
-          });
-        }
-        // 스크린(원뿔) 판정
-        const ex = ox + ca * len;
-        const ey = oy + sa * len;
-        this.query(ex + ca * coneLen * 0.5, ey + sa * coneLen * 0.5, coneLen * 0.75, (e) => {
-          if (hit.has(e.id)) return;
-          const rx = e.x - ex;
-          const ry = e.y - ey;
-          const along = rx * ca + ry * sa;
-          if (along < 0 || along > coneLen + e.r) return;
-          const perp = Math.abs(-rx * sa + ry * ca);
-          if (perp > along * Math.tan(cone) + width + e.r) return;
-          hit.add(e.id);
-          this.hitEnemy(e, dmg * 0.8, ox, oy, 40, 'beam');
+        const g = this.projectorGeo();
+        const reach = g.len + g.depth;
+        let sparks = 0;
+        // 빛(점점 넓어지는 사다리꼴)과 스크린(사각형)을 한 번에 판정한다
+        this.query(g.lx + g.ca * reach * 0.5, g.ly + g.sa * reach * 0.5, reach * 0.5 + g.half, (e) => {
+          const rx = e.x - g.lx;
+          const ry = e.y - g.ly;
+          const along = rx * g.ca + ry * g.sa;
+          const perp = Math.abs(-rx * g.sa + ry * g.ca);
+          let mult = 0;
+          if (along >= -e.r && along <= g.len) {
+            const w = g.w0 + (g.w1 - g.w0) * (Math.max(0, along) / g.len);
+            if (perp <= w + e.r) mult = 1;
+          } else if (along > g.len && along <= reach + e.r && perp <= g.half + e.r) mult = 1.3;
+          if (!mult) return;
+          this.hitEnemy(e, dmg * mult, g.lx, g.ly, 30, 'beam');
+          if (sparks < 4 && this.particles.length < 760) {
+            sparks++;
+            const a = Math.random() * Math.PI * 2;
+            this.particles.push({ x: e.x, y: e.y - 4, vx: Math.cos(a) * 90, vy: Math.sin(a) * 90 - 40, life: 0.3, max: 0.3, color: Math.random() < 0.5 ? '#bfe8ff' : '#ffffff', size: 3, grav: 120, glow: true });
+          }
         });
       }
-      if (Math.floor(this.clock * 3) % 3 === 0 && Math.random() < 0.05) sfx.beam();
+      // 낮게 웅웅거리는 프로젝터 팬 소리
+      this.projHum -= dt;
+      if (this.projHum <= 0) {
+        this.projHum = 1.6;
+        sfx.projector();
+      }
     } else if (beam) {
       if (this.tickTimer('beam', dt, beam >= 8 ? 1.8 : 2.2)) {
         const prism = this.synergies.has('prism') ? 2 : 0;
@@ -2590,10 +2592,35 @@ export class Game {
   }
 
   // 밤샘 벼락치기: 맞은 자리에서 가까운 적 3명에게 차례로 튄다
-  private projectorShape() {
+  // 프로젝터 본체: 학생 머리 위에 둥실 떠 있다
+  private projectorDevice() {
+    const p = this.player;
+    return { x: p.x, y: p.y - 36 + Math.sin(this.clock * 2.6) * 2 };
+  }
+
+  // 렌즈 위치와 빛(사다리꼴)·스크린 크기. 판정과 그림이 같은 값을 쓴다
+  private projectorGeo() {
     const area = this.areaMult;
     const prism = this.synergies.has('prism');
-    return { len: 360 * area, width: 18 * area, cone: prism ? 0.55 : 0.4, coneLen: 200 * area };
+    const dev = this.projectorDevice();
+    const ang = this.projAngle;
+    const ca = Math.cos(ang);
+    const sa = Math.sin(ang);
+    const half = (prism ? 64 : 48) * area;
+    return {
+      ang,
+      ca,
+      sa,
+      dx: dev.x,
+      dy: dev.y,
+      lx: dev.x + ca * 15,
+      ly: dev.y + sa * 15,
+      len: 330 * area,
+      w0: 6 * area,
+      w1: half,
+      half,
+      depth: 76 * area,
+    };
   }
 
   private chainLightning(from: Enemy, dmg: number) {
@@ -3123,6 +3150,7 @@ export class Game {
     this.drawBolts();
     this.drawFireflies();
     ctx.globalCompositeOperation = 'source-over';
+    this.drawProjectorDevice();
     this.drawHazards();
     this.drawEnemyShots();
     this.drawTexts();
@@ -3910,45 +3938,137 @@ export class Game {
   private drawProjector() {
     if (!this.projOn || !this.running) return;
     const ctx = this.ctx;
-    const p = this.player;
-    const { len, width, cone, coneLen } = this.projectorShape();
-    const ox = p.x;
-    const oy = p.y - 6;
-    const ca = Math.cos(this.projAngle);
-    const sa = Math.sin(this.projAngle);
-    const ex = ox + ca * len;
-    const ey = oy + sa * len;
-    const flick = 0.85 + Math.sin(this.clock * 30) * 0.15;
-    ctx.lineCap = 'round';
-    for (const [w, col] of [
-      [width * 2.6, `rgba(120,200,255,${0.28 * flick})`],
-      [width * 1.2, `rgba(200,235,255,${0.75 * flick})`],
-      [width * 0.45, `rgba(255,255,255,${flick})`],
-    ] as const) {
-      ctx.strokeStyle = col;
-      ctx.lineWidth = w;
+    const g = this.projectorGeo();
+    const { lx, ly, ca, sa, len, w0, w1, half, depth } = g;
+    const ex = lx + ca * len;
+    const ey = ly + sa * len;
+    // 점점 넓어지는 사다리꼴의 네 꼭짓점 (ka: 바깥 폭 비율)
+    const quad = (ka0: number, ka1: number) => {
       ctx.beginPath();
-      ctx.moveTo(ox, oy);
-      ctx.lineTo(ex, ey);
+      ctx.moveTo(lx - sa * w0 * ka0, ly + ca * w0 * ka0);
+      ctx.lineTo(ex - sa * w1 * ka1, ey + ca * w1 * ka1);
+      ctx.lineTo(ex + sa * w1 * ka1, ey - ca * w1 * ka1);
+      ctx.lineTo(lx + sa * w0 * ka0, ly - ca * w0 * ka0);
+      ctx.closePath();
+    };
+    const flick = 0.9 + Math.sin(this.clock * 23) * 0.05 + Math.sin(this.clock * 7.3) * 0.05;
+    // 1) 빛줄기: 렌즈 쪽이 밝고 멀어질수록 옅어진다
+    const outer = ctx.createLinearGradient(lx, ly, ex, ey);
+    outer.addColorStop(0, `rgba(185,228,255,${0.5 * flick})`);
+    outer.addColorStop(0.55, `rgba(160,210,255,${0.2 * flick})`);
+    outer.addColorStop(1, `rgba(160,210,255,${0.16 * flick})`);
+    ctx.fillStyle = outer;
+    quad(1, 1);
+    ctx.fill();
+    const core = ctx.createLinearGradient(lx, ly, ex, ey);
+    core.addColorStop(0, `rgba(255,255,255,${0.75 * flick})`);
+    core.addColorStop(0.5, `rgba(220,240,255,${0.18 * flick})`);
+    core.addColorStop(1, 'rgba(220,240,255,0.05)');
+    ctx.fillStyle = core;
+    quad(0.45, 0.3);
+    ctx.fill();
+    // 2) 빛 속의 결: 렌즈에서 뻗는 가는 줄
+    ctx.lineWidth = 1.5;
+    for (const [k, ph] of [[-0.65, 0], [-0.2, 1.7], [0.3, 3.1], [0.7, 4.4]] as const) {
+      ctx.strokeStyle = `rgba(230,245,255,${0.12 + Math.sin(this.clock * 3 + ph) * 0.06})`;
+      ctx.beginPath();
+      ctx.moveTo(lx - sa * w0 * k, ly + ca * w0 * k);
+      ctx.lineTo(ex - sa * w1 * k, ey + ca * w1 * k);
       ctx.stroke();
     }
-    ctx.lineCap = 'butt';
-    // 스크린처럼 퍼지는 빛
-    const spread = Math.tan(cone) * coneLen + width;
-    ctx.fillStyle = `rgba(150,215,255,${0.32 * flick})`;
-    ctx.beginPath();
-    ctx.moveTo(ex - sa * width, ey + ca * width);
-    ctx.lineTo(ex + ca * coneLen - sa * spread, ey + sa * coneLen + ca * spread);
-    ctx.lineTo(ex + ca * coneLen + sa * spread, ey + sa * coneLen - ca * spread);
-    ctx.lineTo(ex + sa * width, ey - ca * width);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = `rgba(230,245,255,${0.5 * flick})`;
+    // 3) 빛 속을 떠다니는 먼지
+    for (let i = 0; i < 18; i++) {
+      const f = (hash2(i, 7) + this.clock * (0.05 + hash2(i, 11) * 0.08)) % 1;
+      const along = f * len;
+      const w = w0 + (w1 - w0) * f;
+      const off = Math.sin(this.clock * (0.8 + hash2(i, 3)) + i) * w * 0.8;
+      const a = 0.35 + Math.sin(this.clock * 4 + i * 1.7) * 0.3;
+      if (a <= 0.05) continue;
+      ctx.fillStyle = `rgba(255,255,255,${a})`;
+      ctx.fillRect(lx + ca * along - sa * off - 1, ly + sa * along + ca * off - 1, 2, 2);
+    }
+    // 4) 스크린: 수업 자료 슬라이드가 비친다
+    ctx.save();
+    ctx.translate(ex + ca * depth * 0.5, ey + sa * depth * 0.5);
+    ctx.rotate(g.ang);
+    const H = depth;
+    const W = half * 2;
+    ctx.fillStyle = `rgba(205,235,255,${0.3 * flick})`;
+    ctx.fillRect(-H / 2, -W / 2, H, W);
+    // 제목 줄 (먼 쪽)
+    ctx.fillStyle = `rgba(110,160,255,${0.5 * flick})`;
+    ctx.fillRect(H / 2 - H * 0.2, -W / 2 + 5, H * 0.2 - 4, W - 10);
+    // 막대그래프 (가까운 쪽에서 솟아오른다)
+    const bars = ['255,120,180', '255,220,90', '120,230,150', '120,190,255'];
+    bars.forEach((col, i) => {
+      const bw = (W - 16) / bars.length - 4;
+      const y = -W / 2 + 8 + i * (bw + 4);
+      const h = H * (0.32 + 0.28 * (0.5 + 0.5 * Math.sin(this.clock * 2 + i * 1.3)));
+      ctx.fillStyle = `rgba(${col},${0.55 * flick})`;
+      ctx.fillRect(-H / 2 + 6, y, h, bw);
+    });
+    // 재생 중 표시 (깜빡이는 세모)
+    if (Math.floor(this.clock * 2) % 2 === 0) {
+      ctx.fillStyle = 'rgba(255,90,110,0.8)';
+      ctx.beginPath();
+      ctx.moveTo(H / 2 - H * 0.2 - 4, W / 2 - 6);
+      ctx.lineTo(H / 2 - H * 0.2 - 12, W / 2 - 10);
+      ctx.lineTo(H / 2 - H * 0.2 - 12, W / 2 - 2);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.strokeStyle = `rgba(240,250,255,${0.75 * flick})`;
     ctx.lineWidth = 3;
+    ctx.strokeRect(-H / 2, -W / 2, H, W);
+    ctx.restore();
+    // 5) 렌즈 빛번짐
+    const lf = glow('rgba(200,235,255,0.95)');
+    const ls = 64 * flick;
+    ctx.drawImage(lf, lx - ls / 2, ly - ls / 2, ls, ls);
+  }
+
+  // 프로젝터 본체 (밝게 보이도록 조명 위에 그린다)
+  private drawProjectorDevice() {
+    if (!this.projOn || !this.running) return;
+    const ctx = this.ctx;
+    const g = this.projectorGeo();
+    ctx.save();
+    ctx.translate(Math.round(g.dx), Math.round(g.dy));
+    ctx.rotate(g.ang);
+    if (g.ca < 0) ctx.scale(1, -1);
+    // 다리
+    ctx.fillStyle = '#1a1424';
+    ctx.fillRect(-11, 7, 4, 4);
+    ctx.fillRect(5, 7, 4, 4);
+    // 몸체
+    ctx.fillRect(-14, -10, 26, 19);
+    ctx.fillStyle = '#4a5064';
+    ctx.fillRect(-13, -9, 24, 17);
+    ctx.fillStyle = '#6e7690';
+    ctx.fillRect(-13, -9, 24, 5);
+    ctx.fillStyle = '#2a2e3a';
+    ctx.fillRect(-10, 0, 10, 2);
+    ctx.fillRect(-10, 4, 10, 2);
+    // 전원 표시등
+    ctx.fillStyle = Math.floor(this.clock * 2) % 2 ? '#ff4a5a' : '#7a2030';
+    ctx.fillRect(-11, -7, 3, 2);
+    // 렌즈 통
+    ctx.fillStyle = '#1a1424';
+    ctx.fillRect(10, -7, 7, 14);
+    ctx.fillStyle = '#8a90a4';
+    ctx.fillRect(11, -6, 5, 12);
+    // 렌즈
+    ctx.fillStyle = '#1a1424';
     ctx.beginPath();
-    ctx.moveTo(ex + ca * coneLen - sa * spread, ey + sa * coneLen + ca * spread);
-    ctx.lineTo(ex + ca * coneLen + sa * spread, ey + sa * coneLen - ca * spread);
-    ctx.stroke();
+    ctx.arc(16, 0, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#d8f2ff';
+    ctx.beginPath();
+    ctx.arc(16, 0, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(14, -3, 2, 2);
+    ctx.restore();
   }
 
   private drawGlows() {
@@ -4222,9 +4342,10 @@ export class Game {
     for (const z of this.zones) hole(z.x, z.y, z.r * 2.2, 0.9);
     for (const pr of this.projectiles) if (pr.kind !== 'axe') hole(pr.x, pr.y, pr.kind === 'wisp' ? 80 : 60, 0.5);
     if (this.projOn && this.running) {
-      const { len, coneLen } = this.projectorShape();
-      hole(this.player.x + Math.cos(this.projAngle) * (len + coneLen * 0.4), this.player.y + Math.sin(this.projAngle) * (len + coneLen * 0.4), 200, 0.8);
-      hole(this.player.x + Math.cos(this.projAngle) * len * 0.5, this.player.y + Math.sin(this.projAngle) * len * 0.5, 170, 0.6);
+      const g = this.projectorGeo();
+      hole(g.lx, g.ly, 90, 0.9);
+      hole(g.lx + g.ca * g.len * 0.45, g.ly + g.sa * g.len * 0.45, 130, 0.55);
+      hole(g.lx + g.ca * (g.len + g.depth * 0.5), g.ly + g.sa * (g.len + g.depth * 0.5), 170, 0.85);
     }
     for (const b of this.bombs) if (b.t >= b.dur - 0.05) hole(b.tx, b.ty, b.r * 2, 1);
     for (const f of this.fx) {

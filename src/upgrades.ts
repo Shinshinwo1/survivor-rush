@@ -181,7 +181,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
       '레이저 +1',
       '피해량 +8, 재사용 대기시간 감소',
     ],
-    evo: { passive: 'duration', name: '빔 프로젝터', desc: '목표를 따라 움직이는 굵은 빔을 계속 비추고, 빔 끝에 스크린처럼 퍼지는 빛이 적을 태웁니다.' },
+    evo: { passive: 'duration', name: '빔 프로젝터', desc: '머리 위에 뜬 프로젝터가 목표를 따라 빛을 비추고, 빛 끝에 펼쳐진 수업 자료 스크린이 적을 더 세게 태웁니다.' },
   },
   spirit: {
     name: '포스트잇',
