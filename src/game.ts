@@ -443,6 +443,7 @@ function newGrad() {
     r: 300,
     pillars: [] as GradPillar[],
     marked: [] as Enemy[], // 첫 발동 때 표식이 새겨진 적 (시간이 풀리면 한꺼번에 맞는다)
+    cutinSeen: false, // 이번 판에 졸업 선언 컷인을 이미 봤는지
   };
 }
 
@@ -657,6 +658,8 @@ export class Game {
   private nextOtEvent = 640;
   private bossIntro: { tier: number; life: number; max: number } | null = null;
   shakeOn = localStorage.getItem('vs-shake') !== '0';
+  // 졸업 선언 컷인(시간 정지 + 띠)을 매번 보여줄지. 기본은 판마다 처음 한 번만
+  gradCutinAlways = localStorage.getItem('vs-gradcut') === '1';
   private revives = 0;
   rerolls = 0;
   private currentChoices: Choice[] = [];
@@ -2816,14 +2819,18 @@ export class Game {
   private startGradCast() {
     const g = this.grad;
     const p = this.player;
-    g.t = 0;
+    // 컷인은 판마다 처음 한 번만 보여주고, 그다음부터는 바로 마법진을 펼친다 (쉬는 시간에서 '매번'으로 켤 수 있다)
+    const cut = this.gradCutinAlways || !g.cutinSeen;
+    g.cutinSeen = true;
+    g.t = cut ? 0 : GRAD_CUT;
     g.cx = p.x;
     g.cy = p.y;
     g.r = Math.max(200, Math.min(this.viewW, this.viewH) / 2 - 18);
     g.pillars = [];
-    this.flash = Math.max(this.flash, 0.6);
+    this.flash = Math.max(this.flash, cut ? 0.6 : 0.3);
     this.shake = Math.max(this.shake, 6);
-    sfx.cutin();
+    if (cut) sfx.cutin();
+    else sfx.domain();
   }
 
   // 마법진이 다 펼쳐진 순간: 안의 적을 묶고 빛기둥을 예약한다 (가까운 적부터 물결처럼)

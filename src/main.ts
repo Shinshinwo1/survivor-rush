@@ -199,7 +199,8 @@ app.innerHTML = `
       <div class="toggles">
         <button class="chip sfx-toggle"></button>
         <button class="chip music-toggle"></button>
-          <button class="chip shake-toggle"></button>
+        <button class="chip shake-toggle"></button>
+        <button class="chip cutin-toggle" hidden></button>
       </div>
       <div class="btn-row">
         <button class="btn primary resume-btn">수업 복귀</button>
@@ -280,6 +281,10 @@ function syncToggles() {
     b.textContent = `음악 ${isMusicOn() ? 'ON' : 'OFF'}`;
     b.classList.toggle('off', !isMusicOn());
   }
+  for (const b of $$('.cutin-toggle')) {
+    b.textContent = `졸업 선언 컷인 매번 ${game.gradCutinAlways ? 'ON' : 'OFF'}`;
+    b.classList.toggle('off', !game.gradCutinAlways);
+  }
 }
 for (const b of $$('.sfx-toggle')) b.addEventListener('click', () => (setSfx(!isSfxOn()), syncToggles(), sfx.click()));
 for (const b of $$('.music-toggle')) b.addEventListener('click', () => (setMusic(!isMusicOn()), syncToggles()));
@@ -287,6 +292,15 @@ for (const b of $$('.shake-toggle')) {
   b.addEventListener('click', () => {
     game.shakeOn = !game.shakeOn;
     localStorage.setItem('vs-shake', game.shakeOn ? '1' : '0');
+    syncToggles();
+    sfx.click();
+  });
+}
+// 5콤보를 얻은 판에만 쉬는 시간에 보이는 설정: 졸업 선언 컷인을 매번 볼지 (기본은 판마다 처음 한 번)
+for (const b of $$('.cutin-toggle')) {
+  b.addEventListener('click', () => {
+    game.gradCutinAlways = !game.gradCutinAlways;
+    localStorage.setItem('vs-gradcut', game.gradCutinAlways ? '1' : '0');
     syncToggles();
     sfx.click();
   });
@@ -689,6 +703,7 @@ function togglePause(force?: boolean) {
   game.setPaused(next);
   show(next ? 'pause' : null);
   $('.quit-btn').textContent = game.cleared ? '하교하기 (결과 보기)' : '조퇴하기';
+  $('.cutin-toggle').hidden = !lastHud?.trophyCombos.includes('graduate');
   if (next && lastHud) {
     $('.pause-weapons').innerHTML = weaponSlots(lastHud);
     $('.pause-passives').innerHTML = passiveSlots(lastHud);

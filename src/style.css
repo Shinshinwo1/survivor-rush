@@ -484,6 +484,12 @@ kbd {
   text-decoration: line-through;
 }
 
+.chip.cutin-toggle:not(.off) {
+  border-color: #c88a10;
+  background: #fff1b8;
+  box-shadow: 0 0 10px rgba(255, 200, 60, 0.6);
+}
+
 .toggles {
   display: flex;
   flex-wrap: wrap;
