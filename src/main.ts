@@ -756,9 +756,26 @@ const relicSlots = (h: HudState) =>
     h.relics.length + h.trophies.length,
   );
 
+// ---------- popup input guard ----------
+// 레벨업 · 족보 창은 뜨고 0.5초 동안 입력을 받지 않는다. 이동하려고 화면을 톡톡 치던 손가락,
+// 앞 창을 닫던 연타, 캐릭터 카드 더블 탭이 방금 뜬 창을 보지도 못한 채 눌러 버리는(씹히는) 걸 막는다
+const POPUP_ARM_MS = 500;
+let popupAt = 0;
+let pressAt = 0;
+const tracksPress = 'PointerEvent' in window;
+window.addEventListener('pointerdown', () => (pressAt = performance.now()), { capture: true, passive: true });
+const armPopup = () => (popupAt = performance.now());
+function popupArmed(e?: Event) {
+  if (performance.now() - popupAt < POPUP_ARM_MS) return false;
+  // 창이 뜨기 전부터 누르고 있던 손가락이 창 위에서 떨어지며 만든 클릭도 받지 않는다
+  if (tracksPress && e instanceof MouseEvent && e.detail > 0 && pressAt < popupAt) return false;
+  return true;
+}
+
 // ---------- level up ----------
 let currentChoices: Choice[] = [];
 game.onLevelUp = (choices) => {
+  armPopup();
   currentChoices = choices;
   const { weapons, passives } = game.build;
   const wrap = $('.choices');
@@ -779,7 +796,7 @@ game.onLevelUp = (choices) => {
         ${pips}
       </span>
       <kbd>${i + 1}</kbd>`;
-    btn.addEventListener('click', () => pick(i));
+    btn.addEventListener('click', (e) => pick(i, e));
     wrap.appendChild(btn);
   });
   const rr = $<HTMLButtonElement>('.reroll-btn');
@@ -800,22 +817,26 @@ game.onLevelUp = (choices) => {
   show('levelup');
 };
 
-function pick(i: number) {
+function pick(i: number, e?: Event) {
   const c = currentChoices[i];
-  if (!c || screens.levelup.hidden) return;
+  if (!c || screens.levelup.hidden || !popupArmed(e)) return;
   sfx.click();
   show(null);
   currentChoices = [];
   game.applyChoice(c);
 }
 
-$('.reroll-btn').addEventListener('click', () => {
+// 다시 고르기도 새 카드가 뜨면 0.5초 기다린다 (연타로 기회 · 용돈이 두 번 나가지 않게)
+function rerollChoices(e?: Event) {
+  if (screens.levelup.hidden || !popupArmed(e)) return;
   sfx.click();
   game.reroll();
-});
+}
+$('.reroll-btn').addEventListener('click', rerollChoices);
 
 // ---------- chest ----------
 game.onChest = (rewards: ChestReward[], title?: string) => {
+  armPopup();
   const evo = rewards.some((r) => r.evo);
   $('.chest-screen .eyebrow').textContent = title ? 'SECRET BOSS LOOT' : 'SECRET NOTES';
   $('.chest-title').textContent = title ?? (evo ? '필기구 각성!' : rewards.length > 1 ? '전설의 족보' : '족보 획득');
@@ -842,8 +863,8 @@ function markMoreRewards() {
 }
 $('.rewards').addEventListener('scroll', markMoreRewards, { passive: true });
 
-function closeChest() {
-  if (screens.chest.hidden) return;
+function closeChest(e?: Event) {
+  if (screens.chest.hidden || !popupArmed(e)) return;
   sfx.click();
   show(null);
   game.closeChest();
@@ -1008,7 +1029,7 @@ function pollPad() {
       if (hit(0)) pick(0);
       else if (hit(1)) pick(1);
       else if (hit(2)) pick(2);
-      else if (hit(3)) game.reroll();
+      else if (hit(3)) rerollChoices();
     } else if (!screens.chest.hidden) {
       if (hit(0)) closeChest();
     } else if (game.running && hit(9)) {
@@ -1030,15 +1051,17 @@ requestAnimationFrame(pollPad);
 
 // ---------- keyboard ----------
 window.addEventListener('keydown', (e) => {
+  // 꾹 누른 키의 반복 입력은 다음 창까지 넘어가지 않게 버린다
   if (!screens.levelup.hidden) {
+    if (e.repeat) return;
     if (['1', '2', '3', '4'].includes(e.key)) pick(Number(e.key) - 1);
-    if (e.key.toLowerCase() === 'r' || e.key === 'ㄱ') game.reroll();
+    if (e.key.toLowerCase() === 'r' || e.key === 'ㄱ') rerollChoices();
     return;
   }
   if (!screens.chest.hidden) {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      closeChest();
+      if (!e.repeat) closeChest();
     }
     return;
   }

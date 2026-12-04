@@ -3422,6 +3422,9 @@ export class Game {
         pk.y += (dy / d) * step;
       }
       if (d < p.r + 10) {
+        // 족보 · 전리품 창은 한 번에 하나씩: 이번 프레임에 이미 창이 떴으면(겹쳐 떨어진 족보 등)
+        // 바닥에 그대로 두고, 창을 닫은 뒤 다음 프레임에 줍는다. 같이 주우면 앞 창이 뒤 창에 덮여 사라진다
+        if (this.paused && (pk.kind === 'chest' || pk.kind === 'trophy')) continue;
         pk.taken = true;
         this.collect(pk);
       }
