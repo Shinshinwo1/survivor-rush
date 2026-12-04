@@ -386,6 +386,8 @@ interface Banner {
 }
 
 export const VICTORY_TIME = 600;
+// 보충수업에서 적 공격력은 10분 직전보다 최대 1.4배까지만 오른다 (잔몹 · 보스 공통)
+const OT_DMG_CAP = 1.4;
 const MAX_ENEMIES = 460;
 const MAX_ENEMIES_OVERTIME = 500;
 const CELL = 64;
@@ -1241,9 +1243,13 @@ export class Game {
   private get otHp() {
     return this.time >= VICTORY_TIME ? 1.4 * Math.pow(1.25, this.overMinutes) : 1;
   }
-  // 보충수업 공격력 (잔몹 · 보스 공통): 10분에 1.2배로 뛰고, 이후 분마다 1.15배씩
+  // 보충수업 공격력 (잔몹 · 보스 공통): 10분에 1.2배로 뛰고 분마다 1.15배씩 오르되, 10분 직전보다 최대 40%까지만
   private get otDmg() {
-    return this.time >= VICTORY_TIME ? 1.2 * Math.pow(1.15, this.overMinutes) : 1;
+    return this.time >= VICTORY_TIME ? Math.min(OT_DMG_CAP, 1.2 * Math.pow(1.15, this.overMinutes)) : 1;
+  }
+  // 공격력이 시간에 따라 오르는 몫은 10분에서 멈춘다 (보충수업에서는 otDmg만 오른다)
+  private get dmgTime() {
+    return Math.min(this.time, VICTORY_TIME);
   }
   private get otSpeed() {
     return this.time >= VICTORY_TIME ? Math.min(1.6, 1.1 + 0.05 * this.overMinutes) : 1;
@@ -1373,7 +1379,7 @@ export class Game {
       hp,
       maxHp: hp,
       speed: def.speed * (0.9 + Math.random() * 0.2) * (kind === 'reaper' ? 1 : this.otSpeed),
-      dmg: def.dmg * (1 + this.time / 220) * this.otDmg * (kind === 'reaper' ? 1 : this.earlyEase),
+      dmg: def.dmg * (1 + this.dmgTime / 220) * this.otDmg * (kind === 'reaper' ? 1 : this.earlyEase),
       xp: def.xp,
       flash: 0,
       kx: 0,
@@ -1555,7 +1561,7 @@ export class Game {
         if (e.shoot <= 0 && d < 460) {
           e.shoot = 2.6;
           const sp = 170;
-          this.enemyShots.push({ x: e.x, y: e.y - 8, vx: (dx / d) * sp, vy: (dy / d) * sp, r: 7, dmg: 7 * (1 + this.time / 400) * this.otDmg, life: 4, look: 'chalk' });
+          this.enemyShots.push({ x: e.x, y: e.y - 8, vx: (dx / d) * sp, vy: (dy / d) * sp, r: 7, dmg: 7 * (1 + this.dmgTime / 400) * this.otDmg, life: 4, look: 'chalk' });
         }
       }
       if (e.kind === 'knight') {
@@ -1634,7 +1640,7 @@ export class Game {
 
   // ---------- boss skills ----------
   private bossDmg(base: number) {
-    return base * (1 + this.time / 240) * this.otDmg;
+    return base * (1 + this.dmgTime / 240) * this.otDmg;
   }
 
   private shot(x: number, y: number, a: number, sp: number, dmg: number, look: ShotLook, r = 7, life = 4.5) {
