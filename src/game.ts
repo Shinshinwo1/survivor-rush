@@ -1,8 +1,9 @@
 import { setIntensity, sfx } from './audio';
-import { gradCap, heroSprite, iconCanvas, sprites, type Sprite } from './sprites';
+import { gradCap, hatCanvas, hatOffset, heroSprite, iconCanvas, sprites, type Sprite } from './sprites';
 import {
   LIMIT_BONUS,
   PASSIVES,
+  SNACKS,
   RELICS,
   SYNERGIES,
   TROPHIES,
@@ -29,6 +30,7 @@ import {
   type MetaId,
   type PassiveId,
   type RelicId,
+  type SnackId,
   type TrophyId,
   type WeaponId,
 } from './upgrades';
@@ -376,6 +378,8 @@ export interface RunConfig {
   character: CharacterDef;
   meta: Record<MetaId, number>;
   tutorial?: boolean;
+  snacks?: SnackId[]; // 매점에서 챙겨 온 간식 (이번 판에만)
+  hat?: string | null; // 꾸미기 모자
 }
 
 interface Banner {
@@ -386,6 +390,8 @@ interface Banner {
 }
 
 export const VICTORY_TIME = 600;
+// 다시 고르기를 다 쓴 뒤 용돈으로 살 때의 값 (살 때마다 이만큼 오른다)
+const REROLL_GOLD = 30;
 // 보충수업에서 적 공격력은 10분 직전보다 최대 1.4배까지만 오른다 (잔몹 · 보스 공통)
 const OT_DMG_CAP = 1.4;
 const MAX_ENEMIES = 460;
@@ -664,6 +670,8 @@ export class Game {
   gradCutinAlways = localStorage.getItem('vs-gradcut') === '1';
   private revives = 0;
   rerolls = 0;
+  // 다시 고르기를 다 쓰면 이번 판 용돈으로 산다 (30원, 60원, 90원 …)
+  private paidRerolls = 0;
   private currentChoices: Choice[] = [];
 
   running = false;
@@ -801,8 +809,14 @@ export class Game {
     this.warnPulse = 0;
     this.bossWarned = 0;
     this.secretWarnedAt = 0;
-    this.revives = cfg.meta.revive;
+    this.revives = cfg.meta.revive + (this.snack('charm') ? 1 : 0);
     this.rerolls = 2 + cfg.meta.reroll;
+    this.paidRerolls = 0;
+    // 얇은 참고서: 레벨 2로 시작해서 첫 프레임에 바로 레벨업 선택지가 뜬다
+    if (this.snack('book')) {
+      this.level = 2;
+      this.pendingLevelUps = 1;
+    }
     this.bannerQueue = [];
     this.banner = { text: '시험을 격파하라!', sub: '방학까지 10분 · 중간고사 · 기말고사 · 수능', life: 2.8, color: '#ffe46a' };
     if (cfg.tutorial) {
@@ -810,6 +824,9 @@ export class Game {
         { text: '이동만 하면 돼요', sub: '공격은 자동 · WASD / 방향키 / 화면 드래그 / 게임패드', life: 3.2, color: '#d8f04a' },
         { text: '별 스티커를 모아 레벨업', sub: '레벨업마다 필기구와 소지품을 골라 강해지세요', life: 3.2, color: '#8ad0ff' },
       );
+    }
+    if (cfg.snacks?.length) {
+      this.bannerQueue.push({ text: '매점 간식 챙김', sub: cfg.snacks.map((id) => SNACKS[id].name).join(' · '), life: 2.4, color: '#ffd04a' });
     }
     this.running = true;
     this.paused = false;
@@ -846,9 +863,24 @@ export class Game {
     else this.paused = false;
   }
 
+  get shownGold() {
+    return Math.round(this.gold * this.goldMult);
+  }
+  get rerollCost() {
+    return REROLL_GOLD * (this.paidRerolls + 1);
+  }
+
   reroll() {
-    if (this.rerolls <= 0 || this.pendingLevelUps <= 0) return;
-    this.rerolls--;
+    if (this.pendingLevelUps <= 0) return;
+    if (this.rerolls > 0) this.rerolls--;
+    else {
+      const cost = this.rerollCost;
+      if (this.shownGold < cost) return;
+      this.gold = Math.max(0, this.gold - cost / this.goldMult);
+      this.paidRerolls++;
+      sfx.buy();
+      this.emitHud();
+    }
     this.currentChoices = rollChoices(this.weapons, this.passives, this.relics, this.limits, this.trait('mage') ? 4 : 3);
     this.onLevelUp(this.currentChoices);
   }
@@ -918,6 +950,9 @@ export class Game {
   private meta(id: MetaId) {
     return this.cfg?.meta[id] ?? 0;
   }
+  private snack(id: SnackId) {
+    return this.cfg?.snacks?.includes(id) ?? false;
+  }
   private get ch() {
     return this.cfg!.character;
   }
@@ -925,7 +960,7 @@ export class Game {
     return this.cfg?.character.id === id;
   }
   private maxHpFor(vit: number) {
-    return 120 + this.ch.maxHp + this.meta('hp') * 10 + 20 * vit;
+    return 120 + this.ch.maxHp + this.meta('hp') * 10 + 20 * vit + (this.snack('gimbap') ? 25 : 0);
   }
   private refreshMaxHp(heal: number) {
     this.player.maxHp = this.maxHpFor(this.pl('vitality'));
@@ -943,37 +978,38 @@ export class Game {
     return (
       (1 + 0.1 * this.pl('might')) *
       (1 + 0.05 * this.meta('might')) *
+      (this.snack('choco') ? 1.08 : 1) *
       this.ch.might *
       (1 + gritStats(this.tl('grit')).might) *
       (this.trophyCombos.has('graduate') ? 1.25 : 1)
     );
   }
   private get cdMult() {
-    return (1 - 0.08 * this.pl('haste')) * this.ch.cd * (this.relics.has('hourglass') ? 0.85 : 1);
+    return (1 - 0.08 * this.pl('haste')) * (1 - 0.03 * this.meta('haste')) * this.ch.cd * (this.relics.has('hourglass') ? 0.85 : 1);
   }
   private get areaMult() {
-    return (1 + 0.1 * this.pl('area')) * (this.relics.has('compass') ? 1.2 : 1) * (this.relics.has('eclipse') ? 1.1 : 1) * (this.trait('bomber') ? 1.1 : 1);
+    return (1 + 0.1 * this.pl('area')) * (1 + 0.04 * this.meta('area')) * (this.relics.has('compass') ? 1.2 : 1) * (this.relics.has('eclipse') ? 1.1 : 1) * (this.trait('bomber') ? 1.1 : 1);
   }
   private get moveSpeed() {
-    return 165 * (1 + 0.1 * this.pl('speed')) * (1 + 0.04 * this.meta('speed')) * this.ch.speed * (this.relics.has('gale') ? 1.15 : 1) * (this.relics.has('gambler') ? 1.1 : 1);
+    return 165 * (1 + 0.1 * this.pl('speed')) * (1 + 0.04 * this.meta('speed')) * (this.snack('energy') ? 1.08 : 1) * this.ch.speed * (this.relics.has('gale') ? 1.15 : 1) * (this.relics.has('gambler') ? 1.1 : 1);
   }
   private get magnet() {
     return 70 * (1 + 0.3 * this.pl('magnet')) * (1 + 0.15 * this.meta('magnet')) * (this.relics.has('compass') ? 2 : 1) * (this.trait('lampkeeper') ? 1.2 : 1);
   }
   private get armor() {
-    return this.pl('armor') + this.ch.armor + (this.relics.has('gale') ? 2 : 0);
+    return this.pl('armor') + this.ch.armor + this.meta('armor') + (this.relics.has('gale') ? 2 : 0);
   }
   private get regen() {
-    return 0.4 * this.pl('regen') + (this.relics.has('phoenix') ? 2 : 0);
+    return 0.4 * this.pl('regen') + 0.2 * this.meta('regen') + (this.relics.has('phoenix') ? 2 : 0);
   }
   private get amount() {
     return this.pl('amount') + (this.relics.has('hourglass') ? 1 : 0);
   }
   private get critChance() {
-    return 0.08 + 0.04 * this.pl('luck') + (this.relics.has('berserk') ? 0.1 : 0) + (this.relics.has('gambler') ? 0.08 : 0) + omrStats(this.tl('omr')).crit + (this.trophyCombos.has('perfect') ? 0.1 : 0);
+    return 0.08 + 0.04 * this.pl('luck') + 0.02 * this.meta('crit') + (this.relics.has('berserk') ? 0.1 : 0) + (this.relics.has('gambler') ? 0.08 : 0) + omrStats(this.tl('omr')).crit + (this.trophyCombos.has('perfect') ? 0.1 : 0);
   }
   private get durMult() {
-    return (1 + 0.12 * this.pl('duration')) * (this.relics.has('eclipse') ? 1.3 : 1);
+    return (1 + 0.12 * this.pl('duration')) * (1 + 0.05 * this.meta('duration')) * (this.relics.has('eclipse') ? 1.3 : 1);
   }
   private get xpMult() {
     return (1 + 0.08 * this.pl('wisdom') + 0.08 * this.meta('growth')) * (this.relics.has('sage') ? 1.25 : 1) * (this.trait('lampkeeper') ? 1.15 : 1);
@@ -1327,7 +1363,7 @@ export class Game {
       xpNeed: xpForLevel(this.level),
       time: this.time,
       kills: this.kills,
-      gold: Math.round(this.gold * this.goldMult),
+      gold: this.shownGold,
       boss: boss ? boss.hp / boss.maxHp : -1,
       weapons: [...this.weapons.entries()].map(([id, lv]) => [id, lv, this.evolved.has(id), this.limits.get(id) ?? 0]),
       passives: [...this.passives.entries()],
@@ -3920,9 +3956,12 @@ export class Game {
     ctx.drawImage(p.hurt > 0.15 ? spr.white[frame] : spr.frames[frame], -spr.w / 2, -spr.h);
     if (this.weapons.has('aura')) this.drawHeadphones(spr);
     if (this.grad.capOn) {
-      // 5콤보: 금테 두른 학사모
+      // 5콤보: 금테 두른 학사모 (꾸미기 모자 대신 쓴다)
       const cap = gradCap();
       ctx.drawImage(cap, -cap.width / 2, -spr.h + 3 + CAP_OY);
+    } else if (this.cfg?.hat) {
+      const hat = hatCanvas(this.cfg.hat);
+      if (hat) ctx.drawImage(hat, -hat.width / 2, -spr.h + 3 + hatOffset(this.cfg.hat));
     }
     ctx.restore();
     ctx.globalAlpha = 1;

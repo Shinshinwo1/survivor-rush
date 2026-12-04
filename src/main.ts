@@ -5,6 +5,9 @@ import { BOSS_NAMES, BOSS_TIMES, Game, VICTORY_TIME, type ChestReward, type HudS
 import { bossPortrait, heroPortrait, heroSprite, iconUrl } from './sprites';
 import {
   CHARACTERS,
+  HATS,
+  SNACKS,
+  SNACK_STOCK,
   LIMIT_BONUS,
   LIMIT_DESC,
   LIMIT_MAX,
@@ -23,8 +26,10 @@ import {
   metaCost,
   type CharacterDef,
   type Choice,
+  type HatId,
   type MetaId,
   type RelicId,
+  type SnackId,
   type WeaponId,
 } from './upgrades';
 
@@ -43,6 +48,9 @@ interface Save {
   achievements: string[];
   played: string[];
   discovered: { secrets: string[]; combos: string[] };
+  snacks: Record<SnackId, number>; // 매점에서 사 둔 간식 개수
+  hats: HatId[]; // 산 모자
+  hat: HatId | null; // 쓰고 있는 모자
 }
 
 function loadSave(): Save {
@@ -55,11 +63,23 @@ function loadSave(): Save {
     achievements: [],
     played: [],
     discovered: { secrets: [], combos: [] },
+    snacks: Object.fromEntries(Object.keys(SNACKS).map((k) => [k, 0])) as Record<SnackId, number>,
+    hats: [],
+    hat: null,
   };
   try {
     const raw = JSON.parse(localStorage.getItem('vs-save') ?? 'null');
     if (!raw) return empty;
-    return { ...empty, ...raw, meta: { ...empty.meta, ...raw.meta }, discovered: { ...empty.discovered, ...raw.discovered } };
+    const s: Save = {
+      ...empty,
+      ...raw,
+      meta: { ...empty.meta, ...raw.meta },
+      discovered: { ...empty.discovered, ...raw.discovered },
+      snacks: { ...empty.snacks, ...raw.snacks },
+    };
+    s.hats = (Array.isArray(s.hats) ? s.hats : []).filter((id) => id in HATS);
+    if (!s.hat || !s.hats.includes(s.hat)) s.hat = null;
+    return s;
   } catch {
     return empty;
   }
@@ -102,7 +122,7 @@ app.innerHTML = `
       </div>
       <div class="menu">
         <button class="btn primary big start-btn">등교하기</button>
-        <button class="btn shop-btn"><img src="${iconUrl('gold')}" alt="" />학원 등록 <b class="title-gold"></b></button>
+        <button class="btn shop-btn"><img src="${iconUrl('gold')}" alt="" />매점 · 학원 <b class="title-gold"></b></button>
         <div class="menu-row">
           <button class="btn book-btn"><img src="${iconUrl('synergy')}" alt="" />콤보 노트</button>
           <button class="btn record-btn"><img src="${iconUrl('wisdom')}" alt="" />생활기록부 <b class="record-count"></b></button>
@@ -122,6 +142,7 @@ app.innerHTML = `
     <div class="panel wide">
       <p class="eyebrow">CHOOSE YOUR STUDENT</p>
       <h2>오늘의 주인공은?</h2>
+      <p class="bag-line" hidden></p>
       <div class="heroes"></div>
       <button class="btn ghost back-btn">돌아가기</button>
     </div>
@@ -129,9 +150,15 @@ app.innerHTML = `
 
   <section class="screen shop-screen" hidden>
     <div class="panel wide">
-      <p class="eyebrow">AFTER-SCHOOL ACADEMY</p>
-      <h2>학원 등록</h2>
+      <p class="eyebrow">AFTER SCHOOL</p>
+      <h2>방과후</h2>
       <p class="wallet"><img src="${iconUrl('gold')}" alt="" /><b class="shop-gold">0</b></p>
+      <div class="shop-tabs">
+        <button class="shop-tab" data-tab="meta"><img src="${iconUrl('might')}" alt="" />학원 등록</button>
+        <button class="shop-tab" data-tab="snack"><img src="${iconUrl('snack-gimbap')}" alt="" />매점</button>
+        <button class="shop-tab" data-tab="hat"><img src="${iconUrl('hat-shop')}" alt="" />꾸미기</button>
+      </div>
+      <p class="shop-note"></p>
       <div class="shop-grid"></div>
       <button class="btn ghost back-btn">돌아가기</button>
     </div>
@@ -163,7 +190,7 @@ app.innerHTML = `
       <div class="choices"></div>
       <div class="levelup-build"></div>
       <div class="levelup-foot">
-        <button class="btn ghost small reroll-btn"></button>
+        <span class="rr-group"><button class="btn ghost small reroll-btn"></button><span class="rr-wallet" hidden></span></span>
         <span class="hint"><kbd>1</kbd>~<kbd>4</kbd> 선택 · <kbd>R</kbd> 다시 고르기</span>
       </div>
     </div>
@@ -374,7 +401,14 @@ function heroStats(c: CharacterDef) {
   return rows.map(([k, v]) => `<span class="stat"><em>${k}</em><i><b style="width:${Math.round(v * 100)}%"></b></i></span>`).join('');
 }
 
+// 이번 판에 먹을 간식 (사 둔 종류마다 1개)
+const packedSnacks = () => (Object.keys(SNACKS) as SnackId[]).filter((id) => save.snacks[id] > 0);
+
 function renderHeroes() {
+  const bag = $('.bag-line');
+  const snacks = packedSnacks();
+  bag.hidden = snacks.length === 0;
+  bag.innerHTML = snacks.length ? `<b>가방에 챙긴 간식</b>${snacks.map((id) => `<span>${ico(SNACKS[id].icon)}${SNACKS[id].name}</span>`).join('')}` : '';
   const wrap = $('.heroes');
   wrap.innerHTML = '';
   CHARACTERS.forEach((c, i) => {
@@ -384,7 +418,7 @@ function renderHeroes() {
     btn.style.animationDelay = `${i * 70}ms`;
     const w = WEAPONS[c.weapon];
     btn.innerHTML = `
-      <div class="hero-portrait"><img src="${heroPortrait(c.palette)}" alt="" /></div>
+      <div class="hero-portrait"><img src="${heroPortrait(c.palette, save.hat)}" alt="" /></div>
       <div class="hero-body">
         <span class="hero-title">${c.title}</span>
         <strong>${c.name}</strong>
@@ -398,11 +432,47 @@ function renderHeroes() {
   });
 }
 
-// ---------- shop ----------
+// ---------- shop (방과후: 학원 등록 · 매점 · 꾸미기) ----------
+type ShopTab = 'meta' | 'snack' | 'hat';
+let shopTab: ShopTab = 'meta';
+const SHOP_NOTES: Record<ShopTab, string> = {
+  meta: '한 번 등록하면 모든 판에 계속 적용돼요',
+  snack: `등교할 때 종류마다 1개씩 자동으로 챙겨 먹어요 · 효과는 그 판에만 · 종류마다 ${SNACK_STOCK}개까지`,
+  hat: '한 번 사면 계속 쓸 수 있어요 · 하나만 쓸 수 있고 능력치는 없어요',
+};
+for (const b of $$<HTMLButtonElement>('.shop-tab')) {
+  b.addEventListener('click', () => {
+    if (shopTab === b.dataset.tab) return;
+    shopTab = b.dataset.tab as ShopTab;
+    sfx.click();
+    renderShop();
+  });
+}
+
+function buyCard(icon: string, name: string, desc: string, extra: string, button: string, disabled: boolean, cls = '') {
+  const card = document.createElement('div');
+  card.className = `shop-card ${cls}`;
+  card.innerHTML = `
+      ${icon}
+      <div class="shop-body">
+        <strong>${name}</strong>
+        <span>${desc}</span>
+        ${extra}
+      </div>
+      <button class="btn small buy" ${disabled ? 'disabled' : ''}>${button}</button>`;
+  return card;
+}
+const goldTag = (n: number) => `<img src="${iconUrl('gold')}" alt="" />${n}`;
+
 function renderShop() {
   $('.shop-gold').textContent = save.gold.toLocaleString();
+  for (const b of $$<HTMLButtonElement>('.shop-tab')) b.classList.toggle('on', b.dataset.tab === shopTab);
+  $('.shop-note').textContent = SHOP_NOTES[shopTab];
   const grid = $('.shop-grid');
   grid.innerHTML = '';
+  grid.dataset.tab = shopTab;
+  if (shopTab === 'snack') return renderSnackShop(grid);
+  if (shopTab === 'hat') return renderHatShop(grid);
   for (const id of Object.keys(META) as MetaId[]) {
     const def = META[id];
     const lv = save.meta[id];
@@ -424,6 +494,53 @@ function renderShop() {
       save.meta[id]++;
       persist();
       sfx.buy();
+      renderShop();
+    });
+    grid.appendChild(card);
+  }
+}
+
+function renderSnackShop(grid: HTMLElement) {
+  for (const id of Object.keys(SNACKS) as SnackId[]) {
+    const def = SNACKS[id];
+    const have = save.snacks[id];
+    const full = have >= SNACK_STOCK;
+    const stock = `<div class="pips stock">${Array.from({ length: SNACK_STOCK }, (_, i) => `<i class="${i < have ? 'on' : ''}"></i>`).join('')}<em>가방 ${have}/${SNACK_STOCK}</em></div>`;
+    const card = buyCard(`<img class="shop-icon" src="${iconUrl(def.icon)}" alt="" />`, def.name, def.desc, stock, full ? '가방 가득' : goldTag(def.cost), full || save.gold < def.cost);
+    card.querySelector('button')!.addEventListener('click', () => {
+      if (save.snacks[id] >= SNACK_STOCK || save.gold < def.cost) return;
+      save.gold -= def.cost;
+      save.snacks[id]++;
+      persist();
+      sfx.buy();
+      renderShop();
+    });
+    grid.appendChild(card);
+  }
+}
+
+function renderHatShop(grid: HTMLElement) {
+  const ch = CHARACTERS.find((c) => c.id === save.lastChar) ?? CHARACTERS[0];
+  for (const id of Object.keys(HATS) as HatId[]) {
+    const def = HATS[id];
+    const owned = save.hats.includes(id);
+    const worn = save.hat === id;
+    const pic = `<span class="hat-portrait"><img src="${heroPortrait(ch.palette, id)}" alt="" /></span>`;
+    const tag = worn ? '<em class="worn-tag">쓰는 중</em>' : '';
+    const label = worn ? '벗기' : owned ? '쓰기' : goldTag(def.cost);
+    const card = buyCard(pic, def.name, def.desc, tag, label, !owned && save.gold < def.cost, `hat${worn ? ' worn' : ''}`);
+    card.querySelector('button')!.addEventListener('click', () => {
+      if (worn) save.hat = null;
+      else if (owned) save.hat = id;
+      else {
+        if (save.gold < def.cost) return;
+        save.gold -= def.cost;
+        save.hats.push(id);
+        save.hat = id; // 사면 바로 쓴다
+      }
+      persist();
+      if (owned) sfx.click();
+      else sfx.buy();
       renderShop();
     });
     grid.appendChild(card);
@@ -520,16 +637,20 @@ function secretBook() {
 }
 
 // ---------- run ----------
+let runSnacks: SnackId[] = [];
 function startRun(c: CharacterDef) {
   currentChar = c;
   save.lastChar = c.id;
   if (!save.played.includes(c.id)) save.played.push(c.id);
+  // 매점 간식: 사 둔 종류마다 하나씩 먹고 간다
+  runSnacks = packedSnacks();
+  for (const id of runSnacks) save.snacks[id]--;
   persist();
   sfx.click();
   show(null);
   hud.hidden = false;
   lastHudKey = '';
-  game.start({ character: c, meta: { ...save.meta }, tutorial: save.runs === 0 });
+  game.start({ character: c, meta: { ...save.meta }, tutorial: save.runs === 0, snacks: runSnacks, hat: save.hat });
   save.runs++;
   persist();
   startMusic();
@@ -648,8 +769,19 @@ game.onLevelUp = (choices) => {
     wrap.appendChild(btn);
   });
   const rr = $<HTMLButtonElement>('.reroll-btn');
-  rr.innerHTML = `<img src="${iconUrl('reroll')}" alt="" />다시 고르기 ${game.rerolls}`;
-  rr.disabled = game.rerolls <= 0;
+  const wallet = $('.rr-wallet');
+  if (game.rerolls > 0) {
+    rr.innerHTML = `<img src="${iconUrl('reroll')}" alt="" />다시 고르기 ${game.rerolls}`;
+    rr.disabled = false;
+    wallet.hidden = true;
+  } else {
+    // 공짜 기회를 다 쓰면 이번 판 용돈으로 (30원부터, 쓸 때마다 30원씩 오른다)
+    const cost = game.rerollCost;
+    rr.innerHTML = `<img src="${iconUrl('reroll')}" alt="" />다시 고르기 <b class="rr-cost">${goldTag(cost)}</b>`;
+    rr.disabled = game.shownGold < cost;
+    wallet.hidden = false;
+    wallet.innerHTML = `용돈 ${goldTag(game.shownGold)}`;
+  }
   if (lastHud) $('.levelup-build').innerHTML = `<div class="slots">${weaponSlots(lastHud)}</div><div class="slots">${passiveSlots(lastHud)}</div>`;
   show('levelup');
 };
@@ -730,7 +862,10 @@ function togglePause(force?: boolean) {
         : `<li style="--c:#b06aff">${ico('trophy-combo')}<span><strong>전리품 조합 · ${c.name}</strong><small>${c.desc}</small></span></li>`,
     );
     const all = [...trophyCombos, ...trophies, ...syns, ...relics, ...limits];
-    $('.pause-combos').innerHTML = all.length ? `<h3>콤보 · 꿀템 · 전리품</h3><ul class="combo-list">${all.join('')}</ul>` : '';
+    const snacks = runSnacks.map((id) => `<li class="snack" style="--c:#e8a020">${ico(SNACKS[id].icon)}<span><strong>${SNACKS[id].name}</strong><small>${SNACKS[id].desc}</small></span></li>`);
+    $('.pause-combos').innerHTML =
+      (all.length ? `<h3>콤보 · 꿀템 · 전리품</h3><ul class="combo-list">${all.join('')}</ul>` : '') +
+      (snacks.length ? `<h3>챙겨 온 간식</h3><ul class="combo-list">${snacks.join('')}</ul>` : '');
     $('.stat-list').innerHTML = game.stats.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
   }
 }

@@ -834,6 +834,32 @@ const ICONS: Record<string, { rows: string[]; pal: Palette }> = {
   'relic-eclipse': relic('#fff0c0', '#d8a860', '#7a5420'),
   'relic-sage': relic('#d8ffe4', '#4ab87a', '#1a6a3a'),
   'relic-gambler': relic('#fff8c0', '#ffd23f', '#a87a10'),
+  // ---- 꾸미기 탭 ----
+  'hat-shop': {
+    rows: ['....CCCCC....', '...CCCcCCC...', '..CCCWWWCCC..', '..CCCCCCCCC..', '..BBBBBBBBBB.'],
+    pal: { C: '#e8383f', c: '#ff7a6a', W: '#ffffff', B: '#a82030' },
+  },
+  // ---- 매점 간식 ----
+  'snack-gimbap': {
+    rows: ['....WW....', '...WWWW...', '..WWwWWW..', '..WWWWWW..', '.WWWWWWwW.', '.WNNYYNNW.', 'WNNNYYNNNW', 'NNNNNNNNNN'],
+    pal: { W: '#fbfaf4', w: '#d8d4c4', N: '#24352a', Y: '#ff5a4a' },
+  },
+  'snack-energy': {
+    rows: ['.ssssss.', 'sSSSSSSs', 'CCCCCCCC', 'CCCCCYCC', 'CCCCYYCC', 'CCCYYCCC', 'CCYYYYCC', 'CCCYYCCC', 'CCYYCCCC', 'CCYCCCCC', 'CCCCCCCC', 'sSSSSSSs'],
+    pal: { s: '#8a90a0', S: '#d8dce8', C: '#3a3a58', Y: '#c8ff3a' },
+  },
+  'snack-choco': {
+    rows: ['.....k...', '....k....', '..bbkbb..', '.bbbbbbb.', 'BBBBBBBBB', 'BWWWWWWWB', 'BWHHWHHWB', 'BWHHHHHWB', 'BWWHHHWWB', 'BWWWHWWWB', 'BWWWWWWWB', 'BBBBBBBBB'],
+    pal: { k: '#ff6a8a', b: '#a8704a', B: '#7a4a2a', W: '#f4ead8', H: '#e8384f' },
+  },
+  'snack-book': {
+    rows: ['OOOOOOOOk', 'OYYYYYYOk', 'OOOOOOOOk', 'OWWWWWWOk', 'OWkkkkWOk', 'OWWWWWWOk', 'OOOOOOOOk', 'PPPPPPPPk', 'wwwwwwwwk', '.kkkkkkkk'],
+    pal: { O: '#e8742a', Y: '#fff0a0', W: '#fff8e8', k: '#8a3a14', P: '#f4f0e0', w: '#c8c0a8' },
+  },
+  'snack-charm': {
+    rows: ['YYYYYYY', 'YRRRRRY', 'YYYRYYY', 'YRRRRRY', 'YYRYRYY', 'YRYRYRY', 'YYRRRYY', 'YYYRYYY', 'YYYYYYY', '..R.R..'],
+    pal: { Y: '#ffe46a', R: '#e8383f' },
+  },
 };
 
 // 꿀템: 리본 달린 메달
@@ -893,6 +919,56 @@ export function gradCap(): HTMLCanvasElement {
   return gradCapCanvas;
 }
 
+// ---------- 꾸미기 모자 ----------
+// 학생 머리 격자(13칸)에 맞춰 그린다. extra = 머리 맨 윗줄보다 위로 올라가는 줄 수
+const HAT_PX: Record<string, { extra: number; rows: string[]; pal: Palette }> = {
+  sprout: {
+    extra: 4,
+    rows: ['...LL...ll...', '..LLLL.llll..', '...LLLsll....', '......s......', '......s......'],
+    pal: { L: '#8ae070', l: '#4ab850', s: '#3a8a3a' },
+  },
+  ribbon: {
+    extra: 1,
+    rows: ['.......PP.PP.', '.......PPkPP.', '.......P.k.P.'],
+    pal: { P: '#ff5a9a', k: '#c8306a' },
+  },
+  cap: {
+    extra: 2,
+    rows: ['....CCCCC....', '...CCCcCCC...', '..CCCWWWCCC..', '..CCCCCCCCC..', '..BBBBBBBBBB.'],
+    pal: { C: '#e8383f', c: '#ff7a6a', W: '#ffffff', B: '#a82030' },
+  },
+  beanie: {
+    extra: 3,
+    rows: ['.....ooo.....', '.....ooo.....', '....NNNNN....', '...NnNnNnN...', '..NnNnNnNnN..', '..kKkKkKkKk..'],
+    pal: { o: '#f4f4f8', N: '#3a8ad8', n: '#2a70c0', k: '#245a98', K: '#5aa0e8' },
+  },
+  cat: {
+    extra: 3,
+    rows: ['..K.......K..', '..KK.....KK..', '..KpK...KpK..', '..KKKdddKKK..'],
+    pal: { K: '#f0a040', p: '#ff9ab8', d: '#3a2a3a' },
+  },
+  crown: {
+    extra: 3,
+    rows: ['...Y..Y..Y...', '...YY.Y.YY...', '...YYYYYYY...', '...YRYBYRY...', '...yyyyyyy...'],
+    pal: { Y: '#ffd23f', y: '#d89a20', R: '#e8383f', B: '#3a8ad8' },
+  },
+};
+const hatCanvases = new Map<string, HTMLCanvasElement>();
+export function hatCanvas(id: string): HTMLCanvasElement | null {
+  const hit = hatCanvases.get(id);
+  if (hit) return hit;
+  const def = HAT_PX[id];
+  if (!def) return null;
+  const c = paint(def.rows, def.pal, 3, 'color');
+  hatCanvases.set(id, c);
+  return c;
+}
+// 모자 그림의 윗변이 머리 맨 윗줄보다 몇 px 위에 오는지 (음수)
+export function hatOffset(id: string): number {
+  const def = HAT_PX[id];
+  return def ? -(def.extra + 1) * 3 : 0;
+}
+
 // 게임 화면(캔버스)에 직접 그리는 아이콘
 const iconCanvases = new Map<string, HTMLCanvasElement>();
 export function iconCanvas(id: string): HTMLCanvasElement | null {
@@ -935,6 +1011,17 @@ export function bossPortrait(tier: number): string {
   return url;
 }
 
-export function heroPortrait(p: HeroPalette): string {
-  return heroSprite(p).frames[0].toDataURL();
+// 모자를 쓰면 위쪽에 여백을 두고 모자까지 그린다 (여백은 모자마다 같아서 학생 크기가 바뀌지 않는다)
+const PORTRAIT_PAD = 12;
+export function heroPortrait(p: HeroPalette, hat?: string | null): string {
+  const f = heroSprite(p).frames[0];
+  const hc = hat ? hatCanvas(hat) : null;
+  if (!hc || !hat) return f.toDataURL();
+  const c = document.createElement('canvas');
+  c.width = f.width;
+  c.height = f.height + PORTRAIT_PAD;
+  const x = c.getContext('2d')!;
+  x.drawImage(f, 0, PORTRAIT_PAD);
+  x.drawImage(hc, Math.round((f.width - hc.width) / 2), PORTRAIT_PAD + 3 + hatOffset(hat));
+  return c.toDataURL();
 }

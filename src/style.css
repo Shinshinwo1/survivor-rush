@@ -788,7 +788,138 @@ h1 span::after {
   height: 16px;
 }
 
-/* ---------- academy (shop) ---------- */
+/* ---------- 방과후 (shop) ---------- */
+.shop-tabs {
+  position: sticky;
+  top: -26px;
+  z-index: 2;
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin: 0 -8px 8px;
+  padding: 6px 8px 8px;
+  background: var(--paper);
+  border-bottom: 3px solid var(--ink);
+}
+
+.shop-tab {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px 6px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--ink-2);
+  background: var(--paper-3);
+  border: 3px solid var(--ink);
+  box-shadow: 0 3px 0 var(--ink);
+  cursor: pointer;
+}
+
+.shop-tab img {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+}
+
+.shop-tab:hover,
+.shop-tab:focus-visible {
+  outline: none;
+  color: var(--ink);
+  background: #fffbe0;
+}
+
+.shop-tab.on {
+  color: #fff;
+  background: var(--blue);
+  text-shadow: 2px 2px 0 var(--ink);
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--ink);
+}
+
+.shop-note {
+  margin: 0 0 10px;
+  font-size: 11px;
+  color: var(--ink-2);
+}
+
+.pips.stock {
+  align-items: center;
+}
+
+.pips.stock i.on {
+  background: #e8a020;
+}
+
+.pips em {
+  margin-left: 4px;
+  font-size: 10px;
+  font-style: normal;
+  color: var(--ink-2);
+}
+
+/* 꾸미기: 모자 쓴 모습을 미리 보여 준다 */
+.hat-portrait {
+  flex: none;
+  width: 56px;
+  height: 58px;
+  display: grid;
+  place-items: start center;
+  overflow: hidden;
+  background: linear-gradient(180deg, #d8e8f8, #b8d0ec);
+  border: 2px solid var(--ink);
+}
+
+.hat-portrait img {
+  width: 54px;
+  margin-top: 2px;
+}
+
+.shop-card.worn {
+  background: #fff6cc;
+  border-color: var(--gold-ink);
+  box-shadow: 3px 3px 0 #e8c060;
+}
+
+.worn-tag {
+  justify-self: start;
+  padding: 1px 6px;
+  font-size: 10px;
+  font-style: normal;
+  color: #fff;
+  background: var(--gold-ink);
+}
+
+/* 고르기 화면: 이번 판에 먹을 간식 */
+.bag-line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 4px 10px;
+  margin: -4px 0 12px;
+  font-size: 11px;
+  color: var(--ink-2);
+}
+
+.bag-line b {
+  font-weight: normal;
+  color: var(--gold-ink);
+}
+
+.bag-line span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.bag-line img {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}
+
 .wallet {
   display: flex;
   justify-content: center;
@@ -993,6 +1124,12 @@ h1 span::after {
   height: 22px;
 }
 
+/* 간식 아이콘은 정사각형이 아니라서 비율을 지킨다 */
+.combo-list li.snack img,
+.shop-grid[data-tab='snack'] .shop-icon {
+  object-fit: contain;
+}
+
 .combo-list li.legend {
   background: linear-gradient(90deg, #ffe7a0, #fff6d8 70%);
   border-left-width: 6px;
@@ -1133,6 +1270,38 @@ h1 span::after {
 .reroll-btn img {
   width: 14px;
   height: 14px;
+}
+
+.rr-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.rr-cost {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-weight: normal;
+  color: var(--gold-ink);
+}
+
+.reroll-btn:disabled .rr-cost {
+  color: inherit;
+}
+
+.rr-cost img,
+.rr-wallet img {
+  width: 12px !important;
+  height: 12px !important;
+}
+
+.rr-wallet {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  color: var(--ink-2);
 }
 
 .hint {
