@@ -834,6 +834,17 @@ const ICONS: Record<string, { rows: string[]; pal: Palette }> = {
   'relic-eclipse': relic('#fff0c0', '#d8a860', '#7a5420'),
   'relic-sage': relic('#d8ffe4', '#4ab87a', '#1a6a3a'),
   'relic-gambler': relic('#fff8c0', '#ffd23f', '#a87a10'),
+  // ---- 학원 ----
+  // 기출 분석반: 동그라미 친 시험지
+  'meta-exam': {
+    rows: ['WWWWWWWf..', 'WkkkkkWff.', 'WWWWWWWWW.', 'WWRRRWWWW.', 'WRWWWRWkW.', 'WRWWWRWWW.', 'WRWWWRWkW.', 'WWRRRWWWW.', 'WWWWWWWWW.', 'WkkkWkkkW.', 'WWWWWWWWW.'],
+    pal: { W: '#fbfaf4', f: '#c8c4b4', k: '#8a8aa0', R: '#e8383f' },
+  },
+  // 선행 학습반: 화살표가 그려진 문제집
+  'meta-prestudy': {
+    rows: ['BBBBBBBBBk', 'BBBBYBBBBk', 'BBBYYYBBBk', 'BBYYYYYBBk', 'BYYYYYYYBk', 'BBBYYYBBBk', 'BBBYYYBBBk', 'BBBBBBBBBk', 'bbbbbbbbbk', 'PPPPPPPPPk', '.kkkkkkkkk'],
+    pal: { B: '#3a7ad8', b: '#2a5aa8', Y: '#ffe46a', P: '#f4f0e0', k: '#1c3a78' },
+  },
   // ---- 꾸미기 탭 ----
   'hat-shop': {
     rows: ['....CCCCC....', '...CCCcCCC...', '..CCCWWWCCC..', '..CCCCCCCCC..', '..BBBBBBBBBB.'],

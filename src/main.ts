@@ -775,7 +775,7 @@ game.onLevelUp = (choices) => {
     rr.disabled = false;
     wallet.hidden = true;
   } else {
-    // 공짜 기회를 다 쓰면 이번 판 용돈으로 (30원부터, 쓸 때마다 30원씩 오른다)
+    // 공짜 기회를 다 쓰면 이번 판 용돈으로 (50원부터, 쓸 때마다 50원씩 오른다)
     const cost = game.rerollCost;
     rr.innerHTML = `<img src="${iconUrl('reroll')}" alt="" />다시 고르기 <b class="rr-cost">${goldTag(cost)}</b>`;
     rr.disabled = game.shownGold < cost;

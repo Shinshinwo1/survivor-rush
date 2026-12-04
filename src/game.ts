@@ -391,9 +391,10 @@ interface Banner {
 
 export const VICTORY_TIME = 600;
 // 다시 고르기를 다 쓴 뒤 용돈으로 살 때의 값 (살 때마다 이만큼 오른다)
-const REROLL_GOLD = 30;
-// 보충수업에서 적 공격력은 10분 직전보다 최대 1.4배까지만 오른다 (잔몹 · 보스 공통)
+const REROLL_GOLD = 50;
+// 보충수업에서 적 공격력은 10분에 1.2배로 뛰고, 15분까지 천천히 올라 1.4배에서 멈춘다 (잔몹 · 보스 공통)
 const OT_DMG_CAP = 1.4;
+const OT_DMG_RAMP = 5; // 1.4배에 닿기까지 걸리는 시간(분)
 const MAX_ENEMIES = 460;
 const MAX_ENEMIES_OVERTIME = 500;
 const CELL = 64;
@@ -670,7 +671,7 @@ export class Game {
   gradCutinAlways = localStorage.getItem('vs-gradcut') === '1';
   private revives = 0;
   rerolls = 0;
-  // 다시 고르기를 다 쓰면 이번 판 용돈으로 산다 (30원, 60원, 90원 …)
+  // 다시 고르기를 다 쓰면 이번 판 용돈으로 산다 (50원, 100원, 150원 …)
   private paidRerolls = 0;
   private currentChoices: Choice[] = [];
 
@@ -759,7 +760,8 @@ export class Game {
     this.particles = [];
     this.decals = [];
     this.fx = [];
-    this.weapons = new Map([[cfg.character.weapon, 1]]);
+    // 선행 학습반: 주무기를 한 단계 올린 채로 시작
+    this.weapons = new Map([[cfg.character.weapon, 1 + this.meta('prestudy')]]);
     this.evolved = new Set();
     this.weaponTimers = new Map();
     this.passives = new Map();
@@ -1279,9 +1281,10 @@ export class Game {
   private get otHp() {
     return this.time >= VICTORY_TIME ? 1.4 * Math.pow(1.25, this.overMinutes) : 1;
   }
-  // 보충수업 공격력 (잔몹 · 보스 공통): 10분에 1.2배로 뛰고 분마다 1.15배씩 오르되, 10분 직전보다 최대 40%까지만
+  // 보충수업 공격력 (잔몹 · 보스 공통): 10분에 1.2배로 뛰고, 15분까지 천천히 올라 1.4배에서 멈춘다
   private get otDmg() {
-    return this.time >= VICTORY_TIME ? Math.min(OT_DMG_CAP, 1.2 * Math.pow(1.15, this.overMinutes)) : 1;
+    if (this.time < VICTORY_TIME) return 1;
+    return 1.2 + (OT_DMG_CAP - 1.2) * Math.min(1, this.overMinutes / OT_DMG_RAMP);
   }
   // 공격력이 시간에 따라 오르는 몫은 10분에서 멈춘다 (보충수업에서는 otDmg만 오른다)
   private get dmgTime() {
@@ -2028,7 +2031,8 @@ export class Game {
       (this.evolved.has('frost') && e.frozen > this.time ? 2 : 1) *
       (this.synergies.has('superconduct') && e.slow > this.time ? 1.5 : 1) *
       (this.trait('frostmage') && (e.slow > this.time || e.frozen > this.time) ? 1.25 : 1) *
-      (this.trait('berserker') && (e.kind === 'golem' || e.kind === 'reaper') ? 1.15 : 1);
+      (this.trait('berserker') && (e.kind === 'golem' || e.kind === 'reaper') ? 1.15 : 1) *
+      (e.kind === 'reaper' ? 1 + 0.05 * this.meta('exam') : 1);
     const aura = this.weapons.get('aura');
     const blessed =
       aura && this.synergies.has('sanctuary') && Math.hypot(e.x - this.player.x, e.y - this.player.y) < this.auraRadius(aura, this.evolved.has('aura')) + e.r ? 1.25 : 1;

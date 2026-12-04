@@ -441,12 +441,14 @@ export type MetaId =
   | 'area'
   | 'duration'
   | 'crit'
+  | 'exam'
   | 'speed'
   | 'magnet'
   | 'growth'
   | 'gold'
   | 'revive'
-  | 'reroll';
+  | 'reroll'
+  | 'prestudy';
 
 export interface MetaDef {
   name: string;
@@ -457,46 +459,49 @@ export interface MetaDef {
 }
 
 export const META: Record<MetaId, MetaDef> = {
-  might: { name: '집중력 특강', icon: 'might', desc: '피해량 +5%', max: 5, base: 120 },
-  hp: { name: '체력 단련반', icon: 'vitality', desc: '최대 체력 +10', max: 5, base: 100 },
-  armor: { name: '호신술 교실', icon: 'armor', desc: '받는 피해 -1', max: 3, base: 160 },
-  regen: { name: '우유 급식 신청', icon: 'regen', desc: '초당 체력 회복 +0.2', max: 3, base: 130 },
-  haste: { name: '시간 관리 특강', icon: 'haste', desc: '재사용 대기시간 -3%', max: 3, base: 180 },
-  area: { name: '마인드맵 특강', icon: 'area', desc: '공격 범위 +4%', max: 3, base: 160 },
-  duration: { name: '복습 노트 특강', icon: 'duration', desc: '지속시간 +5%', max: 3, base: 140 },
-  crit: { name: '눈치 특강', icon: 'luck', desc: '치명타 확률 +2%', max: 3, base: 170 },
-  speed: { name: '줄넘기 교실', icon: 'speed', desc: '이동 속도 +4%', max: 3, base: 150 },
-  magnet: { name: '이해력 특강', icon: 'magnet', desc: '획득 범위 +15%', max: 3, base: 100 },
-  growth: { name: '암기법 특강', icon: 'growth', desc: '경험치 획득 +8%', max: 5, base: 140 },
-  gold: { name: '용돈 협상술', icon: 'gold', desc: '용돈 획득 +15%', max: 4, base: 110 },
-  reroll: { name: '찍기 비법', icon: 'reroll', desc: '선택지 다시 고르기 +1회', max: 3, base: 200 },
-  revive: { name: '재시험 신청', icon: 'revive', desc: '쓰러지면 한 번 다시 일어납니다', max: 1, base: 900 },
+  might: { name: '집중력 특강', icon: 'might', desc: '피해량 +5%', max: 6, base: 180 },
+  hp: { name: '체력 단련반', icon: 'vitality', desc: '최대 체력 +10', max: 6, base: 150 },
+  armor: { name: '호신술 교실', icon: 'armor', desc: '받는 피해 -1', max: 3, base: 240 },
+  regen: { name: '우유 급식 신청', icon: 'regen', desc: '초당 체력 회복 +0.2', max: 3, base: 200 },
+  haste: { name: '시간 관리 특강', icon: 'haste', desc: '재사용 대기시간 -3%', max: 3, base: 270 },
+  area: { name: '마인드맵 특강', icon: 'area', desc: '공격 범위 +4%', max: 3, base: 240 },
+  duration: { name: '복습 노트 특강', icon: 'duration', desc: '지속시간 +5%', max: 3, base: 210 },
+  crit: { name: '눈치 특강', icon: 'luck', desc: '치명타 확률 +2%', max: 3, base: 260 },
+  exam: { name: '기출 분석반', icon: 'meta-exam', desc: '시험(보스)에게 주는 피해 +5%', max: 3, base: 250 },
+  speed: { name: '줄넘기 교실', icon: 'speed', desc: '이동 속도 +4%', max: 4, base: 230 },
+  magnet: { name: '이해력 특강', icon: 'magnet', desc: '획득 범위 +15%', max: 4, base: 150 },
+  growth: { name: '암기법 특강', icon: 'growth', desc: '경험치 획득 +8%', max: 6, base: 210 },
+  gold: { name: '용돈 협상술', icon: 'gold', desc: '용돈 획득 +15%', max: 5, base: 170 },
+  reroll: { name: '찍기 비법', icon: 'reroll', desc: '선택지 다시 고르기 +1회', max: 3, base: 300 },
+  prestudy: { name: '선행 학습반', icon: 'meta-prestudy', desc: '주무기를 레벨 2로 시작', max: 1, base: 600 },
+  revive: { name: '재시험 신청', icon: 'revive', desc: '쓰러지면 한 번 다시 일어납니다', max: 1, base: 1400 },
 };
 
+// 레벨마다 기본값의 80%씩 비싸지고, 10원 단위로 맞춘다
 export function metaCost(id: MetaId, level: number) {
-  return Math.round(META[id].base * (1 + level * 0.8));
+  return Math.round((META[id].base * (1 + level * 0.8)) / 10) * 10;
 }
 
 // ---------- 매점: 한 판에만 쓰는 간식. 사 두면 등교할 때 종류마다 하나씩 자동으로 챙겨 먹는다 ----------
 export type SnackId = 'gimbap' | 'energy' | 'choco' | 'book' | 'charm';
 export const SNACK_STOCK = 3;
 export const SNACKS: Record<SnackId, { name: string; icon: string; desc: string; cost: number }> = {
-  gimbap: { name: '삼각김밥', icon: 'snack-gimbap', desc: '이번 판 최대 체력 +25', cost: 60 },
-  energy: { name: '에너지 드링크', icon: 'snack-energy', desc: '이번 판 이동 속도 +8%', cost: 80 },
-  choco: { name: '초코우유', icon: 'snack-choco', desc: '이번 판 피해량 +8%', cost: 100 },
-  book: { name: '얇은 참고서', icon: 'snack-book', desc: '레벨 2로 시작 · 바로 레벨업 1번', cost: 120 },
-  charm: { name: '합격 부적', icon: 'snack-charm', desc: '이번 판 재시험(부활) +1회', cost: 250 },
+  gimbap: { name: '삼각김밥', icon: 'snack-gimbap', desc: '이번 판 최대 체력 +25', cost: 90 },
+  energy: { name: '에너지 드링크', icon: 'snack-energy', desc: '이번 판 이동 속도 +8%', cost: 120 },
+  choco: { name: '초코우유', icon: 'snack-choco', desc: '이번 판 피해량 +8%', cost: 150 },
+  book: { name: '얇은 참고서', icon: 'snack-book', desc: '레벨 2로 시작 · 바로 레벨업 1번', cost: 180 },
+  charm: { name: '합격 부적', icon: 'snack-charm', desc: '이번 판 재시험(부활) +1회', cost: 400 },
 };
 
 // ---------- 꾸미기: 한 번 사면 계속 쓰는 모자 (능력치 없음) ----------
 export type HatId = 'sprout' | 'ribbon' | 'cap' | 'beanie' | 'cat' | 'crown';
 export const HATS: Record<HatId, { name: string; desc: string; cost: number }> = {
-  sprout: { name: '새싹 머리핀', desc: '공부하면 쑥쑥 자란다', cost: 150 },
-  ribbon: { name: '리본 핀', desc: '교칙 위반은 아니다', cost: 250 },
-  cap: { name: '야구모자', desc: '체육 시간의 상징', cost: 400 },
-  beanie: { name: '방울 비니', desc: '겨울방학 감성', cost: 400 },
-  cat: { name: '고양이 머리띠', desc: '축제 때 산 바로 그것', cost: 600 },
-  crown: { name: '전교 1등 왕관', desc: '용돈으로 산 명예', cost: 1500 },
+  sprout: { name: '새싹 머리핀', desc: '공부하면 쑥쑥 자란다', cost: 250 },
+  ribbon: { name: '리본 핀', desc: '교칙 위반은 아니다', cost: 400 },
+  cap: { name: '야구모자', desc: '체육 시간의 상징', cost: 600 },
+  beanie: { name: '방울 비니', desc: '겨울방학 감성', cost: 600 },
+  cat: { name: '고양이 머리띠', desc: '축제 때 산 바로 그것', cost: 900 },
+  crown: { name: '전교 1등 왕관', desc: '용돈으로 산 명예', cost: 2500 },
 };
 
 export type Choice =
