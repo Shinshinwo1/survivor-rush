@@ -669,6 +669,8 @@ export class Game {
   shakeOn = localStorage.getItem('vs-shake') !== '0';
   // 졸업 선언 컷인(시간 정지 + 띠)을 매번 보여줄지. 기본은 판마다 처음 한 번만
   gradCutinAlways = localStorage.getItem('vs-gradcut') === '1';
+  // 점심시간(트리플 콤보) 종이 울릴 때 소리를 낼지. 끄면 소리만 꺼지고 피해 · 회복 · 연출은 그대로
+  lunchBellOn = localStorage.getItem('vs-lunchbell') !== '0';
   private revives = 0;
   rerolls = 0;
   // 다시 고르기를 다 쓰면 이번 판 용돈으로 산다 (50원, 100원, 150원 …)
@@ -686,7 +688,7 @@ export class Game {
   onChest: (rewards: ChestReward[], title?: string) => void = () => {};
   onEnd: (r: RunResult) => void = () => {};
   // 도감 기록용: 시크릿 보스를 처음 만났을 때, 전리품 조합을 처음 발동했을 때
-  onDiscover: (kind: 'secret' | 'combo', id: string) => void = () => {};
+  onDiscover: (kind: 'secret' | 'combo' | 'synergy', id: string) => void = () => {};
   onHud: (h: HudState) => void = () => {};
 
   constructor(canvas: HTMLCanvasElement) {
@@ -900,6 +902,7 @@ export class Game {
       if (this.synergies.has(syn.id)) continue;
       if (synergyReady(syn, this.weapons)) {
         this.synergies.add(syn.id);
+        this.onDiscover('synergy', syn.id);
         const triple = syn.parts.length === 3;
         this.announce({
           text: `${triple ? '트리플 콤보' : '콤보'} · ${syn.name}`,
@@ -2610,8 +2613,10 @@ export class Game {
         this.fx.push({ kind: 'icon', x: p.x, y: p.y, life: 1.2, max: 1.2, dir: 0, len: 0, r: 0, color: 'bell', seed: 0 });
         this.flash = Math.max(this.flash, 0.25);
         this.shake = Math.max(this.shake, 6);
-        sfx.bell();
-        sfx.zap();
+        if (this.lunchBellOn) {
+          sfx.bell();
+          sfx.zap();
+        }
       }
     }
 

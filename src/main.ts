@@ -47,7 +47,7 @@ interface Save {
   runs: number;
   achievements: string[];
   played: string[];
-  discovered: { secrets: string[]; combos: string[] };
+  discovered: { secrets: string[]; combos: string[]; synergies: string[] };
   snacks: Record<SnackId, number>; // 매점에서 사 둔 간식 개수
   hats: HatId[]; // 산 모자
   hat: HatId | null; // 쓰고 있는 모자
@@ -62,7 +62,7 @@ function loadSave(): Save {
     runs: 0,
     achievements: [],
     played: [],
-    discovered: { secrets: [], combos: [] },
+    discovered: { secrets: [], combos: [], synergies: [] },
     snacks: Object.fromEntries(Object.keys(SNACKS).map((k) => [k, 0])) as Record<SnackId, number>,
     hats: [],
     hat: null,
@@ -228,6 +228,7 @@ app.innerHTML = `
         <button class="chip music-toggle"></button>
         <button class="chip shake-toggle"></button>
         <button class="chip cutin-toggle" hidden></button>
+        <button class="chip lunchbell-toggle" hidden></button>
       </div>
       <div class="btn-row">
         <button class="btn primary resume-btn">수업 복귀</button>
@@ -280,7 +281,7 @@ function show(id: ScreenId | null) {
 
 const game = new Game(canvas);
 game.onDiscover = (kind, id) => {
-  const list = kind === 'secret' ? save.discovered.secrets : save.discovered.combos;
+  const list = kind === 'secret' ? save.discovered.secrets : kind === 'combo' ? save.discovered.combos : save.discovered.synergies;
   if (list.includes(id)) return;
   list.push(id);
   persist();
@@ -312,6 +313,10 @@ function syncToggles() {
     b.textContent = `졸업 선언 컷인 매번 ${game.gradCutinAlways ? 'ON' : 'OFF'}`;
     b.classList.toggle('off', !game.gradCutinAlways);
   }
+  for (const b of $$('.lunchbell-toggle')) {
+    b.textContent = `점심시간 소리 ${game.lunchBellOn ? 'ON' : 'OFF'}`;
+    b.classList.toggle('off', !game.lunchBellOn);
+  }
 }
 for (const b of $$('.sfx-toggle')) b.addEventListener('click', () => (setSfx(!isSfxOn()), syncToggles(), sfx.click()));
 for (const b of $$('.music-toggle')) b.addEventListener('click', () => (setMusic(!isMusicOn()), syncToggles()));
@@ -328,6 +333,15 @@ for (const b of $$('.cutin-toggle')) {
   b.addEventListener('click', () => {
     game.gradCutinAlways = !game.gradCutinAlways;
     localStorage.setItem('vs-gradcut', game.gradCutinAlways ? '1' : '0');
+    syncToggles();
+    sfx.click();
+  });
+}
+// 점심시간(트리플 콤보)을 한 번이라도 완성하면(이전 판 포함) 쉬는 시간에 보이는 설정: 6초마다 울리는 종소리 끄기
+for (const b of $$('.lunchbell-toggle')) {
+  b.addEventListener('click', () => {
+    game.lunchBellOn = !game.lunchBellOn;
+    localStorage.setItem('vs-lunchbell', game.lunchBellOn ? '1' : '0');
     syncToggles();
     sfx.click();
   });
@@ -846,6 +860,7 @@ function togglePause(force?: boolean) {
   $('.quit-btn').textContent = game.cleared ? '하교하기 (결과 보기)' : '조퇴하기';
   // 5콤보를 한 번이라도 발동해 봤으면(이전 판 포함, 도감 기록) 쉬는 시간에 컷인 설정이 보인다
   $('.cutin-toggle').hidden = !(save.discovered.combos.includes('graduate') || lastHud?.trophyCombos.includes('graduate'));
+  $('.lunchbell-toggle').hidden = !(save.discovered.synergies.includes('heaven') || lastHud?.synergies.includes('heaven'));
   if (next && lastHud) {
     $('.pause-weapons').innerHTML = weaponSlots(lastHud);
     $('.pause-passives').innerHTML = passiveSlots(lastHud);
