@@ -810,9 +810,21 @@ const ICONS: Record<string, { rows: string[]; pal: Palette }> = {
     rows: ['.PP..CC.', 'P..PC..C', 'P..CP..C', 'P..CP..C', 'P..PC..C', '.PP..CC.'],
     pal: { P: '#b06aff', C: '#ffc83a' },
   },
+  // 학사모: 비스듬한 네모 판 + 둥근 모자 + 금색 술
   'trophy-graduate': {
-    rows: ['....KK....', '..KKhhKK..', 'KKKKKKKKKK', '..KKKKKK.Y', '...BBBB..Y', '...BBBB.YY'],
-    pal: { K: '#2a2a3a', h: '#5a5a70', B: '#3a3a4a', Y: '#ffd23f' },
+    rows: [
+      '......oo......',
+      '....ooKKoo....',
+      '..ooKhhKKKoo..',
+      'ooKhhhKYKKKKoo',
+      '..ooKKKKKKooY.',
+      '....oooooo..Y.',
+      '...oBBBBBBo.Y.',
+      '...oBhBBBBoYYY',
+      '...oBBBBBBoYYY',
+      '....oooooo....',
+    ],
+    pal: { o: '#1a1424', K: '#40405e', h: '#8a8ab0', B: '#2a2a3c', Y: '#ffd23f' },
   },
   'relic-berserk': relic('#ffd8b0', '#ff8a4a', '#9a3a10'),
   'relic-hourglass': relic('#d0f8ff', '#3ac8f0', '#16608a'),

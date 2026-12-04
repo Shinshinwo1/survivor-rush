@@ -662,7 +662,13 @@ export interface TrophyComboDef {
   name: string;
   lore: string;
   desc: string;
+  // 5콤보 전용 특수 스킬
+  ability?: { name: string; desc: string };
 }
+
+// 5콤보(전설의 졸업생): 전리품 레벨 보너스와 전리품 스킬 피해 배율
+export const GRAD_LV_BONUS = 1;
+export const GRAD_SKILL_DMG = 1.5;
 
 export const TROPHY_COMBOS: TrophyComboDef[] = [
   { id: 'assembly', parts: ['mic', 'whistle'], name: '아침 조회', lore: '호루라기로 줄 세우고 훈화 말씀으로 마무리', desc: '호루라기가 울릴 때마다 훈화 말씀 말풍선이 함께 터져 나오고, 호루라기 범위 +40%' },
@@ -670,8 +676,19 @@ export const TROPHY_COMBOS: TrophyComboDef[] = [
   { id: 'drill', parts: ['whistle', 'remote'], name: '비상 대피 훈련', lore: '호루라기가 울리면 폭탄이 터진다, 실제 상황이다', desc: '마감 폭탄 +2, 폭탄에 맞은 적은 1초 동안 얼어붙습니다.' },
   { id: 'perfect', parts: ['omr', 'grit'], name: 'N수 끝에 만점', lore: '드디어 받아 든 만점 성적표', desc: '치명타 확률 +10%, 치명타로 적을 맞힐 때마다 체력을 회복합니다.' },
   { id: 'cliff', parts: ['remote', 'grit'], name: '벼랑 끝 전술', lore: '마감 직전에야 비로소 진짜 실력이 나온다', desc: '체력이 40% 이하일 때 모든 피해량 +50%, 마감 폭탄 범위 +30%' },
-  { id: 'graduate', parts: ['mic', 'whistle', 'remote', 'omr', 'grit'], name: '전설의 졸업생', lore: '시크릿 보스를 모두 졸업시킨 자', desc: '전리품 스킬 재사용 대기시간 -30%, 모든 피해량 +25%' },
+  {
+    id: 'graduate',
+    parts: ['mic', 'whistle', 'remote', 'omr', 'grit'],
+    name: '전설의 졸업생',
+    lore: '시크릿 보스를 모두 졸업시킨 자',
+    desc: `전리품 5개 모두 LV +${GRAD_LV_BONUS}(최대 레벨 돌파), 전리품 스킬 피해량 +${Math.round((GRAD_SKILL_DMG - 1) * 100)}% · 재사용 대기시간 -30%, 모든 피해량 +25%`,
+    ability: { name: '졸업식', desc: '14초마다 학사모를 하늘 높이 던지면 화면 곳곳에 학사모 14개가 쏟아져 큰 피해를 주고, 전리품 스킬 세 개가 한꺼번에 발동합니다.' },
+  },
 ];
+
+export function trophyComboText(c: TrophyComboDef) {
+  return c.ability ? `${c.desc} · 특수 스킬 「${c.ability.name}」 ${c.ability.desc}` : c.desc;
+}
 
 export function trophyComboReady(c: TrophyComboDef, trophies: Map<TrophyId, number>) {
   return c.parts.every((id) => (trophies.get(id) ?? 0) > 0);

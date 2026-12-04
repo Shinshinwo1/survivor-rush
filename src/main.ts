@@ -19,6 +19,7 @@ import {
   trophyForBoss,
   describeChoice,
   describeTrophy,
+  trophyComboText,
   metaCost,
   type CharacterDef,
   type Choice,
@@ -492,8 +493,8 @@ function secretBook() {
     return recipeN(
       c.parts.map((id) => [`trophy-${id}`, TROPHIES[id].name] as [string, string]),
       c.parts.length > 2 ? 'trophy-graduate' : 'trophy-combo',
-      c.name,
-      c.desc,
+      c.parts.length > 2 ? `5콤보 · ${c.name}` : c.name,
+      trophyComboText(c),
       c.parts.length > 2 ? '#e8a020' : '#b06aff',
       c.lore,
     );
@@ -703,11 +704,13 @@ function togglePause(force?: boolean) {
       .map(([id, , , l]) => `<li style="--c:#e8a020">${ico('limit')}<span><strong>${WEAPONS[id].name} 심화 학습 ★${l}/${LIMIT_MAX}</strong><small>피해량 +${Math.round(l * LIMIT_BONUS * 100)}%</small></span></li>`);
     const trophies = lastHud.trophies.map(
       ([id, lv]) =>
-        `<li style="--c:${TROPHIES[id].color}">${ico(`trophy-${id}`)}<span><strong>전리품 · ${TROPHIES[id].name} LV ${lv}</strong><small>[${TROPHIES[id].kind}] ${describeTrophy(id, lv)}</small></span></li>`,
+        `<li style="--c:${TROPHIES[id].color}">${ico(`trophy-${id}`)}<span><strong>전리품 · ${TROPHIES[id].name} LV ${lv}${lastHud!.trophyCombos.includes('graduate') ? ' (졸업 +1)' : ''}</strong><small>[${TROPHIES[id].kind}] ${describeTrophy(id, lv)}</small></span></li>`,
     );
-    const trophyCombos = TROPHY_COMBOS.filter((c) => lastHud!.trophyCombos.includes(c.id)).map((c) =>
+    const trophyCombos = TROPHY_COMBOS.filter((c) => lastHud!.trophyCombos.includes(c.id))
+      .sort((a, b) => b.parts.length - a.parts.length)
+      .map((c) =>
       c.parts.length > 2
-        ? `<li style="--c:#e8a020">${ico('trophy-graduate')}<span><strong>전리품 세트 · ${c.name}</strong><small>${c.desc}</small></span></li>`
+        ? `<li style="--c:#e8a020">${ico('trophy-graduate')}<span><strong>5콤보 · ${c.name}</strong><small>${trophyComboText(c)}</small></span></li>`
         : `<li style="--c:#b06aff">${ico('trophy-combo')}<span><strong>전리품 조합 · ${c.name}</strong><small>${c.desc}</small></span></li>`,
     );
     const all = [...trophyCombos, ...trophies, ...syns, ...relics, ...limits];

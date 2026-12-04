@@ -8,8 +8,11 @@ import {
   TROPHIES,
   TROPHY_COMBOS,
   TROPHY_MAX,
+  GRAD_LV_BONUS,
+  GRAD_SKILL_DMG,
   WEAPONS,
   describeTrophy,
+  trophyComboText,
   fusableRelics,
   gritStats,
   micStats,
@@ -316,7 +319,7 @@ interface Decal {
 }
 
 interface Fx {
-  kind: 'bolt' | 'ring' | 'corpse' | 'nova' | 'beam' | 'puff' | 'wave' | 'chain' | 'streak' | 'scorch' | 'icon' | 'note' | 'food';
+  kind: 'bolt' | 'ring' | 'corpse' | 'nova' | 'beam' | 'puff' | 'wave' | 'chain' | 'streak' | 'scorch' | 'icon' | 'note' | 'food' | 'cap';
   x: number;
   y: number;
   life: number;
@@ -573,6 +576,9 @@ export class Game {
   private caseTimer = 4;
   // 밤샘 폭풍: 차례로 떨어질 벼락 목록 / 잠깐 밤처럼 어두워지는 정도
   private stormQueue: { e: Enemy | null; x: number; y: number; t: number }[] = [];
+  // 5콤보 · 졸업식: 다음 졸업식까지 남은 시간 / 떨어지는 중인 학사모
+  private gradTimer = 1;
+  private gradQueue: { x: number; y: number; t: number; r: number; snd: boolean }[] = [];
   private nightFlash = 0;
   // 필통 터뜨리기: 필통이 흔들리다 터지기까지 남은 시간
   private caseBurst = 0;
@@ -701,6 +707,8 @@ export class Game {
     this.stormTimer = 5;
     this.caseTimer = 4;
     this.stormQueue = [];
+    this.gradTimer = 1;
+    this.gradQueue = [];
     this.nightFlash = 0;
     this.caseBurst = 0;
     this.tools = { pen: { t: 0, ang: 0 }, laser: { t: 0, ang: 0 }, tape: { t: 0, ang: 0 } };
@@ -865,8 +873,13 @@ export class Game {
     this.player.maxHp = this.maxHpFor(this.pl('vitality'));
     this.player.hp = Math.min(this.player.maxHp, this.player.hp + heal);
   }
+  // 실제 효과에 쓰는 전리품 레벨: 5콤보가 켜지면 최대 레벨을 넘어 +1
   private tl(id: TrophyId) {
-    return this.trophies.get(id) ?? 0;
+    const lv = this.trophies.get(id) ?? 0;
+    return lv && this.trophyCombos.has('graduate') ? lv + GRAD_LV_BONUS : lv;
+  }
+  private get gradDmg() {
+    return this.trophyCombos.has('graduate') ? GRAD_SKILL_DMG : 1;
   }
   private get might() {
     return (
@@ -1241,7 +1254,7 @@ export class Game {
       weapons: [...this.weapons.entries()].map(([id, lv]) => [id, lv, this.evolved.has(id), this.limits.get(id) ?? 0]),
       passives: [...this.passives.entries()],
       relics: [...this.relics],
-      trophies: [...this.trophies.entries()],
+      trophies: [...this.trophies.keys()].map((id) => [id, this.tl(id)] as [TrophyId, number]),
       trophyCombos: [...this.trophyCombos],
       synergies: [...this.synergies],
     });
@@ -2582,7 +2595,7 @@ export class Game {
     for (let i = 0; i < st.n; i++) {
       const a = this.clock + (i / st.n) * Math.PI * 2;
       this.projectiles.push(
-        this.mkProjectile('bubble', null, p.x, p.y - 10, Math.cos(a) * 320, Math.sin(a) * 320, 9 * this.areaMult, st.dmg * (broadcast ? 1.6 : 1), broadcast ? 999 : 3, 1.3, false),
+        this.mkProjectile('bubble', null, p.x, p.y - 10, Math.cos(a) * 320, Math.sin(a) * 320, 9 * this.areaMult, st.dmg * (broadcast ? 1.6 : 1) * this.gradDmg, broadcast ? 999 : 3, 1.3, false),
       );
     }
     this.texts.push({ x: p.x, y: p.y - 44, vy: -24, text: '에… 또…', life: 1, max: 1, color: '#e8f0ff', size: 14 });
@@ -2600,7 +2613,7 @@ export class Game {
       if (this.tickTrophy('whistle', dt, st.cd)) {
         const r = st.r * area * (this.trophyCombos.has('assembly') ? 1.4 : 1);
         this.query(p.x, p.y, r, (e) => {
-          this.hitEnemy(e, st.dmg, p.x, p.y, 700, null);
+          this.hitEnemy(e, st.dmg * this.gradDmg, p.x, p.y, 700, null);
           this.chill(e, 0, st.freeze);
         });
         this.fx.push({ kind: 'nova', x: p.x, y: p.y, life: 0.5, max: 0.5, dir: 0, len: 0, r, color: '#ffe46a', seed: 0 });
@@ -2622,15 +2635,75 @@ export class Game {
           const a = Math.random() * Math.PI * 2;
           const tx = t ? t.x : p.x + Math.cos(a) * 180;
           const ty = t ? t.y : p.y + Math.sin(a) * 180;
-          this.bombs.push({ sx: p.x, sy: p.y - 10, tx, ty, t: 0, dur: 0.5 + i * 0.06, r, dmg: st.dmg, evo: false, mini: false, src: null });
+          this.bombs.push({ sx: p.x, sy: p.y - 10, tx, ty, t: 0, dur: 0.5 + i * 0.06, r, dmg: st.dmg * this.gradDmg, evo: false, mini: false, src: null });
         }
       }
+    }
+    if (this.trophyCombos.has('graduate')) this.updateGraduation(dt);
+  }
+
+  // 5콤보 · 졸업식: 학사모를 던져 올리면 화면 곳곳에 학사모가 쏟아진다
+  private updateGraduation(dt: number) {
+    const p = this.player;
+    const confetti = ['#ffd23f', '#ff8aa0', '#7ad0ff', '#7dff9a', '#ffffff', '#c89aff'];
+    this.gradTimer -= dt;
+    if (this.gradTimer <= 0) {
+      this.gradTimer = 14;
+      const vw = this.viewW / 2;
+      const vh = this.viewH / 2;
+      const r = 78 * this.areaMult;
+      const pool = this.enemies.filter((e) => !e.dead && Math.abs(e.x - p.x) < vw - 20 && Math.abs(e.y - p.y) < vh - 20);
+      // 큰 적부터 노린다
+      pool.sort((a, b) => b.maxHp - a.maxHp);
+      const picks = pool.slice(0, 6);
+      const rest = pool.slice(6);
+      while (picks.length < 14 && rest.length) picks.push(rest.splice(Math.floor(Math.random() * rest.length), 1)[0]);
+      for (let i = 0; i < 14; i++) {
+        const t = picks[i];
+        const x = t ? t.x : p.x + (Math.random() * 2 - 1) * (vw - 40);
+        const y = t ? t.y : p.y + (Math.random() * 2 - 1) * (vh - 40);
+        const delay = 0.5 + i * 0.07;
+        const fall = 0.38;
+        this.gradQueue.push({ x, y, t: delay + fall, r, snd: i % 3 === 0 });
+        this.fx.push({ kind: 'cap', x, y, life: delay + fall + 0.5, max: delay + fall + 0.5, dir: Math.random() * Math.PI * 2, len: delay, r, color: '', seed: i });
+      }
+      // 던져 올리는 학사모와 금빛 꼬리
+      this.fx.push({ kind: 'icon', x: p.x, y: p.y, life: 0.78, max: 0.78, dir: 0, len: 0, r: 0, color: 'grad', seed: 0 });
+      for (let i = 0; i < 10 && this.particles.length < 820; i++) {
+        this.particles.push({ x: p.x + (Math.random() - 0.5) * 16, y: p.y - 40, vx: (Math.random() - 0.5) * 60, vy: -260 - Math.random() * 160, life: 0.6, max: 0.6, color: i % 2 ? '#ffd23f' : '#fff3b0', size: 4, grav: 0, glow: true });
+      }
+      // 화면 위에서 색종이가 흩날린다
+      for (let i = 0; i < 36 && this.particles.length < 840; i++) {
+        this.particles.push({ x: p.x + (Math.random() * 2 - 1) * vw, y: p.y - vh - Math.random() * 60, vx: (Math.random() - 0.5) * 50, vy: 80 + Math.random() * 100, life: 2.6, max: 2.6, color: confetti[i % confetti.length], size: 6, grav: 25, glow: false, rot: Math.random() * 6, spin: (Math.random() - 0.5) * 12 });
+      }
+      this.texts.push({ x: p.x, y: p.y - 104, vy: -16, text: '졸업 축하해!', life: 1.6, max: 1.6, color: '#ffd23f', size: 19 });
+      // 전리품 스킬 세 개가 한꺼번에 발동
+      for (const id of ['mic', 'whistle', 'remote'] as TrophyId[]) if (this.tl(id)) this.trophyTimers.set(id, 0.45);
+      this.flash = Math.max(this.flash, 0.3);
+      sfx.bell();
+      sfx.evolve();
+    }
+    if (this.gradQueue.length) {
+      for (const q of this.gradQueue) {
+        q.t -= dt;
+        if (q.t > 0) continue;
+        this.query(q.x, q.y, q.r, (e) => this.hitEnemy(e, 300, q.x, q.y, 240, null));
+        this.fx.push({ kind: 'nova', x: q.x, y: q.y, life: 0.3, max: 0.3, dir: 0, len: 0, r: q.r, color: '#ffd23f', seed: 0 });
+        for (let i = 0; i < 6 && this.particles.length < 820; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const sp = 80 + Math.random() * 120;
+          this.particles.push({ x: q.x, y: q.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 70, life: 0.7, max: 0.8, color: confetti[i % confetti.length], size: 4, grav: 220, glow: false, rot: Math.random() * 6, spin: (Math.random() - 0.5) * 18 });
+        }
+        this.shake = Math.max(this.shake, 4);
+        if (q.snd) sfx.boom();
+      }
+      this.gradQueue = this.gradQueue.filter((q) => q.t > 0);
     }
   }
 
   private gainTrophy(id: TrophyId) {
     const def = TROPHIES[id];
-    const cur = this.tl(id);
+    const cur = this.trophies.get(id) ?? 0;
     this.paused = true;
     if (cur >= TROPHY_MAX) {
       this.gold += 120;
@@ -2644,27 +2717,37 @@ export class Game {
     if (id === 'grit') this.revives++;
     // 아직 발동하지 않은 조합은 이름만 힌트로 보여준다
     const hints = TROPHY_COMBOS.filter((c) => c.parts.length === 2 && c.parts.includes(id) && !this.trophyCombos.has(c.id) && !trophyComboReady(c, this.trophies));
-    const rewards: ChestReward[] = [
-      {
-        icon: `trophy-${id}`,
-        name: `${def.name}${lv > 1 ? ` LV ${lv}` : ''}`,
-        desc: `[${def.kind}] ${describeTrophy(id, lv)}${hints.length ? ` · 조합 힌트: ${hints.map((c) => `「${c.name}」`).join(' ')}` : ''}`,
-        color: def.color,
-        evo: true,
-      },
-    ];
+    const rewards: ChestReward[] = [];
     for (const c of TROPHY_COMBOS) {
       if (this.trophyCombos.has(c.id) || !trophyComboReady(c, this.trophies)) continue;
       this.trophyCombos.add(c.id);
       this.onDiscover('combo', c.id);
       const full = c.parts.length > 2;
-      rewards.push({ icon: full ? 'trophy-graduate' : 'trophy-combo', name: `${full ? '전리품 세트' : '전리품 조합'} · ${c.name}`, desc: c.desc, color: full ? '#ffcf4a' : '#b06aff', evo: true });
-      this.announce({ text: `${full ? '전리품 세트' : '전리품 조합'} · ${c.name}`, sub: c.lore, life: 3, color: full ? '#ffcf4a' : '#d08aff' });
+      rewards.push({ icon: full ? 'trophy-graduate' : 'trophy-combo', name: `${full ? '5콤보' : '전리품 조합'} · ${c.name}`, desc: trophyComboText(c), color: full ? '#ffcf4a' : '#b06aff', evo: true });
+      this.announce({ text: `${full ? '5콤보 발동' : '전리품 조합'} · ${c.name}`, sub: c.lore, life: full ? 3.6 : 3, color: full ? '#ffcf4a' : '#d08aff' }, full);
+      if (full) {
+        // 첫 졸업식은 상자를 닫자마자 바로
+        this.gradTimer = 1;
+        this.flash = 0.9;
+        this.shake = 10;
+      }
     }
     this.flash = 0.5;
     sfx.evolve();
     this.emitHud();
-    this.onChest(rewards, rewards.length > 1 ? '전리품 조합 발동!' : lv > 1 ? '전리품 강화!' : '보스 전리품 획득!');
+    const eff = this.tl(id);
+    rewards.unshift({
+      icon: `trophy-${id}`,
+      name: `${def.name}${eff > 1 ? ` LV ${eff}` : ''}${eff > lv ? ' (졸업 +1)' : ''}`,
+      desc: `[${def.kind}] ${describeTrophy(id, eff)}${hints.length ? ` · 조합 힌트: ${hints.map((c) => `「${c.name}」`).join(' ')}` : ''}`,
+      color: def.color,
+      evo: true,
+    });
+    // 5콤보는 맨 앞에 크게
+    const gi = rewards.findIndex((r) => r.icon === 'trophy-graduate');
+    if (gi > 0) rewards.unshift(...rewards.splice(gi, 1));
+    const five = gi >= 0;
+    this.onChest(rewards, five ? '5콤보 발동! 전설의 졸업생' : rewards.length > 1 ? '전리품 조합 발동!' : lv > 1 ? '전리품 강화!' : '보스 전리품 획득!');
   }
 
   private updateSticky() {
@@ -4385,6 +4468,44 @@ export class Game {
         ctx.drawImage(spr.frames[0], Math.round(x - (spr.w * k) / 2), Math.round(y - (spr.h * k) / 2), spr.w * k, spr.h * k);
         continue;
       }
+      if (f.kind === 'cap') {
+        // 하늘에서 떨어지는 학사모: 착지 지점 표시 → 빙글빙글 낙하 → 통통 튀고 사라짐
+        const a2 = age - f.len;
+        if (a2 < 0) continue;
+        const F = 0.38;
+        const q = Math.min(1, a2 / F);
+        const out = Math.min(1, f.life / 0.18);
+        if (q < 1) {
+          ctx.strokeStyle = `rgba(255,210,63,${0.2 + 0.5 * q})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.ellipse(f.x, f.y + 6, f.r * (1.2 - 0.2 * q), f.r * 0.45 * (1.2 - 0.2 * q), 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.fillStyle = `rgba(0,0,0,${(0.12 + 0.3 * q) * out})`;
+        ctx.beginPath();
+        ctx.ellipse(f.x, f.y + 10, 18 * (0.4 + 0.6 * q) * out, 6 * (0.4 + 0.6 * q) * out, 0, 0, Math.PI * 2);
+        ctx.fill();
+        const la = a2 - F;
+        const h = q < 1 ? 380 * (1 - q * q) : Math.abs(Math.sin(la * 16)) * 10 * Math.exp(-la * 7);
+        const rot = q < 1 ? f.dir + q * 8 : Math.sin(la * 22) * 0.25 * Math.exp(-la * 6);
+        ctx.save();
+        ctx.translate(f.x, f.y - 4 - h);
+        if (q < 1) {
+          // 금빛 꼬리
+          const tg = ctx.createLinearGradient(0, -70, 0, 0);
+          tg.addColorStop(0, 'rgba(255,225,120,0)');
+          tg.addColorStop(1, 'rgba(255,225,120,0.55)');
+          ctx.fillStyle = tg;
+          ctx.fillRect(-3, -70, 6, 64);
+        }
+        ctx.rotate(rot);
+        const k = 1.45 * out;
+        ctx.scale(k, k);
+        this.drawCap(age * 9 + f.seed);
+        ctx.restore();
+        continue;
+      }
       if (f.kind !== 'icon') continue;
       const pop = Math.min(1, age / 0.12);
       // 끝날 때는 반투명해지지 않고 쏙 줄어들며 사라진다
@@ -4472,6 +4593,33 @@ export class Game {
           ctx.fillRect(sx - 1, sy - 3 - tw, 2, 6 + tw * 2);
           ctx.fillRect(sx - 3 - tw, sy - 1, 6 + tw * 2, 2);
         }
+      } else if (f.color === 'grad') {
+        // 학사모를 하늘 높이 던져 올린다
+        const a = Math.min(1, age / 0.5);
+        const h = 170 * (1 - (1 - a) * (1 - a));
+        ctx.translate(p.x, p.y - 44 - h);
+        const g = glow('rgba(255,220,110,0.9)');
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.drawImage(g, -50, -50, 100, 100);
+        if (age > 0.45) {
+          // 꼭대기에서 금빛으로 반짝 터지며 학사모 비가 시작된다
+          const b = Math.min(1, (age - 0.45) / 0.3);
+          ctx.strokeStyle = `rgba(255,225,120,${1 - b})`;
+          ctx.lineWidth = 3;
+          for (let i = 0; i < 10; i++) {
+            const ang = (i / 10) * Math.PI * 2;
+            const r0 = 18 + b * 30;
+            const r1 = r0 + 14 + b * 18;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(ang) * r0, Math.sin(ang) * r0);
+            ctx.lineTo(Math.cos(ang) * r1, Math.sin(ang) * r1);
+            ctx.stroke();
+          }
+        }
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.rotate(Math.sin(age * 10) * 0.5 + age * 6);
+        ctx.scale(2 * pp, 2 * pp);
+        this.drawCap(age * 12);
       } else if (f.color === 'case') {
         // 필통: 부들부들 떨며 부풀다가, 뚜껑이 날아가며 활짝 열린다
         const burstAt = 0.34;
@@ -4544,6 +4692,63 @@ export class Game {
       }
       ctx.restore();
     }
+  }
+
+  // 학사모: 비스듬히 본 네모 판 + 둥근 모자 + 금색 술 (원점이 모자 가운데)
+  private drawCap(swing: number) {
+    const ctx = this.ctx;
+    ctx.fillStyle = '#1a1424';
+    ctx.fillRect(-10, -1, 20, 11);
+    ctx.fillStyle = '#34344a';
+    ctx.fillRect(-9, 0, 18, 9);
+    ctx.fillStyle = '#4a4a64';
+    ctx.fillRect(-9, 0, 18, 2);
+    ctx.fillStyle = '#1a1424';
+    ctx.beginPath();
+    ctx.moveTo(-20, -2);
+    ctx.lineTo(0, -11);
+    ctx.lineTo(20, -2);
+    ctx.lineTo(0, 7);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#2e2e44';
+    ctx.beginPath();
+    ctx.moveTo(-17, -2);
+    ctx.lineTo(0, -9);
+    ctx.lineTo(17, -2);
+    ctx.lineTo(0, 5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#5a5a7a';
+    ctx.beginPath();
+    ctx.moveTo(-17, -2);
+    ctx.lineTo(0, -9);
+    ctx.lineTo(3, -8);
+    ctx.lineTo(-13, -2);
+    ctx.closePath();
+    ctx.fill();
+    // 단추와 금색 술
+    const tx = 14 + Math.sin(swing) * 3;
+    ctx.strokeStyle = '#1a1424';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(0, -2);
+    ctx.lineTo(13, 1);
+    ctx.lineTo(tx, 10);
+    ctx.stroke();
+    ctx.strokeStyle = '#ffd23f';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = '#1a1424';
+    ctx.fillRect(tx - 3, 9, 6, 8);
+    ctx.fillStyle = '#ffd23f';
+    ctx.fillRect(tx - 2, 10, 4, 6);
+    ctx.fillStyle = '#fff3b0';
+    ctx.fillRect(tx - 2, 10, 1, 5);
+    ctx.fillStyle = '#1a1424';
+    ctx.fillRect(-2.5, -4.5, 5, 5);
+    ctx.fillStyle = '#ffd23f';
+    ctx.fillRect(-1.5, -3.5, 3, 3);
   }
 
   // 손에 잠깐 쥔 필기구: 샤프 · 레이저 포인터 · 수정테이프
