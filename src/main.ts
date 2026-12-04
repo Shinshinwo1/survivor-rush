@@ -817,7 +817,16 @@ game.onChest = (rewards: ChestReward[], title?: string) => {
     )
     .join('');
   show('chest');
+  wrap.scrollTop = 0;
+  requestAnimationFrame(markMoreRewards);
 };
+
+// 족보가 길어 목록이 스크롤되면, 아래에 더 있다는 걸 끝을 흐리게 해서 알린다
+function markMoreRewards() {
+  const w = $('.rewards');
+  w.classList.toggle('more', w.scrollTop + w.clientHeight < w.scrollHeight - 4);
+}
+$('.rewards').addEventListener('scroll', markMoreRewards, { passive: true });
 
 function closeChest() {
   if (screens.chest.hidden) return;

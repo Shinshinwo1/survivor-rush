@@ -1310,8 +1310,12 @@ h1 span::after {
 }
 
 /* ---------- 족보 (chest) ---------- */
+/* 빛줄기를 패널 안에 가두려고 패널은 잘라 두고, 족보가 화면보다 길면 목록만 스크롤한다.
+   그래서 '외웠다!' 버튼은 늘 화면 안에 남는다 (5콤보 족보는 휴대폰에서 아주 길다) */
 .chest-panel {
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
 }
 
 .chest-rays {
@@ -1332,8 +1336,22 @@ h1 span::after {
 
 .rewards {
   display: grid;
+  align-content: start;
+  /* 목록 높이가 정해져도 카드가 눌리지 않게 (5콤보 카드는 리본 때문에 overflow:hidden 이라 줄어들 수 있다) */
+  grid-auto-rows: max-content;
   gap: 10px;
-  margin-bottom: 18px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* 카드 그림자와 빛이 잘리지 않게 안쪽 여백을 두고, 바깥 여백으로 자리를 되돌린다 */
+  padding: 6px 10px 12px;
+  margin: -6px -10px 6px;
+}
+
+/* 아래에 족보가 더 있으면 목록 끝을 흐리게 */
+.rewards.more {
+  -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 44px), transparent);
+  mask-image: linear-gradient(180deg, #000 calc(100% - 44px), transparent);
 }
 
 .reward {
@@ -1419,6 +1437,7 @@ h1 span::after {
 }
 
 .chest-btn {
+  flex: none;
   width: 100%;
 }
 
