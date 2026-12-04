@@ -296,7 +296,7 @@ for (const b of $$('.shake-toggle')) {
     sfx.click();
   });
 }
-// 5콤보를 얻은 판에만 쉬는 시간에 보이는 설정: 졸업 선언 컷인을 매번 볼지 (기본은 판마다 처음 한 번)
+// 5콤보를 한 번이라도 얻으면(이전 판 포함) 쉬는 시간에 보이는 설정: 졸업 선언 컷인을 매번 볼지 (기본은 판마다 처음 한 번)
 for (const b of $$('.cutin-toggle')) {
   b.addEventListener('click', () => {
     game.gradCutinAlways = !game.gradCutinAlways;
@@ -703,7 +703,8 @@ function togglePause(force?: boolean) {
   game.setPaused(next);
   show(next ? 'pause' : null);
   $('.quit-btn').textContent = game.cleared ? '하교하기 (결과 보기)' : '조퇴하기';
-  $('.cutin-toggle').hidden = !lastHud?.trophyCombos.includes('graduate');
+  // 5콤보를 한 번이라도 발동해 봤으면(이전 판 포함, 도감 기록) 쉬는 시간에 컷인 설정이 보인다
+  $('.cutin-toggle').hidden = !(save.discovered.combos.includes('graduate') || lastHud?.trophyCombos.includes('graduate'));
   if (next && lastHud) {
     $('.pause-weapons').innerHTML = weaponSlots(lastHud);
     $('.pause-passives').innerHTML = passiveSlots(lastHud);
