@@ -688,7 +688,7 @@ export class Game {
   onChest: (rewards: ChestReward[], title?: string) => void = () => {};
   onEnd: (r: RunResult) => void = () => {};
   // 도감 기록용: 시크릿 보스를 처음 만났을 때, 전리품 조합을 처음 발동했을 때
-  onDiscover: (kind: 'secret' | 'combo' | 'synergy', id: string) => void = () => {};
+  onDiscover: (kind: 'secret' | 'combo', id: string) => void = () => {};
   onHud: (h: HudState) => void = () => {};
 
   constructor(canvas: HTMLCanvasElement) {
@@ -902,7 +902,6 @@ export class Game {
       if (this.synergies.has(syn.id)) continue;
       if (synergyReady(syn, this.weapons)) {
         this.synergies.add(syn.id);
-        this.onDiscover('synergy', syn.id);
         const triple = syn.parts.length === 3;
         this.announce({
           text: `${triple ? '트리플 콤보' : '콤보'} · ${syn.name}`,
