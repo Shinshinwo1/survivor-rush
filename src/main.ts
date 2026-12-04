@@ -664,7 +664,7 @@ game.onChest = (rewards: ChestReward[], title?: string) => {
   wrap.innerHTML = rewards
     .map(
       (r, i) => `
-      <div class="reward ${r.evo ? 'evo' : ''}" style="--c:${r.color};animation-delay:${200 + i * 280}ms">
+      <div class="reward ${r.evo ? 'evo' : ''} ${r.icon === 'trophy-graduate' ? 'legend' : ''}" style="--c:${r.color};animation-delay:${200 + i * 280}ms">
         <span class="choice-icon"><img src="${iconUrl(r.icon)}" alt="" /></span>
         <span class="choice-body"><strong>${r.evo ? '★ ' : ''}${r.name}</strong><span class="choice-desc">${r.desc}</span></span>
       </div>`,
@@ -710,7 +710,7 @@ function togglePause(force?: boolean) {
       .sort((a, b) => b.parts.length - a.parts.length)
       .map((c) =>
       c.parts.length > 2
-        ? `<li style="--c:#e8a020">${ico('trophy-graduate')}<span><strong>5콤보 · ${c.name}</strong><small>${trophyComboText(c)}</small></span></li>`
+        ? `<li class="legend" style="--c:#e8a020">${ico('trophy-graduate')}<span><strong>5콤보 · ${c.name}</strong><small>${trophyComboText(c)}</small></span></li>`
         : `<li style="--c:#b06aff">${ico('trophy-combo')}<span><strong>전리품 조합 · ${c.name}</strong><small>${c.desc}</small></span></li>`,
     );
     const all = [...trophyCombos, ...trophies, ...syns, ...relics, ...limits];

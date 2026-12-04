@@ -875,6 +875,42 @@ for (const [id, over] of Object.entries(EVO_PAL)) {
   ICONS[`${id}-evo`] = { rows: rows.map((r) => r.join('')), pal: { ...base.pal, ...over, Z: '#fff8c0' } };
 }
 
+// 5콤보 · 전설의 졸업생: 금테를 두른 학사모 (학생 머리에 씌우는 크기)
+const GRAD_CAP = [
+  '.....hhKKK.....',
+  '..hhhhKKKKKKK..',
+  'hhhKKKKYYYKKKKK',
+  '..GKKKKKKKYYY..',
+  '...CCGGGGGCC.Y.',
+  '...CCCCCCCCC.Y.',
+  '...cCCCCCCCc.YY',
+  '.............YY',
+];
+const GRAD_CAP_PAL: Palette = { h: '#7a7aaa', K: '#3a3a5c', G: '#e8a020', C: '#2a2a40', c: '#1c1c2c', Y: '#ffd23f' };
+let gradCapCanvas: HTMLCanvasElement | null = null;
+export function gradCap(): HTMLCanvasElement {
+  if (!gradCapCanvas) gradCapCanvas = paint(GRAD_CAP, GRAD_CAP_PAL, 3, 'color');
+  return gradCapCanvas;
+}
+
+// 게임 화면(캔버스)에 직접 그리는 아이콘
+const iconCanvases = new Map<string, HTMLCanvasElement>();
+export function iconCanvas(id: string): HTMLCanvasElement | null {
+  const hit = iconCanvases.get(id);
+  if (hit) return hit;
+  const def = ICONS[id];
+  if (!def) return null;
+  const w = Math.max(...def.rows.map((r) => r.length));
+  const c = paint(
+    def.rows.map((r) => r.padEnd(w, '.')),
+    def.pal,
+    3,
+    'color',
+  );
+  iconCanvases.set(id, c);
+  return c;
+}
+
 const iconCache = new Map<string, string>();
 export function iconUrl(id: string): string {
   let url = iconCache.get(id);

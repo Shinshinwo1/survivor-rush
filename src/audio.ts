@@ -160,6 +160,58 @@ export const sfx = {
     tone('wh1', 0.3, 2600, 0.16, 'square', 0.035);
     tone('wh2', 0.3, 2900, 0.4, 'square', 0.035, undefined, 0.18);
   },
+  // ---- 5콤보 · 졸업 선언 ----
+  // 컷인: 휙 지나가는 바람 + 칼날 같은 금속음 + 묵직한 저음
+  cutin: () => {
+    noise('cutn', 0.3, 0.22, 0.2, 7000);
+    tone('cut1', 0.3, 1800, 0.18, 'triangle', 0.05, 4200);
+    tone('cut2', 0.3, 110, 0.45, 'sine', 0.18, 42);
+    tone('cut3', 0.3, 2637, 0.6, 'sine', 0.035, undefined, 0.07);
+    tone('cut4', 0.3, 3951, 0.4, 'sine', 0.018, undefined, 0.1);
+  },
+  // 마법진이 펼쳐질 때: 위로 차오르는 화음과 반짝임
+  domain: () => {
+    tone('dom1', 0.5, 196, 0.55, 'sawtooth', 0.022, 392);
+    tone('dom2', 0.5, 294, 0.55, 'triangle', 0.04, 587);
+    [784, 988, 1175, 1568].forEach((f, i) => tone(`dom3${i}`, 0, f, 0.32, 'sine', 0.03, undefined, 0.1 + i * 0.05));
+  },
+  // 빛기둥: 차례로 올라가는 음
+  pillar: (i = 0) => {
+    const f = 587 * Math.pow(2, (i % 14) / 12);
+    tone('pil', 0.035, f, 0.18, 'square', 0.02, f * 2);
+    tone('pils', 0.035, f * 2, 0.25, 'sine', 0.025);
+    noise('piln', 0.06, 0.12, 0.05, 6000);
+  },
+  // 졸업 도장: 쾅
+  stamp: () => {
+    tone('stp1', 0.4, 92, 0.4, 'sine', 0.22, 36);
+    noise('stpn', 0.4, 0.28, 0.24, 360);
+    tone('stp2', 0.4, 1568, 0.7, 'sine', 0.04, undefined, 0.05);
+    tone('stp3', 0.4, 2093, 0.6, 'triangle', 0.018, undefined, 0.09);
+  },
+  // 전리품이 하나씩 나타날 때 (도레미솔라)
+  ping: (i = 0) => {
+    const notes = [523.3, 587.3, 659.3, 784, 880];
+    const f = notes[i % notes.length];
+    tone(`ping${i}`, 0, f, 0.4, 'sine', 0.06);
+    tone(`pingh${i}`, 0, f * 2, 0.22, 'triangle', 0.02);
+  },
+  // 짧은 금관 팡파르 (솔-도-미-솔~)
+  fanfare: () => {
+    const seq: [number, number, number][] = [
+      [392, 0, 0.12],
+      [523.3, 0.12, 0.12],
+      [659.3, 0.24, 0.12],
+      [784, 0.36, 0.75],
+    ];
+    seq.forEach(([f, d, len], i) => {
+      tone(`ff${i}`, 0, f, len, 'sawtooth', 0.032, undefined, d);
+      tone(`ffs${i}`, 0, f / 2, len, 'square', 0.018, undefined, d);
+    });
+    tone('ffc1', 0, 659.3, 0.75, 'sawtooth', 0.022, undefined, 0.36);
+    tone('ffc2', 0, 523.3, 0.75, 'sawtooth', 0.022, undefined, 0.36);
+    [1568, 2093, 2637].forEach((f, i) => tone(`ffsp${i}`, 0, f, 0.28, 'triangle', 0.02, undefined, 0.44 + i * 0.06));
+  },
 };
 
 function bellChime(notes: number[], gap: number) {

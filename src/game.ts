@@ -1,5 +1,5 @@
 import { setIntensity, sfx } from './audio';
-import { heroSprite, sprites, type Sprite } from './sprites';
+import { gradCap, heroSprite, iconCanvas, sprites, type Sprite } from './sprites';
 import {
   LIMIT_BONUS,
   PASSIVES,
@@ -319,7 +319,7 @@ interface Decal {
 }
 
 interface Fx {
-  kind: 'bolt' | 'ring' | 'corpse' | 'nova' | 'beam' | 'puff' | 'wave' | 'chain' | 'streak' | 'scorch' | 'icon' | 'note' | 'food' | 'cap';
+  kind: 'bolt' | 'ring' | 'corpse' | 'nova' | 'beam' | 'puff' | 'wave' | 'chain' | 'streak' | 'scorch' | 'icon' | 'note' | 'food';
   x: number;
   y: number;
   life: number;
@@ -396,6 +396,55 @@ type DecorKind = 'desk' | 'books' | 'plant' | 'lamp';
 const CHALK = ['#ffffff', '#ffd8e4', '#d8ecff', '#fff4b0'];
 const BEAM_EVO = '#9ad8ff';
 const NIGHT_BOLT = '#a8c8ff';
+
+// ---------- 5콤보 · 졸업 선언 ----------
+// 타임라인 (초): 컷인 동안은 시간이 멈추고, 마법진이 펼쳐져 적을 묶은 뒤 빛기둥 → 도장
+const GRAD_CUT = 0.7;
+const GRAD_BIND = 1.0;
+const GRAD_FINALE = 1.85;
+const GRAD_END = 2.95;
+const GRAD_CD = 15;
+const GRAD_ORDER: TrophyId[] = ['mic', 'whistle', 'remote', 'omr', 'grit'];
+const GRAD_CONFETTI = ['#ffd23f', '#ff8aa0', '#7ad0ff', '#7dff9a', '#ffffff', '#c89aff'];
+// 학사모를 머리카락 맨 윗줄보다 이만큼 위에 그린다
+const CAP_OY = -19;
+// 5콤보 첫 발동 연출 (초)
+const INTRO_POP = 0.15;
+const INTRO_STAR = 0.74;
+const INTRO_CONV = 1.12;
+const INTRO_CAP = 1.22;
+const INTRO_HIT = 1.52;
+const INTRO_END = 2.9;
+const RING_RES = 1.5;
+
+function hexA(hex: string, a: number) {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+}
+
+interface GradPillar {
+  x: number;
+  y: number;
+  e: Enemy | null;
+  at: number;
+  fired: boolean;
+  vertex: boolean;
+}
+
+function newGrad() {
+  return {
+    timer: 3, // 다음 졸업 선언까지 (게임 시간)
+    t: -1, // 진행 중인 졸업 선언의 경과 시간, -1이면 없음
+    intro: -1, // 5콤보 첫 발동 연출의 경과 시간, -1이면 없음
+    pending: false, // 상자를 닫으면 첫 발동 연출을 시작한다
+    capOn: false, // 학사모를 쓰고 있는지
+    cx: 0,
+    cy: 0,
+    r: 300,
+    pillars: [] as GradPillar[],
+    marked: [] as Enemy[], // 첫 발동 때 표식이 새겨진 적 (시간이 풀리면 한꺼번에 맞는다)
+  };
+}
 
 const glowCache = new Map<string, HTMLCanvasElement>();
 function glow(color: string): HTMLCanvasElement {
@@ -576,9 +625,13 @@ export class Game {
   private caseTimer = 4;
   // 밤샘 폭풍: 차례로 떨어질 벼락 목록 / 잠깐 밤처럼 어두워지는 정도
   private stormQueue: { e: Enemy | null; x: number; y: number; t: number }[] = [];
-  // 5콤보 · 졸업식: 다음 졸업식까지 남은 시간 / 떨어지는 중인 학사모
-  private gradTimer = 1;
-  private gradQueue: { x: number; y: number; t: number; r: number; snd: boolean }[] = [];
+  // 5콤보 · 졸업 선언
+  private grad = newGrad();
+  // 실제로 흐른 시간 (슬로모·시간 정지와 무관)
+  private rdt = 0;
+  private gradRing: { r: number; c: HTMLCanvasElement } | null = null;
+  private pillarTexC: HTMLCanvasElement | null = null;
+  private goldHero = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
   private nightFlash = 0;
   // 필통 터뜨리기: 필통이 흔들리다 터지기까지 남은 시간
   private caseBurst = 0;
@@ -640,6 +693,7 @@ export class Game {
       const dt = Math.max(0, Math.min(0.033, (now - last) / 1000));
       last = now;
       this.clock += dt;
+      this.rdt = dt;
       if (this.running && !this.paused) {
         // 보스 격파 순간 잠깐 슬로모션
         const k = this.slowmo > 0 ? 0.3 : 1;
@@ -707,8 +761,7 @@ export class Game {
     this.stormTimer = 5;
     this.caseTimer = 4;
     this.stormQueue = [];
-    this.gradTimer = 1;
-    this.gradQueue = [];
+    this.grad = newGrad();
     this.nightFlash = 0;
     this.caseBurst = 0;
     this.tools = { pen: { t: 0, ang: 0 }, laser: { t: 0, ang: 0 }, tape: { t: 0, ang: 0 } };
@@ -1010,6 +1063,16 @@ export class Game {
   }
 
   private update(dt: number) {
+    // 5콤보 연출(첫 발동 · 졸업 선언 컷인) 동안에는 시간이 멈춘다
+    if (this.gradFrozen) {
+      this.updateGradFrozen(this.rdt);
+      return;
+    }
+    if (this.grad.pending) {
+      this.grad.pending = false;
+      this.startGradIntro();
+      return;
+    }
     this.time += dt;
     const p = this.player;
 
@@ -2642,63 +2705,174 @@ export class Game {
     if (this.trophyCombos.has('graduate')) this.updateGraduation(dt);
   }
 
-  // 5콤보 · 졸업식: 학사모를 던져 올리면 화면 곳곳에 학사모가 쏟아진다
-  private updateGraduation(dt: number) {
+  // ======================= 5콤보 · 졸업 선언 =======================
+  private get gradFrozen() {
+    const g = this.grad;
+    return g.intro >= 0 || (g.t >= 0 && g.t < GRAD_CUT);
+  }
+
+  private playerBob() {
     const p = this.player;
-    const confetti = ['#ffd23f', '#ff8aa0', '#7ad0ff', '#7dff9a', '#ffffff', '#c89aff'];
-    this.gradTimer -= dt;
-    if (this.gradTimer <= 0) {
-      this.gradTimer = 14;
-      const vw = this.viewW / 2;
-      const vh = this.viewH / 2;
-      const r = 78 * this.areaMult;
-      const pool = this.enemies.filter((e) => !e.dead && Math.abs(e.x - p.x) < vw - 20 && Math.abs(e.y - p.y) < vh - 20);
-      // 큰 적부터 노린다
-      pool.sort((a, b) => b.maxHp - a.maxHp);
-      const picks = pool.slice(0, 6);
-      const rest = pool.slice(6);
-      while (picks.length < 14 && rest.length) picks.push(rest.splice(Math.floor(Math.random() * rest.length), 1)[0]);
-      for (let i = 0; i < 14; i++) {
-        const t = picks[i];
-        const x = t ? t.x : p.x + (Math.random() * 2 - 1) * (vw - 40);
-        const y = t ? t.y : p.y + (Math.random() * 2 - 1) * (vh - 40);
-        const delay = 0.5 + i * 0.07;
-        const fall = 0.38;
-        this.gradQueue.push({ x, y, t: delay + fall, r, snd: i % 3 === 0 });
-        this.fx.push({ kind: 'cap', x, y, life: delay + fall + 0.5, max: delay + fall + 0.5, dir: Math.random() * Math.PI * 2, len: delay, r, color: '', seed: i });
+    const n = this.heroSprite ? this.heroSprite.frames.length : 4;
+    const frame = p.moving ? Math.floor(p.step) % n : 0;
+    return p.moving ? (frame % 2 ? 3 : 0) : Math.sin(this.clock * 2.5) > 0.6 ? 1 : 0;
+  }
+
+  // 머리에 쓴 학사모 그림의 위쪽 끝 (월드 좌표 y)
+  private capTop() {
+    const h = this.heroSprite ? this.heroSprite.h : 51;
+    return this.player.y - this.playerBob() + h / 2 - h + 3 + CAP_OY;
+  }
+
+  private startGradIntro() {
+    this.grad.intro = 0;
+    this.grad.capOn = false;
+    this.flash = Math.max(this.flash, 0.4);
+    sfx.domain();
+  }
+
+  // 시간이 멈춘 동안: 연출 시계만 실제 시간으로 흐른다
+  private updateGradFrozen(dt: number) {
+    const g = this.grad;
+    this.shake = Math.max(0, this.shake - dt * 30);
+    this.flash = Math.max(0, this.flash - dt * 3);
+    if (g.intro >= 0) {
+      const prev = g.intro;
+      g.intro += dt;
+      const at = (x: number) => prev < x && g.intro >= x;
+      for (let i = 0; i < 5; i++) if (at(INTRO_POP + i * 0.12)) sfx.ping(i);
+      if (at(INTRO_STAR)) sfx.ice();
+      if (at(INTRO_HIT)) this.gradIntroHit();
+      if (at(INTRO_HIT + 0.1)) sfx.fanfare();
+      if (g.intro >= INTRO_END) {
+        g.intro = -1;
+        g.timer = 1.8;
+        this.gradRelease();
       }
-      // 던져 올리는 학사모와 금빛 꼬리
-      this.fx.push({ kind: 'icon', x: p.x, y: p.y, life: 0.78, max: 0.78, dir: 0, len: 0, r: 0, color: 'grad', seed: 0 });
-      for (let i = 0; i < 10 && this.particles.length < 820; i++) {
-        this.particles.push({ x: p.x + (Math.random() - 0.5) * 16, y: p.y - 40, vx: (Math.random() - 0.5) * 60, vy: -260 - Math.random() * 160, life: 0.6, max: 0.6, color: i % 2 ? '#ffd23f' : '#fff3b0', size: 4, grav: 0, glow: true });
-      }
-      // 화면 위에서 색종이가 흩날린다
-      for (let i = 0; i < 36 && this.particles.length < 840; i++) {
-        this.particles.push({ x: p.x + (Math.random() * 2 - 1) * vw, y: p.y - vh - Math.random() * 60, vx: (Math.random() - 0.5) * 50, vy: 80 + Math.random() * 100, life: 2.6, max: 2.6, color: confetti[i % confetti.length], size: 6, grav: 25, glow: false, rot: Math.random() * 6, spin: (Math.random() - 0.5) * 12 });
-      }
-      this.texts.push({ x: p.x, y: p.y - 104, vy: -16, text: '졸업 축하해!', life: 1.6, max: 1.6, color: '#ffd23f', size: 19 });
-      // 전리품 스킬 세 개가 한꺼번에 발동
-      for (const id of ['mic', 'whistle', 'remote'] as TrophyId[]) if (this.tl(id)) this.trophyTimers.set(id, 0.45);
-      this.flash = Math.max(this.flash, 0.3);
-      sfx.bell();
-      sfx.evolve();
+      return;
     }
-    if (this.gradQueue.length) {
-      for (const q of this.gradQueue) {
-        q.t -= dt;
-        if (q.t > 0) continue;
-        this.query(q.x, q.y, q.r, (e) => this.hitEnemy(e, 300, q.x, q.y, 240, null));
-        this.fx.push({ kind: 'nova', x: q.x, y: q.y, life: 0.3, max: 0.3, dir: 0, len: 0, r: q.r, color: '#ffd23f', seed: 0 });
-        for (let i = 0; i < 6 && this.particles.length < 820; i++) {
-          const a = Math.random() * Math.PI * 2;
-          const sp = 80 + Math.random() * 120;
-          this.particles.push({ x: q.x, y: q.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 70, life: 0.7, max: 0.8, color: confetti[i % confetti.length], size: 4, grav: 220, glow: false, rot: Math.random() * 6, spin: (Math.random() - 0.5) * 18 });
-        }
-        this.shake = Math.max(this.shake, 4);
-        if (q.snd) sfx.boom();
-      }
-      this.gradQueue = this.gradQueue.filter((q) => q.t > 0);
+    const prev = g.t;
+    g.t += dt;
+    if (prev < GRAD_CUT && g.t >= GRAD_CUT) sfx.domain();
+  }
+
+  // 첫 발동: 다섯 전리품이 모여 학사모가 되는 순간
+  private gradIntroHit() {
+    const p = this.player;
+    this.grad.capOn = true;
+    this.flash = 1;
+    this.shake = 14;
+    // 둘레의 적에게 표식만 새겨 둔다: 피해는 멈춘 시간이 풀리는 순간 한꺼번에 터진다
+    this.grad.marked = [];
+    this.query(p.x, p.y, 320, (e) => { this.grad.marked.push(e); });
+    sfx.stamp();
+    sfx.bell();
+  }
+
+  // 첫 발동 연출이 끝나며 시간이 다시 흐를 때: 색종이가 터진다
+  private gradRelease() {
+    const p = this.player;
+    for (let i = 0; i < 48 && this.particles.length < 840; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = 140 + Math.random() * 280;
+      this.particles.push({ x: p.x, y: p.y - 40, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 140, life: 1.5, max: 1.5, color: GRAD_CONFETTI[i % GRAD_CONFETTI.length], size: 6, grav: 260, glow: false, rot: Math.random() * 6, spin: (Math.random() - 0.5) * 18 });
     }
+    this.fx.push({ kind: 'nova', x: p.x, y: p.y, life: 0.5, max: 0.5, dir: 0, len: 0, r: 280, color: '#ffd23f', seed: 0 });
+    for (const e of this.grad.marked) if (!e.dead) this.hitEnemy(e, 150, p.x, p.y, 620, null);
+    this.grad.marked = [];
+    this.shake = Math.max(this.shake, 10);
+    sfx.boom();
+  }
+
+  private updateGraduation(dt: number) {
+    const g = this.grad;
+    const p = this.player;
+    if (g.intro >= 0 || g.pending) return;
+    g.capOn = true;
+    if (g.t < 0) {
+      g.timer -= dt;
+      // 곧 졸업 선언: 학사모 술에서 금가루가 날린다
+      if (g.timer < 1.4 && Math.random() < dt * 18 && this.particles.length < 800) {
+        this.particles.push({ x: p.x + p.facing * (17 + (Math.random() - 0.5) * 6), y: this.capTop() + 22, vx: (Math.random() - 0.5) * 24, vy: -40 - Math.random() * 50, life: 0.6, max: 0.6, color: Math.random() < 0.5 ? '#ffd23f' : '#fff3b0', size: 3, grav: 0, glow: true });
+      }
+      // 보스 등장 연출과 겹치면 끝날 때까지 잠깐 기다렸다가 펼친다
+      if (g.timer <= 0 && !this.bossIntro) this.startGradCast();
+      return;
+    }
+    const prev = g.t;
+    g.t += dt;
+    const at = (x: number) => prev < x && g.t >= x;
+    if (at(GRAD_BIND)) this.gradBind();
+    let n = 0;
+    for (const pl of g.pillars) if (!pl.fired && g.t >= pl.at) this.firePillar(pl, n++);
+    if (at(GRAD_FINALE)) this.gradFinale();
+    if (g.t >= GRAD_END) {
+      g.t = -1;
+      g.pillars = [];
+      g.timer = GRAD_CD;
+    }
+  }
+
+  private startGradCast() {
+    const g = this.grad;
+    const p = this.player;
+    g.t = 0;
+    g.cx = p.x;
+    g.cy = p.y;
+    g.r = Math.max(200, Math.min(this.viewW, this.viewH) / 2 - 18);
+    g.pillars = [];
+    this.flash = Math.max(this.flash, 0.6);
+    this.shake = Math.max(this.shake, 6);
+    sfx.cutin();
+  }
+
+  // 마법진이 다 펼쳐진 순간: 안의 적을 묶고 빛기둥을 예약한다 (가까운 적부터 물결처럼)
+  private gradBind() {
+    const g = this.grad;
+    const R = g.r;
+    const d2 = (e: Enemy) => (e.x - g.cx) ** 2 + (e.y - g.cy) ** 2;
+    const inside = this.enemies.filter((e) => !e.dead && d2(e) < R * R);
+    for (const e of inside) this.chill(e, 2.6, 2.2);
+    inside.sort((a, b) => Number(b.kind === 'reaper') - Number(a.kind === 'reaper') || d2(a) - d2(b));
+    for (let i = 0; i < 5; i++) {
+      const a = -Math.PI / 2 + (i * Math.PI * 2) / 5;
+      g.pillars.push({ x: g.cx + Math.cos(a) * R * 0.62, y: g.cy + Math.sin(a) * R * 0.62, e: null, at: GRAD_BIND + 0.03 + i * 0.05, fired: false, vertex: true });
+    }
+    for (const e of inside.slice(0, 30)) {
+      const d = Math.sqrt(d2(e));
+      g.pillars.push({ x: e.x, y: e.y, e, at: GRAD_BIND + 0.26 + (d / R) * 0.45 + Math.random() * 0.04, fired: false, vertex: false });
+    }
+    this.flash = Math.max(this.flash, 0.3);
+    sfx.ice();
+  }
+
+  private firePillar(pl: GradPillar, n: number) {
+    pl.fired = true;
+    if (pl.e && !pl.e.dead) {
+      pl.x = pl.e.x;
+      pl.y = pl.e.y;
+    }
+    const r = (pl.vertex ? 64 : 50) * this.areaMult;
+    this.query(pl.x, pl.y, r, (e) => this.hitEnemy(e, pl.vertex ? 240 : 400, pl.x, pl.y, 40, null));
+    for (let i = 0; i < 7 && this.particles.length < 820; i++) {
+      this.particles.push({ x: pl.x + (Math.random() - 0.5) * 24, y: pl.y - Math.random() * 40, vx: (Math.random() - 0.5) * 50, vy: -180 - Math.random() * 260, life: 0.6, max: 0.6, color: Math.random() < 0.5 ? '#ffd23f' : '#fff6d0', size: 3, grav: 0, glow: true });
+    }
+    if (n < 2) sfx.pillar(this.grad.pillars.indexOf(pl));
+    this.shake = Math.max(this.shake, pl.vertex ? 6 : 3);
+  }
+
+  // 마무리: 마법진이 부서지며 졸업 도장이 쾅
+  private gradFinale() {
+    const g = this.grad;
+    this.query(g.cx, g.cy, g.r, (e) => this.hitEnemy(e, 180, g.cx, g.cy, 360, null));
+    for (let i = 0; i < 44 && this.particles.length < 840; i++) {
+      const a = (i / 44) * Math.PI * 2;
+      const sp = 80 + Math.random() * 160;
+      this.particles.push({ x: g.cx + Math.cos(a) * g.r, y: g.cy + Math.sin(a) * g.r, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 40, life: 0.8, max: 0.8, color: i % 3 ? '#ffd23f' : '#fff3b0', size: 4, grav: 90, glow: true });
+    }
+    this.flash = Math.max(this.flash, 0.7);
+    this.shake = Math.max(this.shake, 16);
+    sfx.stamp();
   }
 
   private gainTrophy(id: TrophyId) {
@@ -2726,10 +2900,10 @@ export class Game {
       rewards.push({ icon: full ? 'trophy-graduate' : 'trophy-combo', name: `${full ? '5콤보' : '전리품 조합'} · ${c.name}`, desc: trophyComboText(c), color: full ? '#ffcf4a' : '#b06aff', evo: true });
       this.announce({ text: `${full ? '5콤보 발동' : '전리품 조합'} · ${c.name}`, sub: c.lore, life: full ? 3.6 : 3, color: full ? '#ffcf4a' : '#d08aff' }, full);
       if (full) {
-        // 첫 졸업식은 상자를 닫자마자 바로
-        this.gradTimer = 1;
-        this.flash = 0.9;
-        this.shake = 10;
+        // 상자를 닫으면 5콤보 발동 연출이 시작된다
+        this.grad.pending = true;
+        this.grad.capOn = false;
+        this.grad.timer = 99;
       }
     }
     this.flash = 0.5;
@@ -3361,6 +3535,12 @@ export class Game {
       ctx.fillStyle = `rgba(10,12,48,${0.45 * k})`;
       ctx.fillRect(0, 0, this.w, this.h);
     }
+    const gd = this.gradDark();
+    if (gd > 0) {
+      // 졸업 선언: 마법진이 빛나도록 세상이 어두워진다
+      ctx.fillStyle = `rgba(8,5,22,${gd})`;
+      ctx.fillRect(0, 0, this.w, this.h);
+    }
 
     ctx.save();
     ctx.translate(this.w / 2 + sx, this.h / 2 + sy);
@@ -3368,6 +3548,7 @@ export class Game {
     ctx.translate(-this.cam.x, -this.cam.y);
     ctx.globalCompositeOperation = 'lighter';
     this.drawGlows();
+    this.drawGradGlow();
     this.drawParticles(true);
     this.drawBolts();
     this.drawFireflies();
@@ -3376,10 +3557,12 @@ export class Game {
     this.drawHighlighterPens();
     this.drawHeldTools();
     this.drawComboIcons();
+    this.drawGradTop();
     this.drawHazards();
     this.drawEnemyShots();
     this.drawTexts();
     ctx.restore();
+    this.drawGradFreeze(sx, sy);
 
     if (this.flash > 0) {
       ctx.fillStyle = `rgba(255,250,235,${this.flash * 0.35})`;
@@ -3406,7 +3589,9 @@ export class Game {
         ctx.fillRect(0, 0, this.w, this.h);
       }
       this.drawPointers();
-      this.drawBanner();
+      // 시간이 멈춘 컷인 동안에는 알림판을 숨겨 연출을 가리지 않는다 (멈춘 동안 알림 시간도 흐르지 않는다)
+      if (!this.gradFrozen) this.drawBanner();
+      this.drawGradScreen();
       this.drawBossIntro();
       this.drawJoystick();
     }
@@ -3709,12 +3894,17 @@ export class Game {
     if (p.iframes > 0 && Math.floor(this.clock * 20) % 2 === 0) ctx.globalAlpha = 0.45;
     // 걷기 4프레임: 발을 든 프레임(1, 3)에서 몸이 한 칸 올라간다. 기울이거나 찌그러뜨리지 않는다
     const frame = p.moving ? Math.floor(p.step) % spr.frames.length : 0;
-    const bob = p.moving ? (frame % 2 ? 3 : 0) : Math.sin(this.clock * 2.5) > 0.6 ? 1 : 0;
+    const bob = this.playerBob();
     ctx.save();
     ctx.translate(Math.round(p.x), Math.round(p.y - bob + spr.h / 2));
     ctx.scale(p.facing, 1);
     ctx.drawImage(p.hurt > 0.15 ? spr.white[frame] : spr.frames[frame], -spr.w / 2, -spr.h);
     if (this.weapons.has('aura')) this.drawHeadphones(spr);
+    if (this.grad.capOn) {
+      // 5콤보: 금테 두른 학사모
+      const cap = gradCap();
+      ctx.drawImage(cap, -cap.width / 2, -spr.h + 3 + CAP_OY);
+    }
     ctx.restore();
     ctx.globalAlpha = 1;
 
@@ -4468,44 +4658,6 @@ export class Game {
         ctx.drawImage(spr.frames[0], Math.round(x - (spr.w * k) / 2), Math.round(y - (spr.h * k) / 2), spr.w * k, spr.h * k);
         continue;
       }
-      if (f.kind === 'cap') {
-        // 하늘에서 떨어지는 학사모: 착지 지점 표시 → 빙글빙글 낙하 → 통통 튀고 사라짐
-        const a2 = age - f.len;
-        if (a2 < 0) continue;
-        const F = 0.38;
-        const q = Math.min(1, a2 / F);
-        const out = Math.min(1, f.life / 0.18);
-        if (q < 1) {
-          ctx.strokeStyle = `rgba(255,210,63,${0.2 + 0.5 * q})`;
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.ellipse(f.x, f.y + 6, f.r * (1.2 - 0.2 * q), f.r * 0.45 * (1.2 - 0.2 * q), 0, 0, Math.PI * 2);
-          ctx.stroke();
-        }
-        ctx.fillStyle = `rgba(0,0,0,${(0.12 + 0.3 * q) * out})`;
-        ctx.beginPath();
-        ctx.ellipse(f.x, f.y + 10, 18 * (0.4 + 0.6 * q) * out, 6 * (0.4 + 0.6 * q) * out, 0, 0, Math.PI * 2);
-        ctx.fill();
-        const la = a2 - F;
-        const h = q < 1 ? 380 * (1 - q * q) : Math.abs(Math.sin(la * 16)) * 10 * Math.exp(-la * 7);
-        const rot = q < 1 ? f.dir + q * 8 : Math.sin(la * 22) * 0.25 * Math.exp(-la * 6);
-        ctx.save();
-        ctx.translate(f.x, f.y - 4 - h);
-        if (q < 1) {
-          // 금빛 꼬리
-          const tg = ctx.createLinearGradient(0, -70, 0, 0);
-          tg.addColorStop(0, 'rgba(255,225,120,0)');
-          tg.addColorStop(1, 'rgba(255,225,120,0.55)');
-          ctx.fillStyle = tg;
-          ctx.fillRect(-3, -70, 6, 64);
-        }
-        ctx.rotate(rot);
-        const k = 1.45 * out;
-        ctx.scale(k, k);
-        this.drawCap(age * 9 + f.seed);
-        ctx.restore();
-        continue;
-      }
       if (f.kind !== 'icon') continue;
       const pop = Math.min(1, age / 0.12);
       // 끝날 때는 반투명해지지 않고 쏙 줄어들며 사라진다
@@ -4593,33 +4745,6 @@ export class Game {
           ctx.fillRect(sx - 1, sy - 3 - tw, 2, 6 + tw * 2);
           ctx.fillRect(sx - 3 - tw, sy - 1, 6 + tw * 2, 2);
         }
-      } else if (f.color === 'grad') {
-        // 학사모를 하늘 높이 던져 올린다
-        const a = Math.min(1, age / 0.5);
-        const h = 170 * (1 - (1 - a) * (1 - a));
-        ctx.translate(p.x, p.y - 44 - h);
-        const g = glow('rgba(255,220,110,0.9)');
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.drawImage(g, -50, -50, 100, 100);
-        if (age > 0.45) {
-          // 꼭대기에서 금빛으로 반짝 터지며 학사모 비가 시작된다
-          const b = Math.min(1, (age - 0.45) / 0.3);
-          ctx.strokeStyle = `rgba(255,225,120,${1 - b})`;
-          ctx.lineWidth = 3;
-          for (let i = 0; i < 10; i++) {
-            const ang = (i / 10) * Math.PI * 2;
-            const r0 = 18 + b * 30;
-            const r1 = r0 + 14 + b * 18;
-            ctx.beginPath();
-            ctx.moveTo(Math.cos(ang) * r0, Math.sin(ang) * r0);
-            ctx.lineTo(Math.cos(ang) * r1, Math.sin(ang) * r1);
-            ctx.stroke();
-          }
-        }
-        ctx.globalCompositeOperation = 'source-over';
-        ctx.rotate(Math.sin(age * 10) * 0.5 + age * 6);
-        ctx.scale(2 * pp, 2 * pp);
-        this.drawCap(age * 12);
       } else if (f.color === 'case') {
         // 필통: 부들부들 떨며 부풀다가, 뚜껑이 날아가며 활짝 열린다
         const burstAt = 0.34;
@@ -4694,61 +4819,686 @@ export class Game {
     }
   }
 
-  // 학사모: 비스듬히 본 네모 판 + 둥근 모자 + 금색 술 (원점이 모자 가운데)
-  private drawCap(swing: number) {
+  // ======================= 5콤보 · 졸업 선언 그리기 =======================
+  private gradDark() {
+    const t = this.grad.t;
+    if (t < GRAD_CUT) return 0;
+    const fin = t > GRAD_FINALE ? Math.max(0, 1 - (t - GRAD_FINALE) / 0.5) : 1;
+    return 0.42 * Math.min(1, (t - GRAD_CUT) / 0.15) * fin;
+  }
+
+  // 가산 합성 패스: 달아오르는 학사모 · 마법진 · 빛기둥
+  private drawGradGlow() {
+    if (!this.trophyCombos.has('graduate')) return;
+    const g = this.grad;
     const ctx = this.ctx;
-    ctx.fillStyle = '#1a1424';
-    ctx.fillRect(-10, -1, 20, 11);
-    ctx.fillStyle = '#34344a';
-    ctx.fillRect(-9, 0, 18, 9);
-    ctx.fillStyle = '#4a4a64';
-    ctx.fillRect(-9, 0, 18, 2);
-    ctx.fillStyle = '#1a1424';
-    ctx.beginPath();
-    ctx.moveTo(-20, -2);
-    ctx.lineTo(0, -11);
-    ctx.lineTo(20, -2);
-    ctx.lineTo(0, 7);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = '#2e2e44';
-    ctx.beginPath();
-    ctx.moveTo(-17, -2);
-    ctx.lineTo(0, -9);
-    ctx.lineTo(17, -2);
-    ctx.lineTo(0, 5);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = '#5a5a7a';
-    ctx.beginPath();
-    ctx.moveTo(-17, -2);
-    ctx.lineTo(0, -9);
-    ctx.lineTo(3, -8);
-    ctx.lineTo(-13, -2);
-    ctx.closePath();
-    ctx.fill();
-    // 단추와 금색 술
-    const tx = 14 + Math.sin(swing) * 3;
-    ctx.strokeStyle = '#1a1424';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(0, -2);
-    ctx.lineTo(13, 1);
-    ctx.lineTo(tx, 10);
-    ctx.stroke();
-    ctx.strokeStyle = '#ffd23f';
+    if (g.capOn && g.t < 0 && g.intro < 0 && g.timer < 1.6) {
+      const k = 1 - Math.max(0, g.timer) / 1.6;
+      const s = 46 + k * 44 + Math.sin(this.clock * (8 + k * 16)) * 8;
+      const y = this.capTop() + 12;
+      ctx.globalAlpha = 0.3 + k * 0.55;
+      ctx.drawImage(glow('rgba(255,210,90,0.9)'), this.player.x - s / 2, y - s / 2, s, s);
+      ctx.globalAlpha = 1;
+    }
+    if (g.t < GRAD_CUT) return;
+    this.drawGradCircle();
+    this.drawGradPillars();
+  }
+
+  // 교표 마법진: 돌아가는 룬 고리 + 다섯 전리품을 잇는 오각별
+  private drawGradCircle() {
+    const g = this.grad;
+    if (g.t > GRAD_FINALE + 0.5) return;
+    const ctx = this.ctx;
+    const q = Math.min(1, (g.t - GRAD_CUT) / (GRAD_BIND - GRAD_CUT));
+    const e = 1 - (1 - q) ** 3;
+    const fin = g.t > GRAD_FINALE ? Math.min(1, (g.t - GRAD_FINALE) / 0.5) : 0;
+    const alpha = 1 - fin;
+    const R = g.r * e * (1 + fin * 0.22);
+    if (R < 2) return;
+    ctx.save();
+    ctx.translate(g.cx, g.cy);
+    // 적을 묶는 순간 원 전체가 번쩍인다
+    const pulse = g.t >= GRAD_BIND ? Math.max(0, 1 - (g.t - GRAD_BIND) / 0.35) : 0;
+    if (pulse > 0) {
+      const rg = ctx.createRadialGradient(0, 0, R * 0.2, 0, 0, R);
+      rg.addColorStop(0, `rgba(255,210,100,${0.05 * pulse})`);
+      rg.addColorStop(1, `rgba(255,210,100,${0.34 * pulse})`);
+      ctx.fillStyle = rg;
+      ctx.beginPath();
+      ctx.arc(0, 0, R, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // 바깥 룬 고리 (미리 그려 둔 그림을 돌린다)
+    const ring = this.gradRingCanvas(g.r);
+    const sz = (ring.width / RING_RES) * (R / g.r);
+    ctx.save();
+    ctx.rotate(g.t * 0.45);
+    ctx.globalAlpha = alpha;
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(ring, -sz / 2, -sz / 2, sz, sz);
+    ctx.imageSmoothingEnabled = false;
+    ctx.restore();
+    // 안쪽 원과 오각별
+    const rin = R * 0.62;
+    const pts = GRAD_ORDER.map((_, i) => {
+      const a = -Math.PI / 2 + (i * Math.PI * 2) / 5;
+      return [Math.cos(a) * rin, Math.sin(a) * rin] as const;
+    });
+    for (const [lw, a] of [
+      [10, 0.14],
+      [2.5, 0.95],
+    ] as const) {
+      ctx.strokeStyle = `rgba(255,205,90,${a * alpha})`;
+      ctx.lineWidth = lw;
+      ctx.beginPath();
+      ctx.arc(0, 0, rin, 0, Math.PI * 2);
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (const k of [2, 4, 1, 3, 0]) ctx.lineTo(pts[k][0], pts[k][1]);
+      ctx.stroke();
+    }
+    // 가운데 작은 고리 (반대로 돈다)
+    ctx.save();
+    ctx.rotate(-g.t * 0.9);
+    ctx.strokeStyle = `rgba(255,230,150,${0.75 * alpha})`;
     ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, R * 0.22, 0, Math.PI * 2);
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      const o = i % 2 ? 0.25 : 0.28;
+      ctx.moveTo(Math.cos(a) * R * 0.22, Math.sin(a) * R * 0.22);
+      ctx.lineTo(Math.cos(a) * R * o, Math.sin(a) * R * o);
+    }
     ctx.stroke();
-    ctx.fillStyle = '#1a1424';
-    ctx.fillRect(tx - 3, 9, 6, 8);
+    ctx.restore();
+    // 꼭짓점: 전리품 색으로 빛난다
+    for (let i = 0; i < 5; i++) {
+      const s = (64 + Math.sin(this.clock * 6 + i) * 6) * e;
+      ctx.globalAlpha = alpha;
+      ctx.drawImage(glow(hexA(TROPHIES[GRAD_ORDER[i]].color, 0.95)), pts[i][0] - s / 2, pts[i][1] - s / 2, s, s);
+      ctx.strokeStyle = `rgba(255,225,140,${0.9 * alpha})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(pts[i][0], pts[i][1], 22 * e, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    // 부서지는 순간의 밝은 고리
+    if (fin > 0) {
+      ctx.strokeStyle = `rgba(255,250,220,${1 - fin})`;
+      ctx.lineWidth = 8 * (1 - fin) + 1;
+      ctx.beginPath();
+      ctx.arc(0, 0, R * (1 + fin * 0.15), 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  private gradRingCanvas(R: number) {
+    if (this.gradRing && this.gradRing.r === R) return this.gradRing.c;
+    const pad = 14;
+    const size = Math.ceil((R + pad) * 2 * RING_RES);
+    const c = document.createElement('canvas');
+    c.width = c.height = size;
+    const x = c.getContext('2d')!;
+    x.scale(RING_RES, RING_RES);
+    x.translate(R + pad, R + pad);
+    const gold = (a: number) => `rgba(255,205,90,${a})`;
+    x.strokeStyle = gold(0.16);
+    x.lineWidth = 12;
+    x.beginPath();
+    x.arc(0, 0, R, 0, Math.PI * 2);
+    x.stroke();
+    x.strokeStyle = gold(1);
+    x.lineWidth = 3;
+    x.beginPath();
+    x.arc(0, 0, R, 0, Math.PI * 2);
+    x.stroke();
+    x.strokeStyle = gold(0.8);
+    x.lineWidth = 1.5;
+    for (const k of [0.92, 0.8]) {
+      x.beginPath();
+      x.arc(0, 0, R * k, 0, Math.PI * 2);
+      x.stroke();
+    }
+    // 눈금
+    x.beginPath();
+    for (let i = 0; i < 144; i++) {
+      const a = (i / 144) * Math.PI * 2;
+      const l = i % 12 === 0 ? 0.075 : i % 3 === 0 ? 0.04 : 0.022;
+      x.moveTo(Math.cos(a) * R, Math.sin(a) * R);
+      x.lineTo(Math.cos(a) * R * (1 - l), Math.sin(a) * R * (1 - l));
+    }
+    x.stroke();
+    // 굵은 눈금마다 작은 마름모
+    x.fillStyle = gold(1);
+    for (let i = 0; i < 12; i++) {
+      x.save();
+      x.rotate((i / 12) * Math.PI * 2);
+      x.translate(R * 0.92, 0);
+      x.rotate(Math.PI / 4);
+      x.fillRect(-3, -3, 6, 6);
+      x.restore();
+    }
+    // 고리를 따라 도는 룬 글자
+    const fs = Math.max(10, Math.round(R * 0.05));
+    x.font = `${fs}px Galmuri, monospace`;
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    x.fillStyle = gold(0.95);
+    const unit = '졸업 선언 ★ GRADUATION ★ ';
+    const rr = R * 0.86;
+    const circ = Math.PI * 2 * rr;
+    const reps = Math.max(1, Math.floor(circ / x.measureText(unit).width));
+    const text = unit.repeat(reps);
+    const stretch = circ / x.measureText(text).width;
+    let acc = 0;
+    for (const ch of text) {
+      const cw = x.measureText(ch).width;
+      const a = ((acc + cw / 2) * stretch) / rr;
+      acc += cw;
+      if (ch === ' ') continue;
+      x.save();
+      x.rotate(a);
+      x.translate(rr, 0);
+      x.rotate(Math.PI / 2);
+      x.fillText(ch, 0, 0);
+      x.restore();
+    }
+    this.gradRing = { r: R, c };
+    return c;
+  }
+
+  // 빛기둥 무늬: 가운데는 하얗고 바깥은 금빛, 위로 갈수록 옅어진다
+  private pillarTex() {
+    if (this.pillarTexC) return this.pillarTexC;
+    const c = document.createElement('canvas');
+    c.width = 32;
+    c.height = 128;
+    const x = c.getContext('2d')!;
+    const img = x.createImageData(32, 128);
+    for (let j = 0; j < 128; j++) {
+      const v = Math.pow(j / 127, 0.55);
+      for (let i = 0; i < 32; i++) {
+        const d = Math.abs(i - 15.5) / 16;
+        const hA = Math.pow(Math.max(0, 1 - d), 1.6);
+        const core = Math.pow(Math.max(0, 1 - d * 1.8), 3);
+        const o = (j * 32 + i) * 4;
+        img.data[o] = 255;
+        img.data[o + 1] = Math.round(196 + 59 * core);
+        img.data[o + 2] = Math.round(80 + 175 * core);
+        img.data[o + 3] = Math.round(255 * hA * v);
+      }
+    }
+    x.putImageData(img, 0, 0);
+    this.pillarTexC = c;
+    return c;
+  }
+
+  private drawGradPillars() {
+    const g = this.grad;
+    const ctx = this.ctx;
+    const tex = this.pillarTex();
+    for (const pl of g.pillars) {
+      if (!pl.fired) {
+        // 표적: 발밑에서 조여 드는 금색 고리
+        const alive = pl.e && !pl.e.dead;
+        const x = alive ? pl.e!.x : pl.x;
+        const y = alive ? pl.e!.y : pl.y;
+        const k = Math.min(1, (g.t - GRAD_BIND) / 0.15);
+        const rr = 30 - 12 * k + Math.sin(this.clock * 24 + pl.at * 50) * 2;
+        ctx.strokeStyle = `rgba(255,210,90,${0.85 * k})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(x, y + 12, rr, rr * 0.4, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        continue;
+      }
+      const a = g.t - pl.at;
+      if (a > 0.6) continue;
+      const q = a / 0.6;
+      const wd = (pl.vertex ? 50 : 36) * (a < 0.06 ? 1.7 - a * 11 : Math.pow(1 - q, 0.7));
+      const H = 640;
+      ctx.globalAlpha = 1 - q * q * q;
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(tex, pl.x - wd / 2, pl.y + 10 - H, wd, H);
+      ctx.imageSmoothingEnabled = false;
+      const s = (pl.vertex ? 140 : 104) * (1 - q * 0.5);
+      ctx.drawImage(glow('rgba(255,215,110,0.9)'), pl.x - s / 2, pl.y + 10 - s / 2, s, s);
+      ctx.strokeStyle = `rgba(255,236,170,${1 - q})`;
+      ctx.lineWidth = 3 * (1 - q) + 1;
+      const rr = 14 + q * 70;
+      ctx.beginPath();
+      ctx.ellipse(pl.x, pl.y + 10, rr, rr * 0.38, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  // 마법진 꼭짓점의 다섯 전리품 (보통 합성 패스)
+  private drawGradTop() {
+    const g = this.grad;
+    if (g.t < GRAD_CUT || g.t > GRAD_FINALE + 0.35) return;
+    const ctx = this.ctx;
+    const q = Math.min(1, (g.t - GRAD_CUT) / (GRAD_BIND - GRAD_CUT));
+    const e = 1 - (1 - q) ** 3;
+    const fade = g.t > GRAD_FINALE ? Math.max(0, 1 - (g.t - GRAD_FINALE) / 0.35) : 1;
+    const rin = g.r * e * 0.62;
+    for (let i = 0; i < 5; i++) {
+      const pop = Math.min(1, Math.max(0, (q - 0.35 - i * 0.1) / 0.25));
+      if (pop <= 0) continue;
+      const ic = iconCanvas(`trophy-${GRAD_ORDER[i]}`);
+      if (!ic) continue;
+      const a = -Math.PI / 2 + (i * Math.PI * 2) / 5;
+      const k = 0.9 * (pop < 1 ? pop * (1 + Math.sin(pop * Math.PI) * 0.35) : 1) * (0.6 + 0.4 * fade);
+      const x = g.cx + Math.cos(a) * rin;
+      const y = g.cy + Math.sin(a) * rin + Math.sin(this.clock * 4 + i) * 2;
+      ctx.globalAlpha = fade;
+      ctx.drawImage(ic, Math.round(x - (ic.width * k) / 2), Math.round(y - (ic.height * k) / 2), ic.width * k, ic.height * k);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // 시간 정지: 세상은 흑백으로 어두워지고 학생만 색을 가진다
+  private drawGradFreeze(sx: number, sy: number) {
+    const g = this.grad;
+    let k = 0;
+    if (g.intro >= 0) k = Math.min(1, g.intro / 0.2, (INTRO_END - g.intro) / 0.15);
+    else if (g.t >= 0 && g.t < GRAD_CUT) k = Math.min(1, g.t / 0.06, (GRAD_CUT - g.t) / 0.1);
+    if (k <= 0) return;
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.globalAlpha = k;
+    ctx.globalCompositeOperation = 'saturation';
+    ctx.fillStyle = '#808080';
+    ctx.fillRect(0, 0, this.w, this.h);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = 'rgba(8,5,20,0.5)';
+    ctx.fillRect(0, 0, this.w, this.h);
+    ctx.restore();
+    ctx.save();
+    ctx.translate(this.w / 2 + sx, this.h / 2 + sy);
+    ctx.scale(this.scale, this.scale);
+    ctx.translate(-this.cam.x, -this.cam.y);
+    ctx.globalAlpha = k;
+    ctx.globalCompositeOperation = 'lighter';
+    const s = 170;
+    ctx.drawImage(glow('rgba(255,205,90,0.5)'), this.player.x - s / 2, this.player.y - 14 - s / 2, s, s);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    this.drawPlayer();
+    if (g.intro >= 0) this.drawGradIntro();
+    ctx.restore();
+  }
+
+  // 5콤보 첫 발동: 다섯 전리품 → 오각별 → 학사모
+  private drawGradIntro() {
+    const t = this.grad.intro;
+    const ctx = this.ctx;
+    const p = this.player;
+    const cx = p.x;
+    const cy = p.y - 16;
+    const conv = Math.min(1, Math.max(0, (t - INTRO_CONV) / (INTRO_HIT - INTRO_CONV)));
+    const rad = 100 * (1 - conv * conv);
+    const rot = conv * conv * 4.5;
+    const pts = GRAD_ORDER.map((_, i) => {
+      const a = -Math.PI / 2 + (i * Math.PI * 2) / 5 + rot;
+      return [cx + Math.cos(a) * rad, cy + Math.sin(a) * rad] as const;
+    });
+    const popOf = (i: number) => Math.min(1, Math.max(0, (t - INTRO_POP - i * 0.12) / 0.18));
+    if (t < INTRO_HIT) {
+      ctx.globalCompositeOperation = 'lighter';
+      const draw = Math.min(1, Math.max(0, (t - INTRO_STAR) / 0.34));
+      if (draw > 0) {
+        // 선이 이어지며 오각별이 완성된다
+        const order = [0, 2, 4, 1, 3, 0];
+        const segs = draw * 5;
+        for (const [lw, a] of [
+          [9, 0.2],
+          [2.5, 1],
+        ] as const) {
+          ctx.strokeStyle = `rgba(255,210,90,${a})`;
+          ctx.lineWidth = lw;
+          ctx.beginPath();
+          ctx.moveTo(pts[0][0], pts[0][1]);
+          for (let j = 0; j < 5; j++) {
+            const f = Math.min(1, segs - j);
+            if (f <= 0) break;
+            const [ax, ay] = pts[order[j]];
+            const [bx, by] = pts[order[j + 1]];
+            ctx.lineTo(ax + (bx - ax) * f, ay + (by - ay) * f);
+          }
+          ctx.stroke();
+        }
+        ctx.strokeStyle = `rgba(255,210,90,${0.55 * draw})`;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      for (let i = 0; i < 5; i++) {
+        const pop = popOf(i);
+        if (pop <= 0) continue;
+        const s = 84 * pop * (1 - conv * 0.4);
+        ctx.drawImage(glow(hexA(TROPHIES[GRAD_ORDER[i]].color, 0.95)), pts[i][0] - s / 2, pts[i][1] - s / 2, s, s);
+      }
+      // 내려오는 학사모
+      const cq = Math.min(1, Math.max(0, (t - INTRO_CAP) / (INTRO_HIT - INTRO_CAP)));
+      const capY = this.capTop() - 80 * (1 - cq * cq);
+      if (cq > 0) ctx.drawImage(glow('rgba(255,225,140,0.9)'), p.x - 45, capY + 12 - 45, 90, 90);
+      ctx.globalCompositeOperation = 'source-over';
+      for (let i = 0; i < 5; i++) {
+        const pop = popOf(i);
+        if (pop <= 0) continue;
+        const ic = iconCanvas(`trophy-${GRAD_ORDER[i]}`);
+        if (!ic) continue;
+        const k = (pop < 1 ? pop * (1 + Math.sin(pop * Math.PI) * 0.45) : 1) * (1 - conv * 0.6);
+        ctx.drawImage(ic, Math.round(pts[i][0] - (ic.width * k) / 2), Math.round(pts[i][1] - (ic.height * k) / 2), ic.width * k, ic.height * k);
+      }
+      if (cq > 0) {
+        const cap = gradCap();
+        ctx.globalAlpha = Math.min(1, cq * 3);
+        ctx.drawImage(cap, Math.round(p.x - cap.width / 2), Math.round(capY));
+        ctx.globalAlpha = 1;
+      }
+      return;
+    }
+    // 학사모를 쓰는 순간: 충격파 · 빛줄기 · 반짝임
+    const a = t - INTRO_HIT;
+    ctx.globalCompositeOperation = 'lighter';
+    const rk = Math.max(0, 1 - a / 1.1);
+    if (rk > 0) {
+      ctx.fillStyle = `rgba(255,215,110,${0.2 * rk})`;
+      ctx.beginPath();
+      for (let i = 0; i < 14; i++) {
+        const ang = (i / 14) * Math.PI * 2 + a * 0.6;
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(cx + Math.cos(ang - 0.05) * 420, cy + Math.sin(ang - 0.05) * 420);
+        ctx.lineTo(cx + Math.cos(ang + 0.05) * 420, cy + Math.sin(ang + 0.05) * 420);
+        ctx.closePath();
+      }
+      ctx.fill();
+    }
+    const wk = Math.max(0, 1 - a / 0.7);
+    if (wk > 0) {
+      ctx.strokeStyle = `rgba(255,236,170,${wk})`;
+      ctx.lineWidth = 8 * wk + 1;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 30 + a * 560, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    const gk = Math.max(0, Math.sin(Math.min(1, a / 0.5) * Math.PI));
+    if (gk > 0) this.drawGlint(p.x - 14 * p.facing, this.capTop() + 5, 26 * gk);
+    // 충격파가 지나간 적마다 금빛 표식이 새겨진다: 시간이 풀리는 순간 한꺼번에 터진다
+    for (const e of this.grad.marked) {
+      if (e.dead) continue;
+      const mk = Math.min(1, Math.max(0, (a - (Math.hypot(e.x - cx, e.y - cy) - 30) / 560) / 0.14));
+      if (mk <= 0) continue;
+      const pop = mk < 1 ? mk * (1 + Math.sin(mk * Math.PI) * 0.7) : 1 + Math.sin(this.clock * 9 + e.id) * 0.06;
+      const rr = (e.r + 7) * pop;
+      ctx.drawImage(glow('rgba(255,196,70,0.5)'), e.x - rr * 1.7, e.y - rr * 1.7, rr * 3.4, rr * 3.4);
+      ctx.strokeStyle = 'rgba(255,224,140,0.95)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, rr, 0, Math.PI * 2);
+      ctx.stroke();
+      this.drawGlint(e.x, e.y, 8 * pop);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  // 네 갈래로 반짝이는 별
+  private drawGlint(x: number, y: number, s: number) {
+    const ctx = this.ctx;
+    const n = s * 0.12;
+    ctx.fillStyle = 'rgba(255,250,220,0.95)';
+    ctx.beginPath();
+    ctx.moveTo(x, y - s);
+    ctx.lineTo(x + n, y - n);
+    ctx.lineTo(x + s, y);
+    ctx.lineTo(x + n, y + n);
+    ctx.lineTo(x, y + s);
+    ctx.lineTo(x - n, y + n);
+    ctx.lineTo(x - s, y);
+    ctx.lineTo(x - n, y - n);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // 화면 좌표 연출: 집중선 · 컷인 띠 · 졸업 도장
+  private drawGradScreen() {
+    const g = this.grad;
+    if (g.intro >= 0) {
+      const a = g.intro - (INTRO_HIT + 0.04);
+      if (a >= 0) {
+        const dur = INTRO_END - (INTRO_HIT + 0.04);
+        this.drawFocusLines(Math.min(1, a / 0.1, (dur - a) / 0.15));
+        this.drawCutin(a, dur, '전설의 졸업생', '5콤보 발동 · 시크릿 보스 5명 졸업');
+      }
+      return;
+    }
+    if (g.t < 0) return;
+    if (g.t < GRAD_CUT) {
+      this.drawFocusLines(Math.min(1, g.t / 0.05, (GRAD_CUT - g.t) / 0.1));
+      this.drawCutin(g.t, GRAD_CUT, '졸업 선언', 'GRADUATION · 5 COMBO');
+    }
+    const sa = g.t - GRAD_FINALE;
+    if (sa >= 0 && sa < GRAD_END - GRAD_FINALE) this.drawStamp(sa, GRAD_END - GRAD_FINALE);
+  }
+
+  // 만화 집중선
+  private drawFocusLines(k: number) {
+    if (k <= 0) return;
+    const ctx = this.ctx;
+    const cx = this.w / 2;
+    const cy = this.h / 2;
+    const r0 = Math.min(this.w, this.h) * 0.36;
+    const r1 = Math.hypot(this.w, this.h) * 0.6;
+    const seed = Math.floor(this.clock * 20);
+    ctx.fillStyle = `rgba(255,248,225,${0.2 * k})`;
+    ctx.beginPath();
+    for (let i = 0; i < 72; i++) {
+      const a = (i / 72) * Math.PI * 2 + hash2(i, seed) * 0.07;
+      const ra = r0 * (1 + hash2(i + 101, seed) * 0.6);
+      const wd = 0.004 + hash2(i + 7, seed) * 0.011;
+      ctx.moveTo(cx + Math.cos(a) * ra, cy + Math.sin(a) * ra);
+      ctx.lineTo(cx + Math.cos(a - wd) * r1, cy + Math.sin(a - wd) * r1);
+      ctx.lineTo(cx + Math.cos(a + wd) * r1, cy + Math.sin(a + wd) * r1);
+      ctx.closePath();
+    }
+    ctx.fill();
+  }
+
+  // 컷인: 비스듬한 띠가 휙 들어와 학사모 쓴 학생과 기술 이름을 보여 주고 빠진다
+  private drawCutin(age: number, dur: number, title: string, sub: string) {
+    const spr = this.heroSprite;
+    if (!spr) return;
+    const ctx = this.ctx;
+    const w = this.w;
+    const h = this.h;
+    const inT = 0.12;
+    const outT = 0.12;
+    const enter = 1 - Math.pow(1 - Math.min(1, age / inT), 3);
+    const exit = age > dur - outT ? Math.pow(Math.min(1, (age - (dur - outT)) / outT), 2) : 0;
+    const ox = (1 - enter) * -w * 1.25 + exit * w * 1.25;
+    const bh = Math.max(96, Math.min(176, Math.min(w, h) * 0.3));
+    const bw = Math.hypot(w, h) * 1.3;
+    ctx.save();
+    ctx.translate(w / 2 + ox, h * 0.5);
+    ctx.rotate(-0.1);
+    const bg = ctx.createLinearGradient(0, -bh / 2, 0, bh / 2);
+    bg.addColorStop(0, '#3a2466');
+    bg.addColorStop(0.5, '#120c24');
+    bg.addColorStop(1, '#2a1a4a');
+    ctx.fillStyle = bg;
+    ctx.fillRect(-bw / 2, -bh / 2, bw, bh);
     ctx.fillStyle = '#ffd23f';
-    ctx.fillRect(tx - 2, 10, 4, 6);
+    ctx.fillRect(-bw / 2, -bh / 2 - 7, bw, 5);
+    ctx.fillRect(-bw / 2, bh / 2 + 2, bw, 5);
     ctx.fillStyle = '#fff3b0';
-    ctx.fillRect(tx - 2, 10, 1, 5);
-    ctx.fillStyle = '#1a1424';
-    ctx.fillRect(-2.5, -4.5, 5, 5);
-    ctx.fillStyle = '#ffd23f';
-    ctx.fillRect(-1.5, -3.5, 3, 3);
+    ctx.fillRect(-bw / 2, -bh / 2 - 2, bw, 2);
+    ctx.fillRect(-bw / 2, bh / 2, bw, 2);
+    // 속도선
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(-bw / 2, -bh / 2, bw, bh);
+    ctx.clip();
+    for (let i = 0; i < 18; i++) {
+      const y = -bh / 2 + hash2(i, 7) * bh;
+      const len = 60 + hash2(i, 3) * 260;
+      const sp = 1600 + hash2(i, 5) * 1400;
+      const x = ((((hash2(i, 11) * bw - age * sp) % bw) + bw) % bw) - bw / 2;
+      ctx.fillStyle = `rgba(255,230,160,${0.08 + hash2(i, 9) * 0.2})`;
+      ctx.fillRect(x, y, len, i % 3 ? 2 : 3);
+    }
+    ctx.restore();
+    // 큰 초상: 학사모를 쓴 학생 (띠 아래로는 잘린다)
+    const k = (bh * 1.5) / spr.h;
+    const pw = spr.w * k;
+    const ph = spr.h * k;
+    const pcx = -w / 2 + pw * 0.5 + 8 + bh * 0.16 - (1 - Math.min(1, age / 0.2)) * 40;
+    const footY = bh / 2 + ph * 0.24;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(-bw / 2, -bh * 3, bw, bh * 3 + bh / 2);
+    ctx.clip();
+    const fr = spr.frames[1] ?? spr.frames[0];
+    const sil = this.goldSilhouette(spr.white[1] ?? spr.white[0]);
+    for (const [dx, dy] of [
+      [-1, 0],
+      [1, 0],
+      [0, -1],
+      [0, 1],
+    ] as const) {
+      ctx.drawImage(sil, pcx - pw / 2 + dx * k, footY - ph + dy * k, pw, ph);
+    }
+    ctx.drawImage(fr, pcx - pw / 2, footY - ph, pw, ph);
+    const cap = gradCap();
+    ctx.drawImage(cap, pcx - (cap.width * k) / 2, footY - ph + (3 + CAP_OY) * k, cap.width * k, cap.height * k);
+    ctx.restore();
+    // 기술 이름
+    const textL = pcx + pw * 0.5 + 8;
+    const textR = w / 2 - 16;
+    const tx = (textL + textR) / 2 + (1 - Math.min(1, Math.max(0, (age - 0.03) / 0.14))) * 160;
+    const fs = this.fitFont(title, Math.round(bh * 0.36), 16, textR - textL);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.save();
+    ctx.translate(tx, -bh * 0.1);
+    ctx.transform(1, 0, -0.18, 1, 0, 0);
+    ctx.lineWidth = Math.max(5, fs * 0.18);
+    ctx.strokeStyle = '#140a20';
+    ctx.strokeText(title, 0, 0);
+    ctx.fillStyle = '#ff4a6a';
+    ctx.fillText(title, 3, 3);
+    const tg = ctx.createLinearGradient(0, -fs / 2, 0, fs / 2);
+    tg.addColorStop(0, '#fffbe0');
+    tg.addColorStop(0.5, '#ffd23f');
+    tg.addColorStop(1, '#f08a1a');
+    ctx.fillStyle = tg;
+    ctx.fillText(title, 0, 0);
+    ctx.restore();
+    this.fitFont(sub, Math.round(bh * 0.11), 9, textR - textL);
+    ctx.fillStyle = 'rgba(255,244,220,0.9)';
+    ctx.fillText(sub, tx, bh * 0.2);
+    // 다섯 전리품
+    const isz = Math.round(bh * 0.15);
+    const gap = isz + 6;
+    for (let i = 0; i < 5; i++) {
+      const ic = iconCanvas(`trophy-${GRAD_ORDER[i]}`);
+      if (!ic) continue;
+      const pop = Math.min(1, Math.max(0, (age - 0.1 - i * 0.04) / 0.1));
+      if (pop <= 0) continue;
+      const s2 = isz * pop;
+      ctx.drawImage(ic, tx + (i - 2) * gap - s2 / 2, bh * 0.36 - s2 / 2, s2, s2);
+    }
+    ctx.restore();
+  }
+
+  private goldSilhouette(src: HTMLCanvasElement) {
+    const hit = this.goldHero.get(src);
+    if (hit) return hit;
+    const c = document.createElement('canvas');
+    c.width = src.width;
+    c.height = src.height;
+    const x = c.getContext('2d')!;
+    x.drawImage(src, 0, 0);
+    x.globalCompositeOperation = 'source-in';
+    x.fillStyle = '#ffd23f';
+    x.fillRect(0, 0, c.width, c.height);
+    this.goldHero.set(src, c);
+    return c;
+  }
+
+  // 「졸업」 도장: 크게 떨어져 쾅 찍힌다
+  private drawStamp(a: number, dur: number) {
+    const ctx = this.ctx;
+    const s = Math.max(100, Math.min(176, Math.min(this.w, this.h) * 0.28));
+    const inT = 0.1;
+    const sc = a < inT ? 2.4 - 1.4 * Math.pow(a / inT, 2) : 1 + 0.08 * Math.exp(-(a - inT) * 18) * Math.cos((a - inT) * 40);
+    const alpha = a < inT ? a / inT : Math.min(1, (dur - a) / 0.3);
+    if (alpha <= 0) return;
+    ctx.save();
+    ctx.translate(this.w / 2, this.h * 0.36);
+    if (a >= inT && a < inT + 0.3) {
+      // 찍히는 순간 퍼지는 충격선
+      const q = (a - inT) / 0.3;
+      ctx.strokeStyle = `rgba(255,90,90,${0.85 * (1 - q)})`;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      for (let i = 0; i < 12; i++) {
+        const ang = (i / 12) * Math.PI * 2 + 0.2;
+        const r0 = s * (0.66 + q * 0.5);
+        const r1 = r0 + s * 0.2 * (1 - q);
+        ctx.moveTo(Math.cos(ang) * r0, Math.sin(ang) * r0);
+        ctx.lineTo(Math.cos(ang) * r1, Math.sin(ang) * r1);
+      }
+      ctx.stroke();
+    }
+    ctx.rotate(-0.16);
+    ctx.scale(sc, sc);
+    ctx.globalAlpha = alpha * 0.95;
+    const half = s / 2;
+    const rad = s * 0.1;
+    const rr = (x0: number, y0: number, w0: number, h0: number, r0: number) => {
+      ctx.beginPath();
+      ctx.moveTo(x0 + r0, y0);
+      ctx.arcTo(x0 + w0, y0, x0 + w0, y0 + h0, r0);
+      ctx.arcTo(x0 + w0, y0 + h0, x0, y0 + h0, r0);
+      ctx.arcTo(x0, y0 + h0, x0, y0, r0);
+      ctx.arcTo(x0, y0, x0 + w0, y0, r0);
+      ctx.closePath();
+    };
+    ctx.fillStyle = 'rgba(20,0,8,0.45)';
+    rr(-half + 5, -half + 6, s, s, rad);
+    ctx.fill();
+    ctx.fillStyle = '#d6283c';
+    rr(-half, -half, s, s, rad);
+    ctx.fill();
+    ctx.strokeStyle = '#fff1e4';
+    ctx.lineWidth = Math.max(2, s * 0.025);
+    rr(-half + s * 0.07, -half + s * 0.07, s * 0.86, s * 0.86, rad * 0.6);
+    ctx.stroke();
+    ctx.fillStyle = '#fff1e4';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `${Math.round(s * 0.36)}px Galmuri, monospace`;
+    ctx.fillText('졸업', 0, s * 0.04);
+    ctx.font = `${Math.round(s * 0.1)}px Galmuri, monospace`;
+    ctx.fillText('전설의 졸업생', 0, -s * 0.27);
+    ctx.fillText('★ ★ ★ ★ ★', 0, s * 0.3);
+    // 인주가 덜 묻은 자국
+    ctx.fillStyle = 'rgba(255,241,228,0.22)';
+    for (let i = 0; i < 16; i++) {
+      const x = (hash2(i, 3) - 0.5) * s * 0.9;
+      const y = (hash2(i, 9) - 0.5) * s * 0.9;
+      ctx.beginPath();
+      ctx.arc(x, y, 1 + hash2(i, 5) * s * 0.03, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
   // 손에 잠깐 쥔 필기구: 샤프 · 레이저 포인터 · 수정테이프
