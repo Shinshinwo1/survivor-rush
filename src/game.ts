@@ -1237,14 +1237,20 @@ export class Game {
   private get overMinutes() {
     return Math.max(0, (this.time - VICTORY_TIME) / 60);
   }
+  // 보충수업 잔몹 체력: 10분에 1.4배로 뛰고, 이후 분마다 1.25배씩
   private get otHp() {
-    return this.time >= VICTORY_TIME ? 2 * Math.pow(1.45, this.overMinutes) : 1;
+    return this.time >= VICTORY_TIME ? 1.4 * Math.pow(1.25, this.overMinutes) : 1;
   }
+  // 보충수업 공격력 (잔몹 · 보스 공통): 10분에 1.2배로 뛰고, 이후 분마다 1.15배씩
   private get otDmg() {
-    return this.time >= VICTORY_TIME ? 1.5 * Math.pow(1.25, this.overMinutes) : 1;
+    return this.time >= VICTORY_TIME ? 1.2 * Math.pow(1.15, this.overMinutes) : 1;
   }
   private get otSpeed() {
-    return this.time >= VICTORY_TIME ? Math.min(1.8, 1.15 + 0.06 * this.overMinutes) : 1;
+    return this.time >= VICTORY_TIME ? Math.min(1.6, 1.1 + 0.05 * this.overMinutes) : 1;
+  }
+  // 보충수업 보스 체력: 등장 순서 · 시간에 따라 오르는 몫에 분마다 1.1배를 더해 잔몹과 상승폭을 맞춘다
+  private get otBossHp() {
+    return this.time >= VICTORY_TIME ? Math.pow(1.1, this.overMinutes) : 1;
   }
   // 초반 완화: 시작할 때 0.44배에서 4분까지 서서히 1배로 올라간다
   private get earlyEase() {
@@ -1454,7 +1460,7 @@ export class Game {
       this.bossIdx++;
       const boss = this.spawnEnemy('reaper');
       boss.tier = this.bossIdx - 1;
-      boss.maxHp = boss.hp = ENEMY_DEFS.reaper.hp * this.bossIdx * (1 + t / 240);
+      boss.maxHp = boss.hp = ENEMY_DEFS.reaper.hp * this.bossIdx * (1 + t / 240) * this.otBossHp;
       boss.speed = ENEMY_DEFS.reaper.speed + this.bossIdx * 8;
       this.startBossIntro(boss.tier);
       this.shake = 12;
@@ -1472,7 +1478,7 @@ export class Game {
       this.secretCount++;
       const boss = this.spawnEnemy('reaper');
       boss.tier = tier;
-      boss.maxHp = boss.hp = ENEMY_DEFS.reaper.hp * (4 + this.secretCount * 1.5) * (1 + t / 240);
+      boss.maxHp = boss.hp = ENEMY_DEFS.reaper.hp * (4 + this.secretCount * 1.5) * (1 + t / 240) * this.otBossHp;
       boss.speed = ENEMY_DEFS.reaper.speed + 10 + this.secretCount * 4;
       boss.dmg *= 1.2;
       boss.xp = 300;
