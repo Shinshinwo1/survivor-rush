@@ -1145,6 +1145,12 @@ h1 span::after {
   background: linear-gradient(90deg, #fff6d0, var(--paper-2) 60%);
 }
 
+/* 재료가 넷 이상이면 결과를 아랫줄로 */
+.recipe.wide {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
 .recipe-out strong,
 .combo-list strong {
   font-weight: normal;
@@ -2234,6 +2240,10 @@ h1 span::after {
   background: #fff6d0;
 }
 
+.intro-box.news {
+  background: #ffe9e4;
+}
+
 .intro-who {
   position: absolute;
   left: 14px;
@@ -2390,6 +2400,13 @@ h1 span::after {
 
 .cover-quote b {
   color: var(--ink);
+}
+
+.cover-note {
+  margin: 8px 0 0;
+  color: var(--red);
+  font-size: 11px;
+  text-align: center;
 }
 
 .cover-stamp {

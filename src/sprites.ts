@@ -1089,6 +1089,61 @@ const ICONS: Record<string, { rows: string[]; pal: Palette }> = {
     rows: ['....WWWYY....', '...YYYYYYYy..', '...yyyyyyyy..', '.WWWYYoWWWYY.', 'YYYYYYoYYYYYy', 'yyyyyyoyyyyyy'],
     pal: { Y: '#ffd23f', W: '#fff8c0', y: '#d89a1a', o: '#9a6a10' },
   },
+  // 아날로그 시계: 가죽 줄 손목시계 (빨간 초침)
+  'trophy-watch': {
+    rows: [
+      '...kSSSk...',
+      '...kSsSk...',
+      '..kGGGGGk..',
+      '.kGWWWWWGk.',
+      'kGWWWhWWWGk',
+      'kGWWWhWWWGk',
+      'kGWWWhhhWGk',
+      'kGWWWWRWWGk',
+      'kGWWWWWRWGk',
+      '.kGWWWWWGk.',
+      '..kGGGGGk..',
+      '...kSsSk...',
+      '...kSSSk...',
+    ],
+    pal: { k: '#2a1e24', S: '#8a5a2a', s: '#b07a3a', G: '#e8b020', W: '#fffaf0', h: '#2a1e24', R: '#e83a3a' },
+  },
+  // 보리차 보온병: 빨간 뚜껑, 보리색 띠, 피어오르는 김
+  'trophy-tea': {
+    rows: [
+      '...w..w...',
+      '....w..w..',
+      '...w..w...',
+      '..kkkkkk..',
+      '..kRRRRk..',
+      '..krrrrk..',
+      '.kkkkkkkk.',
+      '.kSsSSSdk.',
+      '.kSsSSSdk.',
+      '.kBBBBBbk.',
+      '.kBBBBBbk.',
+      '.kSsSSSdk.',
+      '.kSSSSSdk.',
+      '.kkkkkkkk.',
+    ],
+    pal: { k: '#2a2a34', R: '#d84a3a', r: '#9a2a22', S: '#c8d0dc', s: '#ffffff', d: '#8a94a4', B: '#d8a050', b: '#a87030', w: '#e8eef4' },
+  },
+  // 수험표: 사진 · 이름 칸 · 빨간 확인 도장
+  'trophy-ticket': {
+    rows: [
+      'oooooooooooo',
+      'oBBBBBBBBBBo',
+      'oWWWWWWWWWWo',
+      'oWHHWkkkkkWo',
+      'oWSSWWWWWWWo',
+      'oWSSWkkkWWWo',
+      'oWWWWWWWRRWo',
+      'oWkkkkWWRRWo',
+      'oWWWWWWWWWWo',
+      'oooooooooooo',
+    ],
+    pal: { o: '#1a1424', B: '#3a6ad8', W: '#fffaf0', H: '#2a1e24', S: '#f2c79b', k: '#8a8a98', R: '#e83a3a' },
+  },
   // 해방 선언: 시험 종료 종
   'liberation': {
     rows: ['....Y.....', '...YYY....', '..YYWYY...', '..YWYYY...', '.YYYYYYY..', '.YYYYYYY..', 'YYYYYYYYY.', '....k.....', '...kkk....'],

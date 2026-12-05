@@ -655,8 +655,9 @@ export function rollChoices(
 }
 
 // ---------- 시크릿 보스 전리품: 그 판 동안만 유지되는 스킬·패시브 ----------
-// money5 · money10: 스토리 모드의 수능 빌런(AI 안경 빌런 · 세무냥이와 리트라이 고양이 듀오)이 떨어뜨린다
-export type TrophyId = 'mic' | 'whistle' | 'remote' | 'omr' | 'grit' | 'money5' | 'money10';
+// watch · tea · money5 · money10 · ticket: 스토리 모드의 수능 빌런이 교시마다 하나씩 떨어뜨린다
+// (다리떨기 · 기침 · AI 안경 · 세무냥이와 리트라이 고양이 듀오 · 종합 선물 세트). 다섯 개가 모이면 「해방 선언」
+export type TrophyId = 'mic' | 'whistle' | 'remote' | 'omr' | 'grit' | 'watch' | 'tea' | 'money5' | 'money10' | 'ticket';
 export const TROPHY_MAX = 3;
 
 export interface TrophyDef {
@@ -664,6 +665,7 @@ export interface TrophyDef {
   name: string;
   kind: '스킬' | '패시브';
   color: string;
+  lore?: string; // 한 줄 설명 (빌런 전리품)
 }
 
 // boss: 이 전리품을 떨어뜨리는 시크릿 보스의 tier
@@ -673,9 +675,15 @@ export const TROPHIES: Record<TrophyId, TrophyDef> = {
   remote: { boss: 5, name: '마감 폭탄 스위치', kind: '스킬', color: '#ff7a3a' },
   omr: { boss: 6, name: '만점 OMR 카드', kind: '패시브', color: '#f07a8a' },
   grit: { boss: 7, name: 'N수생의 집념', kind: '패시브', color: '#a86aff' },
+  watch: { boss: 8, name: '아날로그 시계', kind: '스킬', color: '#e8c070', lore: '스마트워치는 압수, 바늘 시계는 무죄. 책상이 흔들려도 초침은 안 흔들린다' },
+  tea: { boss: 9, name: '보리차 보온병', kind: '스킬', color: '#e89a50', lore: '기침엔 따끈한 보리차. 생성형 AI도 못 끓여 주는 엄마표' },
   money5: { boss: 10, name: '5억원', kind: '스킬', color: '#ffb020' },
   money10: { boss: 11, name: '10억원', kind: '스킬', color: '#ffd23f' },
+  ticket: { boss: 13, name: '수험표', kind: '패시브', color: '#5a8ae8', lore: '본인 확인 완료 · 사람 맞음. 시험이 끝나면 할인 쿠폰이 된다' },
 };
+
+// 스토리 모드 교시 순서대로 모으는 빌런 전리품: 다섯 개가 합쳐져 「해방 선언」이 된다
+export const STORY_LOOT: TrophyId[] = ['watch', 'tea', 'money5', 'money10', 'ticket'];
 
 export const trophyForBoss = (tier: number) => (Object.keys(TROPHIES) as TrophyId[]).find((id) => TROPHIES[id].boss === tier);
 
@@ -684,6 +692,12 @@ export const whistleStats = (lv: number) => ({ cd: Math.max(3, 7 - lv), r: 240 +
 export const remoteStats = (lv: number) => ({ cd: Math.max(2.2, 4.5 - 0.7 * lv), n: 3 + lv, dmg: 70 + 25 * (lv - 1) });
 export const omrStats = (lv: number) => ({ crit: 0.12 * lv, critDmg: 0.5 * lv });
 export const gritStats = (lv: number) => ({ might: 0.15 * lv });
+// 아날로그 시계: 초침이 한 바퀴 돌며 둘레의 적을 베고 느리게 만든다
+export const watchStats = (lv: number) => ({ cd: Math.max(3.5, 6.5 - lv), r: 150 + 25 * lv, dmg: 70 + 30 * (lv - 1), slow: 1 + 0.5 * lv });
+// 보리차 보온병: 한 모금 마시면 체력 회복, 따끈한 김이 적을 밀어내고 기침 구름을 걷어 낸다
+export const teaStats = (lv: number) => ({ cd: Math.max(5.5, 10 - 1.5 * lv), heal: 0.05 + 0.02 * lv, r: 130 + 20 * lv, dmg: 40 + 20 * (lv - 1) });
+// 수험표: 수험생 할인 (용돈 · 경험치)
+export const ticketStats = (lv: number) => ({ gold: 0.25 * lv, xp: 0.1 * lv });
 // 5억원: 오만원권 다발 투척 (용돈 획득도 늘어난다)
 export const cashStats = (lv: number) => ({ cd: Math.max(1.8, 3.6 - 0.5 * lv), n: 3 + lv, dmg: 55 + 20 * (lv - 1), gold: 0.15 * lv });
 // 10억원: 화면 안의 적에게 돈벼락 (보스부터 노린다)
@@ -708,6 +722,18 @@ export function describeTrophy(id: TrophyId, lv: number): string {
   if (id === 'omr') {
     const s = omrStats(lv);
     return `치명타 확률 +${Math.round(s.crit * 100)}%, 치명타 피해 +${s.critDmg}배`;
+  }
+  if (id === 'watch') {
+    const s = watchStats(lv);
+    return `${s.cd.toFixed(1)}초마다 초침이 한 바퀴 돌며 둘레의 적을 베고 ${s.slow.toFixed(1)}초 동안 느리게 만듭니다.`;
+  }
+  if (id === 'tea') {
+    const s = teaStats(lv);
+    return `${s.cd.toFixed(1)}초마다 보리차 한 모금: 체력 ${Math.round(s.heal * 100)}% 회복, 따끈한 김이 주변 적을 밀어내고 기침 구름을 걷어 냅니다.`;
+  }
+  if (id === 'ticket') {
+    const s = ticketStats(lv);
+    return `수험생 할인: 용돈 획득 +${Math.round(s.gold * 100)}%, 경험치 +${Math.round(s.xp * 100)}%`;
   }
   if (id === 'money5') {
     const s = cashStats(lv);

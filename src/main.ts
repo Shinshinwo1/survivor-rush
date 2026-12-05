@@ -1,7 +1,7 @@
 import './style.css';
 import fontUrl from 'galmuri/dist/Galmuri11-Bold.woff2?url';
 import { isMusicOn, isSfxOn, setMusic, setMusicDuck, setSfx, sfx, startMusic, stopMusic, unlockAudio } from './audio';
-import { BOSS_NAMES, BOSS_TIMES, Game, VICTORY_TIME, VILLAIN_TIERS, type ChestReward, type HudState, type RunResult } from './game';
+import { BOSS_NAMES, BOSS_TIMES, Game, LIBERATION_DESC, VICTORY_TIME, VILLAIN_TIERS, type ChestReward, type HudState, type RunResult } from './game';
 import { STORY_STAGES } from './story';
 import { bossPortrait, heroPortrait, heroSprite, iconUrl } from './sprites';
 import { introActive, introAdvance, introSkip, playStoryIntro } from './intro';
@@ -10,6 +10,7 @@ import {
   HATS,
   SNACKS,
   SNACK_STOCK,
+  STORY_LOOT,
   LIMIT_BONUS,
   LIMIT_DESC,
   LIMIT_MAX,
@@ -609,7 +610,7 @@ const ico = (id: string) => `<img src="${iconUrl(id)}" alt="" />`;
 function recipeN(inputs: [string, string][], out: string, outName: string, desc: string, color: string, lore = '') {
   const items = inputs.map(([id, name]) => `<span class="recipe-item">${ico(id)}<small>${name}</small></span>`).join('<b>+</b>');
   return `
-    <div class="recipe${inputs.length > 2 ? ' triple' : ''}" style="--c:${color}">
+    <div class="recipe${inputs.length > 2 ? ' triple' : ''}${inputs.length > 3 ? ' wide' : ''}" style="--c:${color}">
       <div class="recipe-in">${items}<b>→</b></div>
       <div class="recipe-out">${ico(out)}<span><strong>${outName}</strong>${lore ? `<i>${lore}</i>` : ''}<small>${desc}</small></span></div>
     </div>`;
@@ -706,7 +707,10 @@ const VILLAIN_NOTES: Record<number, string> = {
   12: '4교시 · 초소형 카메라로 찰칵 찍어 AI에게 답을 받는 고양이, 짝꿍이 쓰러지면 강해진다',
   13: '5교시 · 다른 빌런의 기술을 돌아가며 전부 쓴다',
 };
-const villainLoot = (tier: number): TrophyId | null => (tier === 10 ? 'money5' : tier === 11 || tier === 12 ? 'money10' : null);
+// 빌런마다 전리품 하나 (듀오 리트라이 고양이 · 세무냥이는 10억원을 함께 준다)
+const villainLoot = (tier: number): TrophyId | null => trophyForBoss(tier === 12 ? 11 : tier) ?? null;
+const unknownRecipe = (n: number, color: string, hint: string) =>
+  `<div class="recipe unknown-recipe" style="--c:${color}"><div class="recipe-in">${Array.from({ length: n }, () => '<span class="recipe-item"><span class="unknown">?</span><small>???</small></span>').join('<b>+</b>')}<b>→</b></div><div class="recipe-out"><span class="unknown">?</span><span><strong>???</strong><small>${hint}</small></span></div></div>`;
 function villainBook() {
   const seen = save.discovered.villains;
   const list = VILLAIN_TIERS.map((tier) => {
@@ -732,11 +736,26 @@ function villainBook() {
         '#e8a020',
         tycoon.lore,
       )
-    : `<div class="recipe unknown-recipe" style="--c:#e8a020"><div class="recipe-in">${tycoon.parts.map(() => '<span class="recipe-item"><span class="unknown">?</span><small>???</small></span>').join('<b>+</b>')}<b>→</b></div><div class="recipe-out"><span class="unknown">?</span><span><strong>???</strong><small>발동하면 기록됩니다</small></span></div></div>`;
+    : unknownRecipe(tycoon.parts.length, '#e8a020', '발동하면 기록됩니다');
+  // 해방 선언: 빌런 다섯 무리에게서 모은 전리품 다섯이 하나로 (만난 빌런의 전리품만 먼저 보인다)
+  const liberation = save.storyBest?.done
+    ? recipeN(
+        STORY_LOOT.map((id) => [`trophy-${id}`, TROPHIES[id].name] as [string, string]),
+        'liberation',
+        '★ 해방 선언',
+        LIBERATION_DESC,
+        '#5a8ae8',
+        'AI 없이, 내 손으로 끝까지 푼 하루가 모이면 시험 종료 종이 울린다',
+      )
+    : `<div class="recipe unknown-recipe wide" style="--c:#5a8ae8"><div class="recipe-in">${STORY_LOOT.map((id) =>
+        seen.includes(String(TROPHIES[id].boss))
+          ? `<span class="recipe-item">${ico(`trophy-${id}`)}<small>${TROPHIES[id].name}</small></span>`
+          : '<span class="recipe-item"><span class="unknown">?</span><small>???</small></span>',
+      ).join('<b>+</b>')}<b>→</b></div><div class="recipe-out"><span class="unknown">?</span><span><strong>???</strong><small>수능을 완주하면 기록됩니다</small></span></div></div>`;
   return `
     <h3>수능 빌런 <em>스토리 모드에서 만난 빌런 · ${seen.length}/${VILLAIN_TIERS.length}</em></h3>
     <div class="dex-grid">${list}</div>
-    <h3>빌런 전리품 조합 <em>5억원 + 10억원</em></h3>${recipe}`;
+    <h3>빌런 전리품 조합 <em>빌런마다 하나씩 · 모으면 합체</em></h3>${recipe}${liberation}`;
 }
 
 // ---------- run ----------

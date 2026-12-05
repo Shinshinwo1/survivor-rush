@@ -10,36 +10,48 @@ import { CHARACTERS, type CharacterDef } from './upgrades';
 
 type SceneId = 'room' | 'gate' | 'front' | 'seats';
 type Villain = 8 | 9 | 10 | 11 | 12 | 13;
-type Who = 'narr' | 'hero' | 'junior' | 'proctor' | 'proctor2' | 'broadcast' | Villain;
+type Who = 'narr' | 'hero' | 'junior' | 'proctor' | 'proctor2' | 'broadcast' | 'news' | Villain;
+// 그림에서 대사를 가리키는 이름 (BEAT)
+type BeatId = 'alarm' | 'wake' | 'news' | 'hoodie' | 'check' | 'ready' | 'walk' | 'cheer' | 'police' | 'gift' | 'door' | 'chime' | 'phones' | 'sticker' | 'ticket' | 'alert' | 'dim' | 'bounty' | 'resolve';
 interface Beat {
+  id?: BeatId;
   scene: SceneId;
   who: Who;
   text: string;
-  cue?: 'alarm' | 'wake' | 'check' | 'walk' | 'cheer' | 'police' | 'gift' | 'door' | 'chime' | 'phones' | 'ticket' | 'dim' | 'resolve';
+  cue?: 'alarm' | 'wake' | 'radio' | 'check' | 'walk' | 'cheer' | 'police' | 'gift' | 'door' | 'chime' | 'phones' | 'sticker' | 'ticket' | 'alert' | 'dim' | 'bounty' | 'resolve';
 }
 
+// 2027학년도 수능 풍자: 시험 이틀 전에 나온 'AI 커닝' 대책(단추마다 스티커 · 소매 걷기 · 안경 전수 점검 ·
+// 전 국민 위급재난문자 · 신고 포상금 1억)과, AI는 수능을 몇 분 만에 푼다는 이야기
 const SCRIPT: Beat[] = [
-  { scene: 'room', who: 'narr', text: '2026년 11월 19일 목요일, 새벽 5시 50분.', cue: 'alarm' },
-  { scene: 'room', who: 'hero', text: '…드디어 오늘이구나. 수능 날.', cue: 'wake' },
-  { scene: 'room', who: 'narr', text: '수험표, 신분증, 아날로그 시계, 도시락. 휴대전화는 시험장에서 낸다.', cue: 'check' },
-  { scene: 'room', who: 'hero', text: '12년 동안 버틴 거, 오늘 하루만 더 버티면 끝이다!' },
-  { scene: 'gate', who: 'narr', text: '아침 7시 50분, 시험장 교문 앞. 입실 마감까지 20분.', cue: 'walk' },
-  { scene: 'gate', who: 'junior', text: '선배님 수능 대박!! 찍으면 다 정답이에요!!', cue: 'cheer' },
-  { scene: 'gate', who: 'narr', text: '삐뽀삐뽀— 늦잠 잔 수험생이 경찰 오토바이를 타고 도착했다.', cue: 'police' },
-  { scene: 'gate', who: 'hero', text: '엿이랑 찹쌀떡까지 받았으니까, 이제 붙는 일만 남았다!', cue: 'gift' },
-  { scene: 'front', who: 'narr', text: '아침 8시 10분, 입실 완료. 제12시험실 문이 닫혔다.', cue: 'door' },
-  { scene: 'front', who: 'broadcast', text: '딩동댕동~ 수험생 여러분은 감독관의 안내에 따라 휴대전화 등 전자기기를 모두 제출하시기 바랍니다.', cue: 'chime' },
-  { scene: 'front', who: 'proctor', text: '스마트워치, 블루투스 이어폰까지 전부 이 상자에 내세요. 가지고만 있어도 부정행위입니다.', cue: 'phones' },
-  { scene: 'front', who: 'proctor2', text: '수험표와 신분증은 책상 위에 올려 두세요. 본인 확인하겠습니다.', cue: 'ticket' },
-  { scene: 'seats', who: 'narr', text: '…그런데 이 시험실, 뭔가 이상하다.', cue: 'dim' },
+  { id: 'alarm', scene: 'room', who: 'narr', text: '2026년 11월 19일 목요일, 새벽 5시 50분.', cue: 'alarm' },
+  { id: 'wake', scene: 'room', who: 'hero', text: '…드디어 오늘이구나. 수능 날.', cue: 'wake' },
+  { id: 'news', scene: 'room', who: 'news', text: '속보입니다. ‘AI 커닝’을 막기 위해 오늘 수능에서는 모든 단추에 스티커를 붙이고, 안경도 한 명씩 검사합니다.', cue: 'radio' },
+  { id: 'hoodie', scene: 'room', who: 'hero', text: '시험 이틀 전에 생긴 규칙이 몇 개야…? 됐고, 오늘은 단추 없는 후드티다.' },
+  { id: 'check', scene: 'room', who: 'narr', text: '수험표, 신분증, 아날로그 시계, 도시락. 휴대전화는 시험장에서 낸다.', cue: 'check' },
+  { id: 'ready', scene: 'room', who: 'hero', text: '12년 동안 버틴 거, 오늘 하루만 더 버티면 끝이다!' },
+  { id: 'walk', scene: 'gate', who: 'narr', text: '아침 7시 50분, 시험장 교문 앞. 입실 마감까지 20분.', cue: 'walk' },
+  { id: 'cheer', scene: 'gate', who: 'junior', text: '선배님 수능 대박!! 찍으면 다 정답이에요!!', cue: 'cheer' },
+  { id: 'police', scene: 'gate', who: 'narr', text: '삐뽀삐뽀— 늦잠 잔 수험생이 경찰 오토바이를 타고 도착했다.', cue: 'police' },
+  { id: 'gift', scene: 'gate', who: 'hero', text: '엿이랑 찹쌀떡까지 받았으니까, 이제 붙는 일만 남았다!', cue: 'gift' },
+  { id: 'door', scene: 'front', who: 'narr', text: '아침 8시 10분, 입실 완료. 제12시험실 문이 닫혔다.', cue: 'door' },
+  { id: 'chime', scene: 'front', who: 'broadcast', text: '딩동댕동~ 수험생 여러분은 감독관의 안내에 따라 휴대전화 등 전자기기를 모두 제출하시기 바랍니다.', cue: 'chime' },
+  { id: 'phones', scene: 'front', who: 'proctor', text: '스마트워치, 블루투스 이어폰까지 전부 이 상자에 내세요. 가지고만 있어도 부정행위입니다.', cue: 'phones' },
+  { id: 'sticker', scene: 'front', who: 'proctor2', text: '올해는 단추마다 스티커를 붙입니다. 양쪽 소매 걷고, 안경 쓴 사람은 벗어서 보여 주세요.', cue: 'sticker' },
+  { id: 'ticket', scene: 'front', who: 'proctor2', text: '수험표와 신분증은 책상 위에 올려 두세요. 본인 확인하겠습니다.', cue: 'ticket' },
+  { id: 'alert', scene: 'front', who: 'broadcast', text: '잠시 후 전 국민에게 위급재난문자가 발송됩니다. 지금 울리는 휴대전화는 부정행위로 처리됩니다.', cue: 'alert' },
+  { id: 'dim', scene: 'seats', who: 'narr', text: '…그런데 이 시험실, 뭔가 이상하다.', cue: 'dim' },
   { scene: 'seats', who: 8, text: '(덜덜덜덜덜덜덜덜…)' },
   { scene: 'seats', who: 9, text: '콜록! 콜록! …마스크? 턱에 걸쳤는데?' },
-  { scene: 'seats', who: 10, text: '정답 스캔 준비 완료. 정확도 99%…' },
+  { scene: 'seats', who: 10, text: '안경 검사? 무사통과. 정답 스캔 준비 완료, 정확도 99%…' },
   { scene: 'seats', who: 12, text: '휴대폰? …아까 냈다냥. (찰칵)' },
   { scene: 'seats', who: 11, text: '올해는 다르다냥. 작년 커닝 페이퍼도 챙겼다냥.' },
   { scene: 'seats', who: 13, text: '……후후. 5교시에 보자.' },
-  { scene: 'seats', who: 'hero', text: '시험장 민폐 빌런이 다 모였잖아…! 좋아, 전부 격파하고 수능 끝낸다!', cue: 'resolve' },
+  { id: 'bounty', scene: 'seats', who: 'hero', text: '민폐 빌런이 다 모였잖아…! 신고 포상금이 1억이랬지? 다 잡으면 몇 억이야?', cue: 'bounty' },
+  { id: 'resolve', scene: 'seats', who: 'hero', text: '좋아, AI 말고 내 손으로! 전부 격파하고 수능 끝낸다!', cue: 'resolve' },
 ];
+// 이름 붙은 대사의 순서 (그림이 대사에 맞춰 바뀐다)
+const BEAT = Object.fromEntries(SCRIPT.flatMap((b, i) => (b.id ? [[b.id, i] as const] : []))) as Record<BeatId, number>;
 
 const CAPTIONS: Record<SceneId, string> = {
   room: '11월 19일 (목) 05:50 · 우리 집',
@@ -77,6 +89,7 @@ const VILLAIN_K = 1.2;
 
 const H = 540;
 const CPS = 34; // 초당 글자 수
+const ALERT_AT = 2.1; // 위급재난문자가 울리는 때 (대사 시작 뒤)
 const EXAM_NO = '2114-1207';
 
 const hash = (n: number) => {
@@ -104,6 +117,27 @@ const ART = {
     pixelArt(rows, { R: '#ff3a3a', b: '#3a7aff', k: '#1a1a22', s: '#bfe4ff', W: '#f4f4f8', Y: '#ffe46a', B: '#2a4ab0', g: '#7a7a84', G: '#c8c8d0' }, 4),
   ),
   rider: pixelArt(['..WWWW..', '.WWWWWW.', '.kSSWWW.', '..SSSS..', '.LLLLLL.', 'SLLNNLL.', '.LLLLLL.', '..NNNNN.', '.NNN.NN.', '.kk..kk.'], { W: '#f4f4f8', k: '#1a1a22', S: '#f2c79b', L: '#c8f040', N: '#2a3456' }, 4),
+  // 단추 없는 후드티 (끈만 달랑)
+  hoodie: pixelArt(
+    [
+      '.....kkkkkk.....',
+      '....kHHHHHHk....',
+      '...kHHddddHHk...',
+      '...kHddddddHk...',
+      '.kkkHHddddHHkkk.',
+      'kHHHHHwHHwHHHHHk',
+      'kHHkHHwHHwHHkHHk',
+      'kHHkHHwHHwHHkHHk',
+      'kHHkHHHHHHHHkHHk',
+      'kHHkHPPPPPPHkHHk',
+      'kHHkHPPPPPPHkHHk',
+      'kRRkHHHHHHHHkRRk',
+      'kkkkRRRRRRRRkkkk',
+      '....kkkkkkkk....',
+    ],
+    { k: '#1a1424', H: '#e8705a', R: '#b84a3a', P: '#d05a48', d: '#3a2430', w: '#f4f4f8' },
+    4,
+  ),
   bags: ['#e8603a', '#3a8ad8', '#4ab85a', '#c85aa8', '#e8b83a', '#5a5a6a'].map((col) =>
     pixelArt(['..kkk..', '.k...k.', '.PPPPP.', 'PPpppPP', 'PPPPPPP', 'PPpppPP', 'PPPPPPP', '.PPPPP.'], { P: col, p: shade(col), k: '#3a3a44' }, 3),
   ),
@@ -220,6 +254,7 @@ class Intro {
           <div class="cover-ids"><span>성명</span><b class="cover-name"></b><span>수험 번호</span><b>${EXAM_NO.replace('-', ' ')}</b></div>
           <ul class="cover-table"></ul>
           <p class="cover-quote">필적 확인란 · <b>끝까지 버틴 오늘이 봄을 부른다</b></p>
+          <p class="cover-note">※ 단추 스티커 · 안경 점검 완료 — AI 말고 내 손으로</p>
           <span class="cover-stamp">STORY<br />D-DAY</span>
         </div>
         <p class="cover-go">▶ 탭하면 시험이 시작됩니다</p>
@@ -314,6 +349,7 @@ class Intro {
     this.whoEl.style.background = sp.color;
     this.box.classList.toggle('narr', b.who === 'narr');
     this.box.classList.toggle('broadcast', b.who === 'broadcast');
+    this.box.classList.toggle('news', b.who === 'news');
     this.textEl.textContent = '';
     this.nextEl.hidden = true;
   }
@@ -332,6 +368,8 @@ class Intro {
         return { name: '부감독관', color: '#5a5e6a', pitch: 0.9 };
       case 'broadcast':
         return { name: '시험장 방송', color: '#b87a10', pitch: 1 };
+      case 'news':
+        return { name: '라디오 뉴스 속보', color: '#c8202e', pitch: 1.1 };
       default:
         return { name: VILLAIN_NAME[who], color: who === 13 ? '#3a2a4a' : '#c8343a', pitch: who === 11 || who === 12 ? 1.7 : who === 13 ? 0.55 : 0.75 };
     }
@@ -417,6 +455,9 @@ class Intro {
         this.once('alarm', 0.5, () => sfx.alarm());
         this.once('alarm2', 1.5, () => sfx.alarm());
         break;
+      case 'radio':
+        this.once('radio', 0, () => sfx.radio());
+        break;
       case 'check':
         for (let i = 0; i < 5; i++) this.once(`tick${i}`, 0.5 + i * 0.4, () => (i === 4 ? sfx.warn() : sfx.click()));
         break;
@@ -439,8 +480,20 @@ class Intro {
       case 'phones':
         for (let i = 0; i < 4; i++) this.once(`ph${i}`, 0.75 + i * 0.45, () => sfx.click());
         break;
+      case 'sticker':
+        this.once('stk', 0.6, () => sfx.sticker());
+        this.once('glass', 1.9, () => sfx.stamp());
+        break;
       case 'ticket':
         this.once('stamp', 1.6, () => sfx.stamp());
+        break;
+      case 'alert':
+        this.once('chime', 0, () => sfx.chime());
+        this.once('alert', ALERT_AT, () => sfx.alert());
+        break;
+      case 'bounty':
+        this.once('coin1', 0.4, () => sfx.coin());
+        this.once('coin2', 0.7, () => sfx.coin());
         break;
       case 'dim':
         this.once('hb', 0.3, () => sfx.heartbeat());
@@ -674,7 +727,7 @@ class Intro {
     this.circle(nx + 95, ny + 6, 6, '#e8383f');
     this.text('수능 준비물', nx + 95, ny + 26, 15, '#3a2a1a', 'center');
     const items = ['수험표', '신분증', '아날로그 시계', '도시락 · 물', '휴대전화 → 제출'];
-    const ticks = b < 2 ? 0 : b === 2 ? Math.min(5, Math.floor((bt - 0.5) / 0.4) + 1) : 5;
+    const ticks = b < BEAT.check ? 0 : b === BEAT.check ? Math.min(5, Math.floor((bt - 0.5) / 0.4) + 1) : 5;
     items.forEach((it, i) => {
       const y = ny + 52 + i * 23;
       this.rect(nx + 14, y - 6, 12, 12, '#ffffff');
@@ -696,7 +749,7 @@ class Intro {
     this.rect(bx, by + 40, 230, 52, '#5a3e2c');
     this.rect(bx + 18, by + 22, 212, 22, '#e8e4f4');
     this.rect(bx + 24, by + 6, 60, 22, '#f8f6ff');
-    const asleep = b === 0;
+    const asleep = b === BEAT.alarm;
     const ringing = asleep && bt > 0.5;
     if (asleep) {
       // 이불 속에서 자는 주인공 (머리가 베개 위)
@@ -743,10 +796,91 @@ class Intro {
 
     // 일어난 주인공
     if (!asleep) {
-      const jump = b === 3 ? Math.abs(Math.sin(Math.min(bt, 0.8) * 8)) * 10 : 0;
+      const jump = b === BEAT.ready ? Math.abs(Math.sin(Math.min(bt, 0.8) * 8)) * 10 : 0;
       this.drawHero(cx - 24, 452 - jump, 2);
-      if (b === 1 && bt < 1.2) this.text('!', cx - 24, 300 - Math.min(bt, 0.2) * 40, 26, '#ffe46a', 'center');
+      if (b === BEAT.wake && bt < 1.2) this.text('!', cx - 24, 300 - Math.min(bt, 0.2) * 40, 26, '#ffe46a', 'center');
+      if (b === BEAT.news && bt > 1.5) this.text('?', cx - 24, 316 - Math.abs(Math.sin(t * 5)) * 4, 24, '#ffe46a', 'center');
     }
+
+    // 라디오 뉴스 속보: 시험 이틀 전에 쏟아진 'AI 커닝' 대책 (다음 대사에서 위로 빠진다)
+    if (b === BEAT.news) this.newsCard(cx, ease(bt / 0.45));
+    else if (b === BEAT.hoodie && bt < 0.45) this.newsCard(cx, 1 - ease(bt / 0.4));
+    if (b === BEAT.hoodie) this.hoodieBubble(cx, bt);
+  }
+
+  // 뉴스 속보 자막 (k: 0 화면 위 → 1 제자리)
+  private newsCard(cx: number, k: number) {
+    const t = this.t;
+    const c = this.c;
+    const w = 404;
+    const h = 126;
+    const x = cx - w / 2;
+    const y = lerp(-h - 12, 30, k);
+    this.rect(x + 6, y + 6, w, h, 'rgba(0,0,0,0.4)');
+    this.rect(x, y, w, h, '#fbfaf4');
+    this.rect(x, y, w, 30, '#c8202e');
+    this.rect(x + 12, y + 9, 12, 12, Math.floor(t * 3) % 2 ? '#ffffff' : '#ff9a9a');
+    this.text('속보', x + 32, y + 15, 16, '#ffffff');
+    this.text('06:00 라디오 뉴스', x + 80, y + 16, 12, '#ffd8d8');
+    // 소리 막대
+    for (let i = 0; i < 6; i++) {
+      const bh = 4 + Math.abs(Math.sin(t * 11 + i * 1.7)) * 14;
+      this.rect(x + w - 64 + i * 8, y + 24 - bh, 5, bh, '#ffffff');
+    }
+    this.text('‘AI 커닝’ 막는다!', x + 16, y + 52, 22, '#1f1d2b');
+    this.text('단추마다 스티커 · 소매 걷기 · 안경 전수 점검', x + 16, y + 84, 13, '#3a3448');
+    this.text('시험 이틀 전 발표 · 오늘 전 국민 재난문자도', x + 16, y + 108, 12, '#c8202e');
+    // 작은 라디오와 퍼지는 소리
+    const rx = x + w - 70;
+    const ry = y + 40;
+    this.rect(rx + 40, ry - 8, 2, 10, '#4a4858');
+    this.rect(rx, ry, 52, 30, '#5a4e74');
+    this.rect(rx + 4, ry + 4, 24, 22, '#3a3254');
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) this.rect(rx + 7 + i * 7, ry + 7 + j * 6, 3, 3, '#8a7ab0');
+    this.rect(rx + 33, ry + 6, 14, 6, '#ffe46a');
+    this.circle(rx + 40, ry + 20, 4, '#c8c0e0');
+    c.strokeStyle = 'rgba(200,32,46,0.75)';
+    c.lineWidth = 2;
+    for (let i = 0; i < 2; i++) {
+      const r = 8 + ((t * 24 + i * 9) % 18);
+      c.globalAlpha = 1 - r / 28;
+      c.beginPath();
+      c.arc(rx - 4, ry + 15, r, Math.PI * 0.75, Math.PI * 1.25);
+      c.stroke();
+    }
+    c.globalAlpha = 1;
+  }
+
+  // 생각 풍선: 단추가 없으면 붙일 스티커도 없다
+  private hoodieBubble(cx: number, bt: number) {
+    const T0 = 0.8;
+    if (bt < T0) return;
+    const c = this.c;
+    const dots: [number, number, number][] = [
+      [cx - 44, 346, 4],
+      [cx - 58, 336, 6],
+    ];
+    dots.forEach(([x, y, r], i) => {
+      if (bt < T0 + i * 0.08) return;
+      this.circle(x, y, r + 2, '#1a1424');
+      this.circle(x, y, r, '#ffffff');
+    });
+    const k = ease((bt - T0 - 0.16) / 0.22);
+    if (k <= 0) return;
+    c.globalAlpha = k;
+    const w = 156;
+    const h = 82;
+    const x = cx - 232;
+    const y = 248 + (1 - k) * 8;
+    this.rect(x + 4, y, w - 8, h, '#1a1424');
+    this.rect(x, y + 4, w, h - 8, '#1a1424');
+    this.rect(x + 2, y + 2, w - 4, h - 4, '#1a1424');
+    this.rect(x + 5, y + 3, w - 10, h - 6, '#ffffff');
+    this.rect(x + 3, y + 5, w - 6, h - 10, '#ffffff');
+    this.img(ART.hoodie, x + 46, y + 72, 1);
+    this.text('단추', x + 118, y + 26, 15, '#3a3448', 'center');
+    this.text('0개!', x + 118, y + 54, 21, '#2f8a5a', 'center');
+    c.globalAlpha = 1;
   }
 
   // ===== 2. 시험장 교문, 아침 7시 50분 =====
@@ -818,7 +952,7 @@ class Intro {
     this.text('08:10 까지', sx + 55, 318, 16, '#c8202e', 'center');
 
     // 후배 응원단: 현수막을 들고 폴짝폴짝
-    const cheering = b === 5;
+    const cheering = b === BEAT.cheer;
     const bxn = cx + 92;
     const bw = 230;
     const hops = this.kids.map((_, i) => Math.abs(Math.sin(t * (cheering ? 9 : 4) + i * 1.3)) * (cheering ? 14 : 3));
@@ -837,10 +971,10 @@ class Intro {
     }
 
     // 주인공: 교문 앞까지 걸어온다
-    const walking = b === 4 && bt < 2.2;
-    const hx = b === 4 ? lerp(cx - 400, cx - 30, ease(bt / 2.2)) : cx - 30;
+    const walking = b === BEAT.walk && bt < 2.2;
+    const hx = b === BEAT.walk ? lerp(cx - 400, cx - 30, ease(bt / 2.2)) : cx - 30;
     this.drawHero(hx, 428, 2, walking ? Math.floor(t * 8) % 4 : 0);
-    if (b === 7) {
+    if (b === BEAT.gift) {
       // 받은 엿과 찹쌀떡
       const y = 352 - Math.min(bt, 0.3) * 30;
       for (let i = 0; i < 3; i++) this.rect(hx + 44 + i * 7, y - 22 + i * 2, 5, 26, '#d89a3a');
@@ -851,17 +985,17 @@ class Intro {
     }
 
     // 경찰 오토바이 긴급 수송
-    if (b >= 6) {
-      const arrive = b === 6 ? ease(bt / 1.4) : 1;
+    if (b >= BEAT.police) {
+      const arrive = b === BEAT.police ? ease(bt / 1.4) : 1;
       const x = lerp(W + 140, cx + 190, arrive);
-      const bump = b === 6 && arrive < 1 ? Math.abs(Math.sin(t * 20)) * 2 : 0;
+      const bump = b === BEAT.police && arrive < 1 ? Math.abs(Math.sin(t * 20)) * 2 : 0;
       const by = 520 - bump;
       this.img(this.rider.frames[0], x + 26, by - 26, 1);
       this.img(ART.rider, x - 4, by - 26, 1);
       this.img(ART.bike[Math.floor(t * 6) % 2], x, by, 1);
       const lightX = x + 32;
       this.glow(lightX, by - 52, 46, Math.floor(t * 6) % 2 ? 'rgba(80,120,255,0.55)' : 'rgba(255,60,60,0.55)');
-      if (b === 6) this.textShadow('삐뽀삐뽀~', x + 10, by - 104 - Math.abs(Math.sin(t * 8)) * 4, 15, '#ffffff', 'center');
+      if (b === BEAT.police) this.textShadow('삐뽀삐뽀~', x + 10, by - 104 - Math.abs(Math.sin(t * 8)) * 4, 15, '#ffffff', 'center');
       this.rect(x - 40, by - 4, 84, 6, 'rgba(0,0,0,0.25)');
     }
   }
@@ -951,12 +1085,16 @@ class Intro {
     const p2 = proctorSprite(1);
     const p2x = cx + 150;
     this.img(p2.frames[0], p2x, 480, 3);
-    const boxX = p2x + 52;
+    // 위급재난문자가 오면 상자 속 휴대전화가 한꺼번에 울린다
+    const ringing = b === BEAT.alert && bt >= ALERT_AT;
+    const buzz = ringing ? (Math.floor(t * 30) % 2 ? 2 : -2) : 0;
+    const boxX = p2x + 52 + buzz;
     const boxY = 430;
+    if (ringing) this.glow(boxX + 48, boxY + 6, 96, `rgba(255,50,50,${0.4 + Math.sin(t * 14) * 0.15})`);
     // 제출 안내가 나오면 휴대전화가 하나씩 상자에 떨어진다
-    let phones = b > 10 ? 5 : 1;
+    let phones = b > BEAT.phones ? 5 : 1;
     let fall = 1;
-    if (b === 10 && bt >= 0.5) {
+    if (b === BEAT.phones && bt >= 0.5) {
       const k = (bt - 0.5) / 0.45;
       phones = Math.min(5, 2 + Math.floor(k));
       fall = k >= 4 ? 1 : clamp01(((k % 1) * 0.45) / 0.25);
@@ -964,7 +1102,8 @@ class Intro {
     for (let i = 0; i < phones; i++) {
       const y = lerp(boxY - 110, boxY - 12, ease(i === phones - 1 ? fall : 1));
       this.rect(boxX + 10 + i * 15, y, 12, 22, '#2a2a34');
-      this.rect(boxX + 12 + i * 15, y + 2, 8, 14, ['#7ad0ff', '#ffd23f', '#7dff9a', '#ff8aa0', '#c89aff'][i]);
+      const lit = ringing && Math.floor(t * 8 + i) % 2 === 0;
+      this.rect(boxX + 12 + i * 15, y + 2, 8, 14, lit ? '#ff4a4a' : ['#7ad0ff', '#ffd23f', '#7dff9a', '#ff8aa0', '#c89aff'][i]);
     }
     this.rect(boxX, boxY, 96, 50, '#8a9aaa');
     this.rect(boxX, boxY, 96, 6, '#a8b8c8');
@@ -972,8 +1111,145 @@ class Intro {
     this.text('휴대전화 제출', boxX + 48, boxY + 27, 10, '#c8202e', 'center');
     this.rect(boxX + 4, boxY + 50, 88, 5, 'rgba(0,0,0,0.2)');
 
-    // 본인 확인: 수험표 클로즈업
-    if (who === 'proctor2') this.ticketCard(cx, bt);
+    if (ringing) this.textShadow('위이잉!', boxX + 48, boxY - 32 - Math.abs(Math.sin(t * 16)) * 3, 17, '#ffe46a', 'center');
+
+    // 올해 새로 생긴 점검 · 본인 확인(수험표) · 위급재난문자 화면
+    if (b === BEAT.sticker) this.checkCard(cx, bt);
+    if (b === BEAT.ticket) this.ticketCard(cx, bt);
+    if (ringing) this.alertCard(cx, bt - ALERT_AT);
+  }
+
+  // 'AI 커닝' 방지 점검: 단추마다 스티커 · 양쪽 소매 걷기 · 안경 벗어 보이기
+  private checkCard(cx: number, bt: number) {
+    const c = this.c;
+    const w = 372;
+    const h = 214;
+    const x = cx - w / 2;
+    const y = lerp(H + 10, 228, ease(bt / 0.45));
+    this.rect(x + 6, y + 6, w, h, 'rgba(0,0,0,0.35)');
+    this.rect(x, y, w, h, '#fbfaf4');
+    this.rect(x, y, w, 34, '#34405e');
+    this.text('AI 커닝 방지 점검', cx, y + 17, 15, '#ffffff', 'center');
+    const pw = 108;
+    const gap = 12;
+    const px0 = x + (w - pw * 3 - gap * 2) / 2;
+    const py = y + 44;
+    const ph = 136;
+    const labels = ['단추마다 스티커', '양쪽 소매 걷기', '안경 벗어 보이기'];
+    labels.forEach((l, i) => {
+      const px = px0 + i * (pw + gap);
+      this.rect(px, py, pw, ph, '#eee8d6');
+      this.text(l, px + pw / 2, py + ph - 14, 12, '#3a3448', 'center');
+    });
+    // 1) 셔츠 단추 셋에 스티커가 탁 탁 탁
+    {
+      const sx = px0 + pw / 2;
+      this.rect(sx - 40, py + 22, 12, 50, '#6a7ab0');
+      this.rect(sx + 28, py + 22, 12, 50, '#6a7ab0');
+      this.rect(sx - 30, py + 16, 60, 90, '#6a7ab0');
+      this.rect(sx - 12, py + 12, 24, 10, '#f4f4f8');
+      this.rect(sx - 1, py + 22, 2, 84, '#3a4a7a');
+      for (let j = 0; j < 3; j++) {
+        const by = py + 36 + j * 24;
+        this.circle(sx, by, 4, '#e8e4d8');
+        const tj = 0.6 + j * 0.16;
+        if (bt < tj) continue;
+        const pop = 1 + 0.8 * (1 - clamp01((bt - tj) / 0.12));
+        this.circle(sx, by, 9 * pop, '#b88a10');
+        this.circle(sx, by, 8 * pop, '#ffd23f');
+      }
+    }
+    // 2) 양쪽 소매를 걷어 손목을 보여 준다 (시계도 이어폰도 없음)
+    {
+      const px = px0 + pw + gap;
+      const roll = ease((bt - 1.1) / 0.35);
+      for (let j = 0; j < 2; j++) {
+        const ay = py + 34 + j * 40;
+        this.rect(px + 12, ay, 76, 14, '#f6cfa6');
+        this.rect(px + 86, ay - 3, 12, 20, '#f6cfa6');
+        const sl = lerp(76, 30, roll);
+        this.rect(px + 8, ay - 3, sl, 20, '#6a7ab0');
+        this.rect(px + 8 + sl - 6, ay - 4, 8, 22, '#4a5a90');
+      }
+      if (bt > 1.5) this.text('✓', px + pw - 14, py + 16, 18, '#2f8a5a', 'center');
+    }
+    // 3) 안경: 돋보기로 훑고 나면 '통과'
+    {
+      const sx = px0 + (pw + gap) * 2 + pw / 2;
+      const gy = py + 56;
+      c.fillStyle = 'rgba(160,210,255,0.5)';
+      c.beginPath();
+      c.arc(sx - 20, gy, 15, 0, Math.PI * 2);
+      c.arc(sx + 20, gy, 15, 0, Math.PI * 2);
+      c.fill();
+      c.strokeStyle = '#1a1424';
+      c.lineWidth = 4;
+      c.beginPath();
+      c.arc(sx - 20, gy, 15, 0, Math.PI * 2);
+      c.moveTo(sx + 35, gy);
+      c.arc(sx + 20, gy, 15, 0, Math.PI * 2);
+      c.moveTo(sx - 5, gy - 2);
+      c.lineTo(sx + 5, gy - 2);
+      c.moveTo(sx - 35, gy - 4);
+      c.lineTo(sx - 44, gy - 10);
+      c.moveTo(sx + 35, gy - 4);
+      c.lineTo(sx + 44, gy - 10);
+      c.stroke();
+      if (bt < 1.9) {
+        const mx = sx - 26 + ((bt * 1.4) % 1) * 52;
+        c.strokeStyle = '#7a5a3a';
+        c.lineWidth = 3;
+        c.beginPath();
+        c.arc(mx, gy + 4, 11, 0, Math.PI * 2);
+        c.moveTo(mx + 8, gy + 12);
+        c.lineTo(mx + 18, gy + 24);
+        c.stroke();
+      } else {
+        const k = Math.max(1, 1.8 - (bt - 1.9) * 6);
+        c.save();
+        c.translate(sx, gy + 30);
+        c.rotate(-0.18);
+        c.scale(k, k);
+        c.globalAlpha = 0.9;
+        c.strokeStyle = '#e8283a';
+        c.lineWidth = 3;
+        c.strokeRect(-26, -13, 52, 26);
+        this.text('통과', 0, 1, 15, '#e8283a', 'center');
+        c.restore();
+      }
+    }
+    this.text('※ 시험 이틀 전에 새로 생긴 규칙입니다', x + 14, y + h - 17, 11, '#7d7a8c');
+  }
+
+  // 위급재난문자 화면 (at: 울린 뒤 흐른 시간)
+  private alertCard(cx: number, at: number) {
+    const c = this.c;
+    const w = 300;
+    const h = 150;
+    const k = ease(at / 0.2);
+    const shake = at < 1.2 ? (Math.floor(at * 30) % 2 ? 3 : -3) : 0;
+    const x = cx - w / 2 + shake;
+    const y = 112 + (1 - k) * 30;
+    c.globalAlpha = k;
+    this.rect(x - 10, y - 10, w + 20, h + 20, '#1a1a22');
+    this.rect(x - 6, y - 6, w + 12, h + 12, '#2a2a34');
+    this.rect(x, y, w, h, '#fbfaf4');
+    this.rect(x, y, w, 30, '#e8283a');
+    c.fillStyle = '#ffe46a';
+    c.beginPath();
+    c.moveTo(x + 22, y + 6);
+    c.lineTo(x + 33, y + 25);
+    c.lineTo(x + 11, y + 25);
+    c.closePath();
+    c.fill();
+    this.text('!', x + 22, y + 18, 12, '#1a1424', 'center');
+    this.text('위급재난문자', x + 42, y + 15, 15, '#ffffff');
+    this.text('방금', x + w - 12, y + 16, 11, '#ffd8d8', 'right');
+    this.text('[수능] 지금 이 문자가 울린 수험생은', x + 14, y + 52, 13, '#1f1d2b');
+    this.text('휴대전화를 안 낸 겁니다.', x + 14, y + 76, 13, '#1f1d2b');
+    this.text('감독관에게 바로 제출하세요.', x + 14, y + 100, 13, '#1f1d2b');
+    this.text('※ 전 국민에게 발송됨', x + 14, y + 128, 12, '#c8202e');
+    c.globalAlpha = 1;
   }
 
   private taegukgi(x: number, y: number, w: number, h: number) {
@@ -1237,17 +1513,33 @@ class Intro {
     }
 
     // 조명: 하나씩 비춘다
-    if (b === 12) {
+    if (b === BEAT.dim) {
       const flick = hash(Math.floor(t * 10)) < 0.15 ? 0.2 : 0;
       this.rect(0, 0, W, H, `rgba(8,5,18,${0.15 + 0.35 * clamp01(bt / 1.2) + flick})`);
-    } else if (b > 12) {
+    } else if (b > BEAT.dim) {
       const key = who === 'hero' ? 'hero' : String(who);
       const p = spots[key];
       if (p) this.spot(p.x, p.y, p.r, who === 13 ? 0.78 : 0.62);
     }
-    if (who === 'hero' && b > 12) {
+    if (who === 'hero' && b > BEAT.dim) {
       const p = spots.hero;
       this.glow(p.x, p.y, p.r * 1.2, `rgba(255,220,120,${0.25 + Math.sin(t * 6) * 0.08})`);
+    }
+    // 신고 포상금 1억: 눈앞에 동전이 아른거린다
+    if (b === BEAT.bounty) {
+      const p = spots.hero;
+      for (let i = 0; i < 7; i++) {
+        const age = (bt * 0.7 + i / 7) % 1;
+        const x = p.x - 70 + hash(i + 3) * 140 + Math.sin(t * 3 + i) * 6;
+        const y = p.y + 10 - age * 110;
+        this.c.globalAlpha = Math.sin(age * Math.PI);
+        this.circle(x, y, 8, '#b88a10');
+        this.circle(x, y, 7, '#ffd23f');
+        this.rect(x - 1, y - 4, 2, 8, '#b88a10');
+      }
+      this.c.globalAlpha = 1;
+      const rise = Math.min(bt, 0.3) * 40;
+      this.textShadow('포상금 1억 × 6 = ?!', p.x, p.y - 112 - rise, 18, '#ffe46a', 'center');
     }
     // 찰칵! 카메라 플래시는 조명 위로 번쩍
     if (who === 12 && bt > 1.0 && bt < 1.6) this.rect(0, 0, W, H, `rgba(255,252,235,${0.9 * (1 - (bt - 1.0) / 0.6)})`);
