@@ -172,6 +172,10 @@ function tinted(src: HTMLCanvasElement, color: string): HTMLCanvasElement {
 let angerArt: HTMLCanvasElement | null = null;
 const angerMark = () =>
   (angerArt ??= pixelArt(['...r.r...', '...r.r...', '.rrr.rrr.', '.........', '.rrr.rrr.', '...r.r...', '...r.r...'], { r: '#ff2a3d' }, 3));
+// 해방 선언에 멈춰 선 적 머리 위의 멈춘 시계
+let stopClockArt: HTMLCanvasElement | null = null;
+const stopClock = () =>
+  (stopClockArt ??= pixelArt(['..GGGGG..', '.GWWkWWG.', 'GWWWkWWWG', 'GWWWkWWWG', 'GWWWkkkWG', 'GWWWWWWWG', 'GWWWWWWWG', '.GWWWWWG.', '..GGGGG..'], { G: '#ffd23f', W: '#fffaf0', k: '#1a1424' }, 2));
 const bossColor = (e: Enemy) => (e.rage || e.enraged ? '#ff3a4a' : isVillain(e.tier) ? '#5ab0ff' : isSecret(e.tier) ? '#b06aff' : '#ff7a4a');
 const WANTED_DROP = 0.32; // 전단이 떨어져 꽂히는 때
 const WANTED_STAMP = 0.62; // 붉은 도장이 찍히는 때
@@ -260,6 +264,7 @@ interface Enemy {
   phantom?: boolean; // 피날레의 빌런 총집합 (공격하지도 맞지도 않는다)
   combo?: number; // 종합 선물 세트: 다음에 쓸 기술 · 세무냥이: 찰칵과 가산세 차례
   burstKind?: 'cheat' | 'token'; // 종합 선물 세트: 지금 연사하는 탄 (커닝 페이퍼 · AI 답 말풍선)
+  stopT?: number; // 해방 선언(아날로그 시계)에 멈춘 동안: 멈춘 시계 배지와 빛바랜 색
 }
 
 // 기침 빌런의 기침 구름: 잠깐 피어오른 뒤 안에 있으면 계속 아프다
@@ -379,6 +384,7 @@ const FIN_END = 3.4;
 const LIB_CD = 20;
 const LIB_FREEZE = 1.5; // 해방 선언에 휩쓸린 적이 멈춰 있는 시간 (아날로그 시계)
 const LIB_HEAL = 0.1; // 해방 선언이 울릴 때마다 회복 (보리차)
+const LIB_BELL_DUR = 1.15; // 학생 머리 위에서 종이 흔들리는 시간
 // 해방 선언 설명 (피날레 보상 창 · 도감)
 export const LIBERATION_DESC = `${LIB_CD}초마다 「시험 종료」 종이 울리면 전리품을 태운 시험지 폭풍이 화면 끝까지 퍼져 모든 적을 휩쓸고 ${LIB_FREEZE}초 동안 멈춰 세웁니다. 울릴 때마다 체력 ${Math.round(LIB_HEAL * 100)}% 회복, 모든 피해량 +20%`;
 
@@ -699,9 +705,12 @@ interface CutinLook {
   cap: boolean; // 학사모를 씌울지
   icons: string[]; // 아래 줄 아이콘
   bg: [string, string, string];
+  result?: string; // 있으면 아이콘을 + 로 잇고 = 결과 아이콘 (전리품 합체)
 }
 const GRAD_CUTIN: CutinLook = { cap: true, icons: GRAD_ORDER.map((id) => `trophy-${id}`), bg: ['#3a2466', '#120c24', '#2a1a4a'] };
-const FINALE_CUTIN: CutinLook = { cap: false, icons: STORY_LOOT.map((id) => `trophy-${id}`), bg: ['#1e4a8a', '#0a1430', '#163a6a'] };
+const FINALE_CUTIN: CutinLook = { cap: false, icons: STORY_LOOT.map((id) => `trophy-${id}`), bg: ['#1e4a8a', '#0a1430', '#163a6a'], result: 'liberation' };
+// 피날레의 빌런 총집합 퇴장: 레드카드가 번쩍이고 빌런은 빙글빙글 날아간다
+const EJECT_LIFE = 1.3;
 interface StampLook {
   main: string;
   top: string;
@@ -967,6 +976,10 @@ export class Game {
   private finale: Finale | null = null;
   private finaleDrop: { x: number; y: number } | null = null; // 마지막 빌런이 쓰러진 자리 (수험표가 날아오는 곳)
   private paperRing: PaperRing | null = null;
+  // 자유 시간의 해방 선언: 학생 머리 위에서 시험 종료 종이 흔들린다 (실제 시간)
+  private libBell: { t: number } | null = null;
+  // 레드카드 퇴장 (실제 시간)
+  private ejects: { x: number; y: number; vx: number; vy: number; rot: number; spin: number; t: number; img: HTMLCanvasElement; cx: number; cy: number }[] = [];
   private watchSweep: WatchSweep | null = null; // 아날로그 시계: 지금 도는 초침
   private teaT = 0; // 보리차를 마시는 중 (손에 든 보온병을 보여 준다)
   private clouds: Cloud[] = [];
@@ -1121,6 +1134,9 @@ export class Game {
     this.finale = null;
     this.finaleDrop = null;
     this.paperRing = null;
+    this.libBell = null;
+    this.ejects = [];
+    this.deathStamps = [];
     this.watchSweep = null;
     this.teaT = 0;
     this.clouds = [];
@@ -1526,6 +1542,21 @@ export class Game {
       // 기다리는 알림이 있으면 지금 알림은 짧게 보여주고 넘긴다
       if (this.bannerQueue.length) this.banner.life = Math.min(this.banner.life, 1.1);
       if (this.banner.life <= 0) this.banner = this.bannerQueue.shift() ?? null;
+    }
+    if (this.libBell) {
+      this.libBell.t += dt / (this.slowmo > 0 ? 0.3 : 1);
+      if (this.libBell.t >= LIB_BELL_DUR) this.libBell = null;
+    }
+    if (this.ejects.length) {
+      const rd = dt / (this.slowmo > 0 ? 0.3 : 1);
+      for (const ej of this.ejects) {
+        ej.t += rd;
+        ej.x += ej.vx * rd;
+        ej.y += ej.vy * rd;
+        ej.vy += 1300 * rd;
+        ej.rot += ej.spin * rd;
+      }
+      this.ejects = this.ejects.filter((ej) => ej.t < EJECT_LIFE);
     }
     for (const st of this.deathStamps) {
       st.t += dt / (this.slowmo > 0 ? 0.3 : 1);
@@ -2016,19 +2047,32 @@ export class Game {
   private popPhantom(e: Enemy) {
     e.dead = true;
     const spr = this.spriteFor(e);
-    this.fx.push({ kind: 'corpse', x: e.x, y: e.y, life: 0.25, max: 0.25, dir: 0, len: 0, r: 0, color: '', seed: 0, sprite: spr.white[0], flip: e.face });
-    this.fx.push({ kind: 'nova', x: e.x, y: e.y, life: 0.45, max: 0.45, dir: 0, len: 0, r: 120, color: '#ffd23f', seed: 0 });
-    for (let i = 0; i < 36 && this.particles.length < 840; i++) {
+    const frame = Math.floor(e.anim) % spr.frames.length;
+    // 레드카드 퇴장: 그 자리에 레드카드가 번쩍 들리고, 빌런은 빙글빙글 돌며 화면 밖으로 날아간다
+    const dir = e.x >= this.player.x ? 1 : -1;
+    this.ejects.push({
+      x: e.x,
+      y: e.y,
+      vx: dir * (240 + Math.random() * 140),
+      vy: -560 - Math.random() * 160,
+      rot: 0,
+      spin: dir * (8 + Math.random() * 6),
+      t: 0,
+      img: spr.frames[frame],
+      cx: e.x,
+      cy: e.y - e.r,
+    });
+    for (let i = 0; i < 22 && this.particles.length < 840; i++) {
       const a = Math.random() * Math.PI * 2;
-      const sp = 120 + Math.random() * 300;
+      const sp = 100 + Math.random() * 240;
       const paper = i % 3 === 0;
       this.particles.push({
         x: e.x,
         y: e.y,
         vx: Math.cos(a) * sp,
         vy: Math.sin(a) * sp - 120,
-        life: 1.2,
-        max: 1.2,
+        life: 1.1,
+        max: 1.1,
         color: paper ? '#f6f2e4' : GRAD_CONFETTI[i % GRAD_CONFETTI.length],
         size: paper ? 7 : 5,
         grav: 240,
@@ -2037,8 +2081,8 @@ export class Game {
         spin: (Math.random() - 0.5) * 18,
       });
     }
-    this.texts.push({ x: e.x, y: e.y - e.r - 20, vy: -40, text: '퇴장!', life: 1, max: 1, color: '#ffd23f', size: 16 });
     this.shake = Math.max(this.shake, 10);
+    sfx.whistle();
     sfx.boom();
   }
 
@@ -2138,6 +2182,13 @@ export class Game {
     const heal = Math.round(p.maxHp * LIB_HEAL);
     p.hp = Math.min(p.maxHp, p.hp + heal);
     this.texts.push({ x: p.x + 18, y: p.y - 30, vy: -50, text: `+${heal}`, life: 0.9, max: 0.9, color: '#7dff9a', size: 16 });
+    // 회복 반짝이가 학생 둘레에서 피어오른다
+    for (let i = 0; i < 16; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const d = 8 + Math.random() * 22;
+      this.particles.push({ x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d * 0.6, vx: Math.cos(a) * 20, vy: -70 - Math.random() * 70, life: 0.9, max: 0.9, color: i % 3 ? '#7dff9a' : '#e0ffe8', size: 3 + Math.random() * 3, grav: -30, glow: true });
+    }
+    this.libBell = { t: 0 };
     this.flash = Math.max(this.flash, 0.35);
     this.shake = Math.max(this.shake, 8);
     sfx.bell();
@@ -2158,7 +2209,10 @@ export class Game {
       if (e.phantom) this.popPhantom(e);
       else {
         this.hitEnemy(e, ring.dmg, ring.x, ring.y, 500, null);
-        if (ring.freeze > 0) this.chill(e, ring.freeze, ring.freeze);
+        if (ring.freeze > 0) {
+          this.chill(e, ring.freeze, ring.freeze);
+          e.stopT = this.time + ring.freeze * this.durMult;
+        }
       }
     }
     for (let i = 0; i < 4 && this.particles.length < 800; i++) {
@@ -5010,7 +5064,10 @@ export class Game {
     this.drawHazards();
     this.drawEnemyShots();
     this.drawDeathStamps();
+    this.drawEjects();
     this.drawTexts();
+    // 종은 숫자에 묻히지 않게 맨 위에
+    this.drawLibBell();
     ctx.restore();
     this.drawGradFreeze(sx, sy);
     this.drawFinaleFreeze(sx, sy);
@@ -5338,7 +5395,14 @@ export class Game {
         ctx.globalAlpha = ga;
       }
       const frozen = e.frozen > this.time;
-      if (frozen || e.slow > this.time) {
+      const stopped = (e.stopT ?? 0) > this.time;
+      if (stopped) {
+        // 해방 선언에 멈춘 적: 시간이 멈춘 듯 빛바랜 색
+        const ga = ctx.globalAlpha;
+        ctx.globalAlpha = ga * 0.55;
+        ctx.drawImage(tinted(spr.white[frame], '#d8c49a'), -spr.w / 2, -spr.h / 2);
+        ctx.globalAlpha = ga;
+      } else if (frozen || e.slow > this.time) {
         // 수정테이프가 붙은 적 / 화이트로 덮여 굳은 적
         if (frozen) {
           ctx.globalAlpha = 0.65;
@@ -5390,6 +5454,10 @@ export class Game {
           ctx.fillStyle = '#d85a98';
           ctx.fillRect(nx - 6, ny - 6, 12, 3);
         }
+      }
+      if (stopped) {
+        const ck = stopClock();
+        ctx.drawImage(ck, Math.round(e.x - ck.width / 2), Math.round(e.y - spr.h * (e.elite ? 0.65 : 0.5) - ck.height - 2));
       }
       if (boss && (e.rage || e.enraged) && fade > 0.5) {
         // 화가 난 보스: 머리 위에 💢 두 개가 번갈아 부푼다
@@ -5450,12 +5518,68 @@ export class Game {
     ctx.restore();
   }
 
+  // 레드카드 퇴장: 빙글빙글 날아가는 빌런과 번쩍 들린 레드카드
+  private drawEjects() {
+    const ctx = this.ctx;
+    const zs = Math.min(1.5, Math.max(1, 0.9 / this.scale));
+    for (const ej of this.ejects) {
+      const a = Math.max(0, Math.min(1, (EJECT_LIFE - ej.t) / 0.3));
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.translate(Math.round(ej.x), Math.round(ej.y));
+      ctx.rotate(ej.rot);
+      const sc = 1 + Math.min(0.35, ej.t * 0.45);
+      ctx.scale(sc, sc);
+      ctx.drawImage(ej.img, -ej.img.width / 2, -ej.img.height / 2);
+      ctx.restore();
+      const ct = ej.t;
+      if (ct >= 1.1) continue;
+      const pop = (ct < 0.1 ? (ct / 0.1) * 1.3 : ct < 0.18 ? 1.3 - ((ct - 0.1) / 0.08) * 0.3 : 1) * zs;
+      const ca = Math.max(0, Math.min(1, (1.1 - ct) / 0.25));
+      const cy = ej.cy - 22 - Math.min(ct, 0.18) * 80;
+      ctx.save();
+      ctx.globalAlpha = ca;
+      ctx.globalCompositeOperation = 'lighter';
+      const gs = 90 * pop;
+      ctx.drawImage(glow('rgba(255,60,70,0.7)'), ej.cx - gs / 2, cy - gs / 2, gs, gs);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.translate(Math.round(ej.cx), Math.round(cy));
+      ctx.rotate(-0.12 + Math.sin(ct * 20) * 0.08 * Math.max(0, 1 - ct * 2));
+      ctx.scale(pop, pop);
+      ctx.fillStyle = '#1a1424';
+      ctx.fillRect(-14, -18, 28, 36);
+      ctx.fillStyle = '#e8283a';
+      ctx.fillRect(-12, -16, 24, 32);
+      ctx.fillStyle = '#ff7a86';
+      ctx.fillRect(-12, -16, 24, 3);
+      ctx.fillRect(-12, -16, 3, 32);
+      ctx.fillStyle = '#a8101e';
+      ctx.fillRect(-12, 13, 24, 3);
+      ctx.fillRect(9, -13, 3, 29);
+      ctx.restore();
+      ctx.save();
+      ctx.globalAlpha = ca;
+      ctx.font = `${Math.round(18 * zs)}px Galmuri, monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = '#0c0910';
+      ctx.strokeText('퇴장!', ej.cx, cy + 30 * zs);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText('퇴장!', ej.cx, cy + 30 * zs);
+      ctx.restore();
+    }
+  }
+
   // 보스를 쓰러뜨린 자리의 도장: 크게 → 쾅 (종이 바탕에 붉은 인주)
   private drawDeathStamps() {
     const ctx = this.ctx;
+    // 화면을 멀리 볼 때(작은 폰)도 읽히게 줌만큼 키운다
+    const zs = Math.min(1.6, Math.max(1, 0.9 / this.scale));
     for (const st of this.deathStamps) {
       const k = Math.min(1, st.t / DEATH_STAMP_LAND);
-      const sk = 1 + (1 - k) * (1 - k) * 2.4;
+      const sk = (1 + (1 - k) * (1 - k) * 2.4) * zs;
       const fade = Math.max(0, Math.min(1, (DEATH_STAMP_LIFE - st.t) / 0.45));
       const lines = st.text.split('\n');
       ctx.save();
@@ -7188,53 +7312,136 @@ export class Game {
     const k = Math.min(1, ring.t / ring.dur);
     const r = ring.R * (1 - Math.pow(1 - k, 2));
     const fade = 1 - Math.max(0, (k - 0.75) / 0.25);
+    const TAU = Math.PI * 2;
+    // 폭풍이 지나간 안쪽에 따뜻한 빛이 옅게 남고, 앞머리는 두껍게 빛난다
     ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = fade;
-    ctx.strokeStyle = 'rgba(255,214,90,0.35)';
-    ctx.lineWidth = 28;
+    const wash = ctx.createRadialGradient(ring.x, ring.y, Math.max(0, r - 170), ring.x, ring.y, r);
+    wash.addColorStop(0, 'rgba(255,214,90,0)');
+    wash.addColorStop(0.75, 'rgba(255,214,90,0.08)');
+    wash.addColorStop(1, 'rgba(255,236,170,0.26)');
+    ctx.fillStyle = wash;
     ctx.beginPath();
-    ctx.arc(ring.x, ring.y, r, 0, Math.PI * 2);
+    ctx.arc(ring.x, ring.y, r, 0, TAU);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(ring.x, ring.y, r, 0, TAU);
+    ctx.strokeStyle = 'rgba(255,214,90,0.32)';
+    ctx.lineWidth = 36;
     ctx.stroke();
-    ctx.strokeStyle = 'rgba(255,250,220,0.6)';
-    ctx.lineWidth = 4;
+    ctx.strokeStyle = 'rgba(255,250,225,0.8)';
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    // 앞머리를 앞서가는 잔물결
+    ctx.beginPath();
+    ctx.arc(ring.x, ring.y, r + 26 + Math.sin(ring.t * 30) * 4, 0, TAU);
+    ctx.strokeStyle = 'rgba(255,214,90,0.3)';
+    ctx.lineWidth = 2;
     ctx.stroke();
     ctx.globalCompositeOperation = 'source-over';
-    const n = Math.min(90, Math.max(20, Math.floor(r / 9)));
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2 + ring.t * 1.6 + hash2(i, 3) * 0.2;
-      const rr = r + (hash2(i, 7) - 0.5) * 34;
-      ctx.save();
-      ctx.translate(ring.x + Math.cos(a) * rr, ring.y + Math.sin(a) * rr);
-      ctx.rotate(a + ring.t * 9 + i);
-      ctx.fillStyle = '#1a1424';
-      ctx.fillRect(-6, -8, 12, 16);
-      ctx.fillStyle = i % 5 === 0 ? '#ffe9a0' : '#f6f2e4';
-      ctx.fillRect(-5, -7, 10, 14);
-      ctx.fillStyle = '#9ab0d8';
-      ctx.fillRect(-3, -3, 6, 1);
-      ctx.fillRect(-3, 0, 6, 1);
-      ctx.fillStyle = '#ff2a3d';
-      ctx.fillRect(-3, 3, 4, 1);
-      ctx.restore();
+    // 시험지: 앞머리를 타고 팔랑이는 것과 뒤따라 흩날리는 것 두 겹
+    for (const layer of [1, 0]) {
+      const rr0 = layer ? r : r * 0.84;
+      const n = Math.min(layer ? 90 : 50, Math.max(layer ? 20 : 10, Math.floor(rr0 / (layer ? 9 : 16))));
+      const sz = layer ? 1 : 0.7;
+      ctx.globalAlpha = fade * (layer ? 1 : 0.55);
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * TAU + ring.t * (layer ? 1.6 : 1.1) + hash2(i, 3 + layer) * 0.2;
+        const rr = rr0 + (hash2(i, 7 + layer) - 0.5) * 36;
+        const flip = Math.abs(Math.cos(ring.t * 11 + i * 1.7)) * 0.75 + 0.25;
+        ctx.save();
+        ctx.translate(ring.x + Math.cos(a) * rr, ring.y + Math.sin(a) * rr);
+        ctx.rotate(a + ring.t * 7 + i);
+        ctx.scale(sz, sz * flip);
+        ctx.fillStyle = '#1a1424';
+        ctx.fillRect(-7, -9, 14, 18);
+        ctx.fillStyle = i % 5 === 0 ? '#ffe9a0' : '#f6f2e4';
+        ctx.fillRect(-6, -8, 12, 16);
+        ctx.fillStyle = '#9ab0d8';
+        ctx.fillRect(-4, -4, 8, 1);
+        ctx.fillRect(-4, -1, 8, 1);
+        ctx.fillRect(-4, 2, 5, 1);
+        if (i % 3 === 0) {
+          // 채점 동그라미
+          ctx.strokeStyle = '#ff2a3d';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(2, -3, 3, 0, TAU);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
     }
-    // 해방 선언: 다섯 전리품이 폭풍을 타고 함께 돈다
+    // 해방 선언: 다섯 전리품이 꼬리를 끌며 폭풍을 타고 돈다
     if (this.story) {
       const n = STORY_LOOT.length;
       for (let i = 0; i < n; i++) {
         const id = STORY_LOOT[i];
         const ic = iconCanvas(`trophy-${id}`);
         if (!ic) continue;
-        const a = -Math.PI / 2 + (i / n) * Math.PI * 2 + ring.t * 2.4;
-        const x = ring.x + Math.cos(a) * r;
-        const y = ring.y + Math.sin(a) * r;
-        const s = 64;
+        const a0 = -Math.PI / 2 + (i / n) * TAU + ring.t * 2.4;
+        for (let j = 4; j >= 1; j--) {
+          const a = a0 - j * 0.07;
+          const rj = r * (1 - j * 0.015);
+          ctx.globalAlpha = fade * (0.42 - j * 0.09);
+          const s = 1 - j * 0.1;
+          ctx.drawImage(ic, Math.round(ring.x + Math.cos(a) * rj - (ic.width * s) / 2), Math.round(ring.y + Math.sin(a) * rj - (ic.height * s) / 2), ic.width * s, ic.height * s);
+        }
+        ctx.globalAlpha = fade;
+        const x = ring.x + Math.cos(a0) * r;
+        const y = ring.y + Math.sin(a0) * r;
+        const gs = 72;
         ctx.globalCompositeOperation = 'lighter';
-        ctx.drawImage(glow(hexA(TROPHIES[id].color, 0.9)), x - s / 2, y - s / 2, s, s);
+        ctx.drawImage(glow(hexA(TROPHIES[id].color, 0.9)), x - gs / 2, y - gs / 2, gs, gs);
         ctx.globalCompositeOperation = 'source-over';
         ctx.drawImage(ic, Math.round(x - ic.width / 2), Math.round(y - ic.height / 2));
       }
     }
     ctx.globalAlpha = 1;
+  }
+
+  // 자유 시간의 해방 선언: 학생 머리 위에서 시험 종료 종이 땡땡 흔들리고 소리 물결이 퍼진다
+  private drawLibBell() {
+    const b = this.libBell;
+    if (!b) return;
+    const ic = iconCanvas('liberation');
+    if (!ic) return;
+    const ctx = this.ctx;
+    const p = this.player;
+    const t = b.t;
+    const pop = t < 0.14 ? 0.4 + (t / 0.14) * 0.9 : t < 0.24 ? 1.3 - ((t - 0.14) / 0.1) * 0.3 : 1;
+    const fade = Math.min(1, (LIB_BELL_DUR - t) / 0.25);
+    const swing = Math.sin(t * 15) * 0.55 * Math.max(0, 1 - t / LIB_BELL_DUR);
+    const bx = p.x;
+    const by = p.y - 104;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, fade);
+    // 소리 물결: 양옆으로 ( ( (  ) ) ) 가 퍼진다
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = '#ffe9a0';
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 3; i++) {
+      const ph = (t * 2.4 + i / 3) % 1;
+      const rr = 26 + ph * 54;
+      ctx.globalAlpha = Math.max(0, fade) * (1 - ph) * 0.9;
+      for (const side of [0, Math.PI]) {
+        ctx.beginPath();
+        ctx.arc(bx, by + 8, rr, side - 0.55, side + 0.55);
+        ctx.stroke();
+      }
+    }
+    ctx.globalAlpha = Math.max(0, fade) * 0.8;
+    const gs = 120;
+    ctx.drawImage(glow('rgba(255,210,80,0.7)'), bx - gs / 2, by + 8 - gs / 2, gs, gs);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = Math.max(0, fade);
+    // 종: 꼭지를 축으로 흔들린다
+    ctx.translate(Math.round(bx), Math.round(by - ic.height * 0.4));
+    ctx.rotate(swing);
+    ctx.scale(pop * 1.2, pop * 1.2);
+    ctx.drawImage(ic, -ic.width / 2, 0);
+    ctx.restore();
   }
 
   // 전리품 합체 동안 세상이 어두워진다 (시험지 폭풍이 퍼지면 다시 밝아진다)
@@ -7496,17 +7703,64 @@ export class Game {
     this.fitFont(sub, Math.round(bh * 0.11), 9, textR - textL);
     ctx.fillStyle = 'rgba(255,244,220,0.9)';
     ctx.fillText(sub, tx, bh * 0.2);
-    // 아래 줄 아이콘 (졸업 선언: 다섯 전리품)
-    const isz = Math.round(bh * 0.15);
-    const gap = isz + 6;
     const n = look.icons.length;
-    for (let i = 0; i < n; i++) {
-      const ic = iconCanvas(look.icons[i]);
-      if (!ic) continue;
-      const pop = Math.min(1, Math.max(0, (age - 0.1 - i * 0.04) / 0.1));
-      if (pop <= 0) continue;
-      const s2 = isz * pop;
-      ctx.drawImage(ic, tx + (i - (n - 1) / 2) * gap - s2 / 2, bh * 0.36 - s2 / 2, s2, s2);
+    if (look.result) {
+      // 합체식: 전리품 + 전리품 + … = 결과 (차례로 튀어나오고 결과는 크게 빛난다)
+      let isz = Math.round(bh * 0.2);
+      const signW = 0.55;
+      const resW = 1.4;
+      const total = (n + (n - 1) * signW + signW + resW) * isz;
+      isz = Math.floor(isz * Math.min(1, (textR - textL) / total));
+      let x = tx - ((n + n * signW + resW) * isz) / 2;
+      const y = bh * 0.38;
+      ctx.font = `${Math.round(isz * 0.8)}px Galmuri, monospace`;
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = '#140a20';
+      for (let i = 0; i <= n; i++) {
+        const last = i === n;
+        const id = last ? look.result : look.icons[i];
+        const at = 0.1 + i * 0.05 + (last ? 0.08 : 0);
+        const pop = Math.min(1, Math.max(0, (age - at) / 0.1));
+        const sz = isz * (last ? resW : 1);
+        if (pop > 0) {
+          const ic = iconCanvas(id);
+          const s2 = sz * (last ? 1 + (1 - pop) * 0.6 : pop);
+          if (last) {
+            ctx.save();
+            ctx.globalAlpha = pop;
+            ctx.globalCompositeOperation = 'lighter';
+            const gs = sz * 2.6;
+            ctx.drawImage(glow('rgba(255,210,80,0.85)'), x + sz / 2 - gs / 2, y - gs / 2, gs, gs);
+            ctx.restore();
+          }
+          if (ic) ctx.drawImage(ic, x + sz / 2 - s2 / 2, y - s2 / 2, s2, s2);
+        }
+        x += sz;
+        if (!last) {
+          const sp = Math.min(1, Math.max(0, (age - at - 0.03) / 0.08));
+          if (sp > 0) {
+            const sign = i === n - 1 ? '=' : '+';
+            ctx.globalAlpha = sp;
+            ctx.strokeText(sign, x + (isz * signW) / 2, y + 1);
+            ctx.fillStyle = i === n - 1 ? '#ffffff' : '#ffd23f';
+            ctx.fillText(sign, x + (isz * signW) / 2, y + 1);
+            ctx.globalAlpha = 1;
+          }
+          x += isz * signW;
+        }
+      }
+    } else {
+      // 아래 줄 아이콘 (졸업 선언: 다섯 족보)
+      const isz = Math.round(bh * 0.15);
+      const gap = isz + 6;
+      for (let i = 0; i < n; i++) {
+        const ic = iconCanvas(look.icons[i]);
+        if (!ic) continue;
+        const pop = Math.min(1, Math.max(0, (age - 0.1 - i * 0.04) / 0.1));
+        if (pop <= 0) continue;
+        const s2 = isz * pop;
+        ctx.drawImage(ic, tx + (i - (n - 1) / 2) * gap - s2 / 2, bh * 0.36 - s2 / 2, s2, s2);
+      }
     }
     ctx.restore();
   }
