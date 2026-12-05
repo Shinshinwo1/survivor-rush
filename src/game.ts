@@ -185,7 +185,7 @@ const isSecret = (tier: number) => tier >= 3 && tier <= 7;
 const isVillain = (tier: number) => tier >= 8;
 // 수능 빌런: 체력 배율(보스 기본 체력 기준) · 이동 속도 · 크기
 const VILLAIN_DEFS: Record<number, { hp: number; speed: number; r: number }> = {
-  8: { hp: 1.0, speed: 62, r: 34 },
+  8: { hp: 0.85, speed: 62, r: 34 },
   9: { hp: 1.7, speed: 80, r: 34 },
   10: { hp: 2.6, speed: 84, r: 34 },
   11: { hp: 1.5, speed: 92, r: 32 },
@@ -651,9 +651,16 @@ const OT_DMG_CAP = 1.4;
 const ENEMY_DMG = 1.25;
 const BOSS_HP = 1.2;
 const BOSS_DMG = 1.2;
-// 초반 완화: 시작할 때 0.6배에서 3분까지 서서히 1배로
-const EASE_START = 0.6;
-const EASE_TIME = 180;
+// 초반 완화: 시작할 때 0.55배에서 4분까지 서서히 1배로 (잔몹 체력 · 공격력 · 나오는 수)
+const EASE_START = 0.55;
+const EASE_TIME = 240;
+// 보스 체력 초반 완화: 시작할 때 0.2배에서 5분까지 서서히 1배로 (첫 보스 · 첫 빌런이 덜 질기다)
+const BOSS_EASE_START = 0.2;
+const BOSS_EASE_TIME = 300;
+// 후반 강화: 4분부터 10분까지 S자로 올라 잔몹 체력은 3배, 보스 체력은 2배에서 멈춘다 (보충수업은 그 위에서 분마다 더 오른다)
+const LATE_FROM = 240;
+const LATE_MOB_HP = 2.0;
+const LATE_BOSS_HP = 1.0;
 const OT_DMG_RAMP = 5; // 1.4배에 닿기까지 걸리는 시간(분)
 const MAX_ENEMIES = 460;
 const MAX_ENEMIES_OVERTIME = 500;
@@ -1691,9 +1698,9 @@ export class Game {
   private get overMinutes() {
     return Math.max(0, (this.dtime - VICTORY_TIME) / 60);
   }
-  // 보충수업 잔몹 체력: 10분에 1.4배로 뛰고, 이후 분마다 1.25배씩
+  // 보충수업 잔몹 체력: 후반 강화(3배)에 이어 분마다 1.25배씩
   private get otHp() {
-    return this.dtime >= VICTORY_TIME ? 1.4 * Math.pow(1.25, this.overMinutes) : 1;
+    return this.dtime >= VICTORY_TIME ? Math.pow(1.25, this.overMinutes) : 1;
   }
   // 보충수업 공격력 (잔몹 · 보스 공통): 10분에 1.2배로 뛰고, 15분까지 천천히 올라 1.4배에서 멈춘다
   private get otDmg() {
@@ -1714,6 +1721,20 @@ export class Game {
   // 초반 완화: 시작할 때 EASE_START배에서 EASE_TIME초까지 서서히 1배로 올라간다
   private get earlyEase() {
     return Math.min(1, EASE_START + (1 - EASE_START) * (this.dtime / EASE_TIME));
+  }
+  // 후반 강화 진행도: LATE_FROM초부터 10분까지 0 → 1 (S자: 처음과 끝은 완만하고 7분 무렵 가장 가파르다)
+  private get lateRamp() {
+    const k = Math.min(1, Math.max(0, (this.dtime - LATE_FROM) / (VICTORY_TIME - LATE_FROM)));
+    return k * k * (3 - 2 * k);
+  }
+  private get lateMobHp() {
+    return 1 + LATE_MOB_HP * this.lateRamp;
+  }
+  // 보스 체력이 시간에 따라 오르는 몫 (정규 시험 · 시크릿 · 빌런 공통): 첫 보스는 가볍게, 뒤로 갈수록 무겁게
+  private get bossTimeHp() {
+    const t = this.dtime;
+    const ease = Math.min(1, BOSS_EASE_START + (1 - BOSS_EASE_START) * (t / BOSS_EASE_TIME));
+    return (1 + t / 240) * ease * (1 + LATE_BOSS_HP * this.lateRamp) * this.otBossHp;
   }
 
   private get enemyCap() {
@@ -1841,7 +1862,7 @@ export class Game {
       e.r = def.r;
       e.speed = def.speed + (again ? 10 + st.villains * 3 : 0);
       const hp = again ? (4 + st.villains * 1.5) * (tiers.length > 1 ? 0.6 : 1) : def.hp;
-      e.maxHp = e.hp = ENEMY_DEFS.reaper.hp * hp * BOSS_HP * (1 + this.dtime / 240) * this.otBossHp;
+      e.maxHp = e.hp = ENEMY_DEFS.reaper.hp * hp * BOSS_HP * this.bossTimeHp;
       if (again) {
         e.dmg *= 1.2;
         e.xp = 300;
@@ -2176,7 +2197,7 @@ export class Game {
 
   private castLiberation() {
     const p = this.player;
-    this.paperRing = { x: p.x, y: p.y, t: 0, dur: 0.8, R: Math.max(this.viewW, this.viewH) * 0.75, dmg: 260 * this.otHp, hit: new Set(), freeze: LIB_FREEZE };
+    this.paperRing = { x: p.x, y: p.y, t: 0, dur: 0.8, R: Math.max(this.viewW, this.viewH) * 0.75, dmg: 260 * this.otHp * this.lateMobHp, hit: new Set(), freeze: LIB_FREEZE };
     this.texts.push({ x: p.x, y: p.y - 50, vy: -26, text: '시험 종료!', life: 1.2, max: 1.2, color: '#ffd23f', size: 18 });
     // 보리차 한 모금만큼 회복
     const heal = Math.round(p.maxHp * LIB_HEAL);
@@ -2645,7 +2666,7 @@ export class Game {
   private spawnEnemy(kind: EnemyKind, x?: number, y?: number): Enemy {
     const def = ENEMY_DEFS[kind];
     const [sx, sy] = x !== undefined && y !== undefined ? [x, y] : this.spawnPos();
-    const hpScale = 1 + (this.dtime / 60) * 0.6 + Math.pow(this.dtime / 300, 2) * 1.1;
+    const hpScale = (1 + (this.dtime / 60) * 0.6 + Math.pow(this.dtime / 300, 2) * 1.1) * this.lateMobHp;
     const hp = def.hp * hpScale * (kind === 'reaper' ? 1 : this.otHp * this.earlyEase);
     const e: Enemy = {
       id: this.nextId++,
@@ -2748,7 +2769,7 @@ export class Game {
       this.bossIdx++;
       const boss = this.spawnEnemy('reaper');
       boss.tier = this.bossIdx - 1;
-      boss.maxHp = boss.hp = ENEMY_DEFS.reaper.hp * this.bossIdx * BOSS_HP * (1 + t / 240) * this.otBossHp;
+      boss.maxHp = boss.hp = ENEMY_DEFS.reaper.hp * this.bossIdx * BOSS_HP * this.bossTimeHp;
       boss.speed = ENEMY_DEFS.reaper.speed + this.bossIdx * 8;
       this.startBossIntro(boss.tier);
       this.shake = 12;
@@ -2766,7 +2787,7 @@ export class Game {
       this.secretCount++;
       const boss = this.spawnEnemy('reaper');
       boss.tier = tier;
-      boss.maxHp = boss.hp = ENEMY_DEFS.reaper.hp * (4 + this.secretCount * 1.5) * BOSS_HP * (1 + t / 240) * this.otBossHp;
+      boss.maxHp = boss.hp = ENEMY_DEFS.reaper.hp * (4 + this.secretCount * 1.5) * BOSS_HP * this.bossTimeHp;
       boss.speed = ENEMY_DEFS.reaper.speed + 10 + this.secretCount * 4;
       boss.dmg *= 1.2;
       boss.xp = 300;
@@ -3674,12 +3695,12 @@ export class Game {
     const wand = this.weapons.get('wand');
     if (wand) {
       const evo = this.evolved.has('wand');
-      const cd = evo ? 0.4 : Math.max(0.35, 1.0 - 0.07 * (wand - 1));
+      const cd = evo ? 0.45 : Math.max(0.35, 1.0 - 0.06 * (wand - 1));
       if (this.tickTimer('wand', dt, cd)) {
         const count = (evo ? 3 : 1 + (wand >= 3 ? 1 : 0) + (wand >= 6 ? 1 : 0)) + this.amount + (this.synergies.has('prism') ? 2 : 0);
-        const dmg = 12 + 5 * (Math.min(wand, 2) - 1) + (wand >= 4 ? 5 : 0) + (wand >= 7 ? 5 : 0) + (evo ? 14 : 0);
+        const dmg = 12 + 5 * (Math.min(wand, 2) - 1) + (wand >= 4 ? 5 : 0) + (wand >= 7 ? 5 : 0) + (evo ? 12 : 0);
         // 황금 샤프(각성): 관통 대신 다음 적에게 튕긴다 (pierce = 튕길 수 있는 횟수)
-        const pierce = evo ? 7 : 1 + (wand >= 5 ? 1 : 0) + (wand >= 8 ? 1 : 0);
+        const pierce = evo ? 5 : 1 + (wand >= 5 ? 1 : 0) + (wand >= 8 ? 1 : 0);
         const targets = this.nearestEnemies(count, 650);
         const aim = targets[0] ? Math.atan2(targets[0].y - (p.y - 8), targets[0].x - p.x) : Math.atan2(p.dirY, p.dirX);
         this.tools.pen = { t: 0.28, ang: aim };

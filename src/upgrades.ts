@@ -37,7 +37,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
       '피해량 +5, 재사용 대기시간 감소',
       '관통 +1, 샤프심 굵기 증가',
     ],
-    evo: { passive: 'haste', name: '황금 샤프', desc: '샤프심이 적에게 맞으면 가장 가까운 다음 적에게 튕겨 최대 7번까지 연쇄합니다.' },
+    evo: { passive: 'haste', name: '황금 샤프', desc: '샤프심이 적에게 맞으면 가장 가까운 다음 적에게 튕겨 최대 5번까지 연쇄합니다.' },
   },
   aura: {
     name: '헤드폰',
