@@ -122,6 +122,59 @@ const ENRAGE_TEXT = [
   '들켰다냥!',
   '빌런 대방출!',
 ];
+// 수능 빌런 현상수배 전단: 죄목 · 붉은 도장 (포상금은 그 빌런이 떨어뜨리는 전리품)
+const WANTED: Record<number, { crime: string; stamp: string }> = {
+  8: { crime: '다리 떨기 · 책상 지진', stamp: '민폐' },
+  9: { crime: '기침 테러 · 턱스크', stamp: '민폐' },
+  10: { crime: 'AI 안경 커닝 · 정답 스캔', stamp: 'AI 커닝' },
+  11: { crime: '커닝 페이퍼 · 몰카로 AI 답 받기', stamp: '커닝 2인조' },
+  13: { crime: '위의 빌런 짓 전부 다', stamp: '전과 5범' },
+};
+// 보스를 쓰러뜨린 자리에 쾅 찍히는 도장 (round: 채점하듯 동그란 도장, 줄바꿈은 \n)
+const DEFEAT_STAMP: { text: string; round?: boolean }[] = [
+  { text: '100점', round: true }, // 중간고사
+  { text: '100점', round: true }, // 기말고사
+  { text: '수능\n만점', round: true },
+  { text: '훈화 끝!' },
+  { text: '자유 시간!' },
+  { text: '제출 완료!' },
+  { text: '마킹 완료!' },
+  { text: '성불', round: true },
+  { text: '민폐 격파!' },
+  { text: '민폐 격파!' },
+  { text: '부정행위 적발!' },
+  { text: '부정행위 적발!' },
+  { text: '부정행위 적발!' },
+  { text: '전원 검거!' },
+];
+const DEATH_STAMP_LAND = 0.14;
+const DEATH_STAMP_LIFE = 2.4;
+// 보스 테두리: 흰 실루엣을 한 번 물들여 두고 다시 쓴다
+const tintCache = new WeakMap<HTMLCanvasElement, Map<string, HTMLCanvasElement>>();
+function tinted(src: HTMLCanvasElement, color: string): HTMLCanvasElement {
+  let m = tintCache.get(src);
+  if (!m) tintCache.set(src, (m = new Map()));
+  let c = m.get(color);
+  if (!c) {
+    c = document.createElement('canvas');
+    c.width = src.width;
+    c.height = src.height;
+    const x = c.getContext('2d')!;
+    x.drawImage(src, 0, 0);
+    x.globalCompositeOperation = 'source-in';
+    x.fillStyle = color;
+    x.fillRect(0, 0, c.width, c.height);
+    m.set(color, c);
+  }
+  return c;
+}
+// 화난 보스 머리 위의 💢
+let angerArt: HTMLCanvasElement | null = null;
+const angerMark = () =>
+  (angerArt ??= pixelArt(['...r.r...', '...r.r...', '.rrr.rrr.', '.........', '.rrr.rrr.', '...r.r...', '...r.r...'], { r: '#ff2a3d' }, 3));
+const bossColor = (e: Enemy) => (e.rage || e.enraged ? '#ff3a4a' : isVillain(e.tier) ? '#5ab0ff' : isSecret(e.tier) ? '#b06aff' : '#ff7a4a');
+const WANTED_DROP = 0.32; // 전단이 떨어져 꽂히는 때
+const WANTED_STAMP = 0.62; // 붉은 도장이 찍히는 때
 const SECRET_TIERS = [3, 4, 5, 6, 7];
 export const VILLAIN_TIERS = [8, 9, 10, 11, 12, 13];
 const isSecret = (tier: number) => tier >= 3 && tier <= 7;
@@ -827,6 +880,8 @@ export class Game {
   private bombs: Bomb[] = [];
   private pickups: Pickup[] = [];
   private texts: FloatText[] = [];
+  // 보스를 쓰러뜨린 자리의 도장 (실제 시간으로 흐른다)
+  private deathStamps: { x: number; y: number; text: string; round: boolean; color: string; rot: number; t: number; landed: boolean }[] = [];
   private particles: Particle[] = [];
   private decals: Decal[] = [];
   private fx: Fx[] = [];
@@ -907,7 +962,7 @@ export class Game {
   private event: { kind: EventKind; life: number; max: number; tick: number } | null = null;
   private eventIdx = 0;
   private nextOtEvent = 640;
-  private bossIntro: { tier: number; life: number; max: number; duo: boolean } | null = null;
+  private bossIntro: { tier: number; life: number; max: number; duo: boolean; again: boolean; landed: boolean; stamped: boolean } | null = null;
   private story: StoryState | null = null;
   private finale: Finale | null = null;
   private finaleDrop: { x: number; y: number } | null = null; // 마지막 빌런이 쓰러진 자리 (수험표가 날아오는 곳)
@@ -1472,9 +1527,37 @@ export class Game {
       if (this.bannerQueue.length) this.banner.life = Math.min(this.banner.life, 1.1);
       if (this.banner.life <= 0) this.banner = this.bannerQueue.shift() ?? null;
     }
+    for (const st of this.deathStamps) {
+      st.t += dt / (this.slowmo > 0 ? 0.3 : 1);
+      if (!st.landed && st.t >= DEATH_STAMP_LAND) {
+        st.landed = true;
+        this.shake = Math.max(this.shake, 9);
+        sfx.stamp();
+        // 인주가 튄다
+        for (let i = 0; i < 10; i++) {
+          const a = (i / 10) * Math.PI * 2 + Math.random() * 0.5;
+          const sp = 90 + Math.random() * 120;
+          this.particles.push({ x: st.x, y: st.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.6, life: 0.45, max: 0.45, color: st.color, size: 3 + Math.random() * 3, grav: 0, glow: false });
+        }
+      }
+    }
+    if (this.deathStamps.length) this.deathStamps = this.deathStamps.filter((st) => st.t < DEATH_STAMP_LIFE);
     if (this.bossIntro) {
-      this.bossIntro.life -= dt / (this.slowmo > 0 ? 0.3 : 1);
-      if (this.bossIntro.life <= 0) this.bossIntro = null;
+      const bi = this.bossIntro;
+      bi.life -= dt / (this.slowmo > 0 ? 0.3 : 1);
+      if (isVillain(bi.tier)) {
+        const age = bi.max - bi.life;
+        if (!bi.landed && age >= WANTED_DROP) {
+          bi.landed = true;
+          this.shake = Math.max(this.shake, 7);
+          sfx.poster();
+        }
+        if (!bi.stamped && age >= WANTED_STAMP) {
+          bi.stamped = true;
+          sfx.stamp();
+        }
+      }
+      if (bi.life <= 0) this.bossIntro = null;
     }
     this.enemies = this.enemies.filter((e) => !e.dead);
 
@@ -1553,8 +1636,10 @@ export class Game {
     return Math.min(1, (ev.max - ev.life) / 0.6, ev.life / 1.2);
   }
 
-  private startBossIntro(tier: number, duo = false) {
-    this.bossIntro = { tier, life: 2.6, max: 2.6, duo };
+  private startBossIntro(tier: number, duo = false, again = false) {
+    // 수능 빌런은 현상수배 전단이 떨어지고 도장이 찍히는 동안 조금 더 길게
+    const life = isVillain(tier) ? 3 : 2.6;
+    this.bossIntro = { tier, life, max: life, duo, again, landed: false, stamped: false };
     if (this.banner && this.banner.life > 0.3) this.banner.life = 0.3;
     this.slowmo = Math.max(this.slowmo, 0.7);
   }
@@ -2029,7 +2114,7 @@ export class Game {
       if (!st.villainBag.length) st.villainBag = [[8], [9], [10], [11, 12], [13]].sort(() => Math.random() - 0.5);
       const tiers = st.villainBag.pop()!;
       st.bosses = st.bosses.filter((e) => !e.dead).concat(this.spawnVillains(tiers, true));
-      this.startBossIntro(tiers[0], tiers.length > 1);
+      this.startBossIntro(tiers[0], tiers.length > 1, true);
       this.shake = 14;
       this.flash = 0.4;
       sfx.bell();
@@ -3406,6 +3491,22 @@ export class Game {
       if (finale) this.finaleDrop = { x: e.x, y: e.y };
       for (let i = 0; i < 12; i++) this.pickups.push(this.mkPickup(e.x + (Math.random() - 0.5) * 80, e.y + (Math.random() - 0.5) * 80, 'coin', 5));
       if (partner) this.duoRage(partner);
+      // 쓰러진 자리에 도장 쾅 (5교시 피날레는 해방 선언 도장이 따로 찍힌다)
+      if (!finale && !e.phantom) {
+        const look = DEFEAT_STAMP[e.tier] ?? DEFEAT_STAMP[0];
+        // 듀오는 둘 다 잡아야 포상금: 마지막 하나에는 '둘 다'
+        const both = (e.tier === 11 || e.tier === 12) && !!e.partner && !partner;
+        this.deathStamps.push({
+          x: e.x,
+          y: e.y - 6,
+          text: both ? '둘 다 적발!' : look.text,
+          round: !!look.round,
+          color: villain ? '#e8283a' : isSecret(e.tier) ? '#9a3ad8' : '#e8283a',
+          rot: -0.22 + Math.random() * 0.12,
+          t: 0,
+          landed: false,
+        });
+      }
       this.announce({
         text: `${BOSS_NAMES[e.tier]} 격파!`,
         sub: partner
@@ -4908,6 +5009,7 @@ export class Game {
     this.drawFinaleFuse();
     this.drawHazards();
     this.drawEnemyShots();
+    this.drawDeathStamps();
     this.drawTexts();
     ctx.restore();
     this.drawGradFreeze(sx, sy);
@@ -5201,11 +5303,17 @@ export class Game {
       const spr = this.spriteFor(e);
       if (!this.onScreen(e.x, e.y, spr.w)) continue;
       const frame = Math.floor(e.anim) % spr.frames.length;
-      const img = e.flash > 0 ? spr.white[frame] : spr.frames[frame];
+      // 보스는 쉴 새 없이 맞아도 얼굴이 보이게 하얗게 덮지 않고 살짝만 비춘다
+      const img = e.flash > 0 && e.kind !== 'reaper' ? spr.white[frame] : spr.frames[frame];
       const bob = spr.frames.length === 1 ? Math.abs(Math.sin(e.anim)) * 2 : 0;
       const sw = spr.w * 0.64;
       const sh = 8 + spr.w * 0.08;
       ctx.drawImage(shadow, e.x - sw / 2, e.y + spr.h / 2 - 3 - sh / 2, sw, sh);
+      // 보스: 적 무리 속에서도 보이게 발밑 고리와 색 테두리 (N수생의 망령은 사라질 때 같이 흐려진다)
+      const boss = e.kind === 'reaper' && !e.phantom;
+      const fade = e.kind === 'reaper' && e.tier === 7 ? 0.8 * (e.windup > 0 ? Math.max(0.1, e.windup / 0.45) : 1) : 1;
+      const bcol = boss ? bossColor(e) : '';
+      if (boss) this.drawBossRing(e, spr, bcol, fade);
       if (e.kind === 'ghost') ctx.globalAlpha = 0.78;
       let jx = 0;
       if (e.kind === 'reaper' && e.tier === 7) ctx.globalAlpha = 0.8 * (e.windup > 0 ? Math.max(0.1, e.windup / 0.45) : 1);
@@ -5215,7 +5323,20 @@ export class Game {
       if (e.face < 0) ctx.scale(-1, 1);
       if (e.elite) ctx.scale(1.3, 1.3);
       if (e.rage) ctx.scale(1.12, 1.12);
+      if (boss) {
+        const rim = tinted(spr.white[frame], bcol);
+        const ga = ctx.globalAlpha;
+        ctx.globalAlpha = ga * (0.6 + Math.sin(this.clock * 5 + e.id) * 0.25);
+        for (const [ox, oy] of [[-2, 0], [2, 0], [0, -2], [0, 2]]) ctx.drawImage(rim, -spr.w / 2 + ox, -spr.h / 2 + oy);
+        ctx.globalAlpha = ga;
+      }
       ctx.drawImage(img, -spr.w / 2, -spr.h / 2);
+      if (e.flash > 0 && e.kind === 'reaper') {
+        const ga = ctx.globalAlpha;
+        ctx.globalAlpha = ga * 0.45;
+        ctx.drawImage(spr.white[frame], -spr.w / 2, -spr.h / 2);
+        ctx.globalAlpha = ga;
+      }
       const frozen = e.frozen > this.time;
       if (frozen || e.slow > this.time) {
         // 수정테이프가 붙은 적 / 화이트로 덮여 굳은 적
@@ -5270,6 +5391,18 @@ export class Game {
           ctx.fillRect(nx - 6, ny - 6, 12, 3);
         }
       }
+      if (boss && (e.rage || e.enraged) && fade > 0.5) {
+        // 화가 난 보스: 머리 위에 💢 두 개가 번갈아 부푼다
+        const am = angerMark();
+        const vs = (e.elite ? 1.3 : 1) * (e.rage ? 1.12 : 1);
+        for (let i = 0; i < 2; i++) {
+          const ph = Math.sin(this.clock * 8 + i * Math.PI + e.id);
+          const pk = (i ? 0.7 : 0.9) * (1 + Math.max(0, ph) * 0.35);
+          const ax = e.x + (i ? -0.36 : 0.4) * spr.w * vs;
+          const ay = e.y - (i ? 0.26 : 0.38) * spr.h * vs;
+          ctx.drawImage(am, Math.round(ax - (am.width * pk) / 2), Math.round(ay - (am.height * pk) / 2), am.width * pk, am.height * pk);
+        }
+      }
       if (e.kind === 'golem') this.hpBar(e, spr.h / 2 + 6, '#ffb347');
       if (e.elite) {
         // 우등생 왕관
@@ -5284,6 +5417,84 @@ export class Game {
         ctx.fillRect(cx + 5, cy, 3, 4);
         this.hpBar(e, spr.h * 0.65 + 2, '#ffcf4a');
       }
+    }
+  }
+
+  // 보스 발밑: 천천히 도는 점선 고리 + 퍼져 나가는 고리
+  private drawBossRing(e: Enemy, spr: Sprite, col: string, a: number) {
+    const ctx = this.ctx;
+    const fx = e.x;
+    const fy = e.y + spr.h / 2 - 3;
+    const rx = spr.w * 0.6 * (e.rage ? 1.12 : 1);
+    const ry = rx * 0.34;
+    ctx.save();
+    ctx.globalAlpha = 0.18 * a;
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.ellipse(fx, fy, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 0.9 * a;
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([8, 5]);
+    ctx.lineDashOffset = -this.clock * 26;
+    ctx.beginPath();
+    ctx.ellipse(fx, fy, rx, ry, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    const k = (this.clock * (e.rage || e.enraged ? 1.5 : 0.9) + e.id * 0.37) % 1;
+    ctx.globalAlpha = (1 - k) * 0.7 * a;
+    ctx.beginPath();
+    ctx.ellipse(fx, fy, rx * (1 + k * 0.6), ry * (1 + k * 0.6), 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 보스를 쓰러뜨린 자리의 도장: 크게 → 쾅 (종이 바탕에 붉은 인주)
+  private drawDeathStamps() {
+    const ctx = this.ctx;
+    for (const st of this.deathStamps) {
+      const k = Math.min(1, st.t / DEATH_STAMP_LAND);
+      const sk = 1 + (1 - k) * (1 - k) * 2.4;
+      const fade = Math.max(0, Math.min(1, (DEATH_STAMP_LIFE - st.t) / 0.45));
+      const lines = st.text.split('\n');
+      ctx.save();
+      ctx.translate(Math.round(st.x), Math.round(st.y));
+      ctx.rotate(st.rot);
+      ctx.scale(sk, sk);
+      ctx.globalAlpha = fade * (0.3 + 0.65 * k);
+      ctx.font = `${st.round ? 20 : 22}px Galmuri, monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const tw = Math.max(...lines.map((l) => ctx.measureText(l).width));
+      const lh = 22;
+      ctx.fillStyle = 'rgba(255,246,228,0.92)';
+      ctx.strokeStyle = st.color;
+      if (st.round) {
+        const r = Math.max(36, tw / 2 + 16, (lines.length * lh) / 2 + 14);
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(0, 0, r - 4, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, r - 10, 0, Math.PI * 2);
+        ctx.stroke();
+      } else {
+        const w = tw + 34;
+        const h = lines.length * lh + 22;
+        ctx.fillRect(-w / 2, -h / 2, w, h);
+        ctx.lineWidth = 4;
+        ctx.strokeRect(-w / 2 + 3, -h / 2 + 3, w - 6, h - 6);
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(-w / 2 + 8, -h / 2 + 8, w - 16, h - 16);
+      }
+      ctx.fillStyle = st.color;
+      lines.forEach((l, i) => ctx.fillText(l, 0, (i - (lines.length - 1) / 2) * lh + 1));
+      ctx.restore();
     }
   }
 
@@ -7561,15 +7772,17 @@ export class Game {
           e.phantom
             ? 'rgba(255,210,90,0.55)'
             : e.rage
-              ? 'rgba(255,60,60,0.75)'
+              ? 'rgba(255,60,60,0.7)'
               : isVillain(e.tier)
-                ? 'rgba(80,170,255,0.6)'
+                ? 'rgba(80,170,255,0.55)'
                 : isSecret(e.tier)
-                  ? 'rgba(190,80,255,0.65)'
-                  : 'rgba(255,30,60,0.6)',
+                  ? 'rgba(190,80,255,0.6)'
+                  : 'rgba(255,30,60,0.55)',
         );
         const s = 200 + Math.sin(this.clock * 5) * 20;
-        ctx.drawImage(g, e.x - s / 2, e.y - s / 2, s, s);
+        // 피날레의 빌런 총집합은 통째로 빛나고, 싸우는 보스는 얼굴이 하얗게 날아가지 않게 발밑에 빛 웅덩이를 깐다
+        if (e.phantom) ctx.drawImage(g, e.x - s / 2, e.y - s / 2, s, s);
+        else ctx.drawImage(g, e.x - s * 0.55, e.y + e.r * 0.7 - s * 0.3, s * 1.1, s * 0.6);
       }
     }
     for (const f of this.fx) {
@@ -7915,6 +8128,10 @@ export class Game {
     ctx.fillStyle = '#0c0910';
     ctx.fillRect(0, 0, this.w, bar);
     ctx.fillRect(0, this.h - bar, this.w, bar);
+    if (villain) {
+      this.drawWantedPoster(bi, age, bar);
+      return;
+    }
     // 이름표 (화면 아래쪽, 플레이어를 가리지 않게)
     const bandH = 104 * u;
     const y0 = this.h - bar - bandH - 18 * u;
@@ -7959,6 +8176,186 @@ export class Game {
     this.fitFont(sub, Math.round(13 * u), 9, maxW);
     ctx.fillStyle = '#e8dce0';
     ctx.fillText(sub, tx, y0 + 82 * u);
+    ctx.restore();
+  }
+
+  // 수능 빌런 등장: 현상수배 전단이 떨어져 꽂히고, 붉은 도장이 쾅 (포상금 = 그 빌런의 전리품)
+  private drawWantedPoster(bi: NonNullable<Game['bossIntro']>, age: number, bar: number) {
+    const ctx = this.ctx;
+    const PW = 236;
+    const PH = 318;
+    const s = Math.max(0.6, Math.min(1.15, this.h / 760, this.w / 420));
+    const wide = this.w >= this.h * 1.1;
+    const cx = wide ? Math.min(this.w * 0.79, this.w - (PW * s) / 2 - 16) : this.w / 2;
+    const cy = wide ? this.h * 0.54 : this.h - bar - (PH * s) / 2 - 16 * s;
+    // 떨어질 때는 살짝 넘치게(ease-out-back), 나갈 때는 옆으로 빠진다
+    const dropK = Math.min(1, age / WANTED_DROP);
+    const back = 1 + 2.2 * Math.pow(dropK - 1, 3) + 1.2 * Math.pow(dropK - 1, 2);
+    const outK = Math.max(0, 1 - bi.life / 0.35);
+    const oy = (1 - back) * -(cy + (PH * s) / 2 + 20);
+    const ox = outK * outK * (PW * s + this.w * 0.5);
+    const rot = -0.06 - (1 - back) * 0.22 + outK * 0.25;
+    ctx.save();
+    ctx.globalAlpha = 1 - outK;
+    ctx.translate(cx + ox, cy + oy);
+    ctx.rotate(rot);
+    ctx.scale(s, s);
+    const x0 = -PW / 2;
+    const y0 = -PH / 2;
+    // 그림자 · 누런 종이(오른쪽 아래 귀퉁이가 접혀 있다) · 테두리
+    const dog = 18;
+    const paper = (dx: number, dy: number) => {
+      ctx.beginPath();
+      ctx.moveTo(x0 + dx, y0 + dy);
+      ctx.lineTo(x0 + PW + dx, y0 + dy);
+      ctx.lineTo(x0 + PW + dx, y0 + PH - dog + dy);
+      ctx.lineTo(x0 + PW - dog + dx, y0 + PH + dy);
+      ctx.lineTo(x0 + dx, y0 + PH + dy);
+      ctx.closePath();
+    };
+    paper(8, 10);
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.fill();
+    paper(0, 0);
+    ctx.fillStyle = '#efe2bd';
+    ctx.fill();
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = 'rgba(150,110,50,0.18)';
+    ctx.fillRect(x0, y0, PW, 10);
+    ctx.fillRect(x0, y0 + PH - 10, PW, 10);
+    ctx.fillRect(x0, y0, 8, PH);
+    ctx.fillRect(x0 + PW - 8, y0, 8, PH);
+    // 오래 붙어 있던 얼룩
+    ctx.fillStyle = 'rgba(150,110,50,0.09)';
+    for (const [sx, sy, sr] of [[44, PH - 70, 16], [PW - 46, 58, 11], [PW - 70, PH - 112, 8]]) {
+      ctx.beginPath();
+      ctx.arc(x0 + sx, y0 + sy, sr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.strokeStyle = '#8a6a3a';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(x0 + 9, y0 + 9, PW - 18, PH - 18);
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x0 + 14, y0 + 14, PW - 28, PH - 28);
+    ctx.restore();
+    // 압정
+    ctx.fillStyle = '#7a1018';
+    ctx.beginPath();
+    ctx.arc(0, y0 + 6, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#e8383f';
+    ctx.beginPath();
+    ctx.arc(-1, y0 + 5, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffb0b0';
+    ctx.fillRect(-4, y0 + 2, 3, 3);
+    // 제목
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '30px Galmuri, monospace';
+    ctx.fillStyle = '#7a1a12';
+    ctx.fillText(bi.again ? '재 수 배' : '현 상 수 배', 0, y0 + 40);
+    ctx.font = '10px Galmuri, monospace';
+    ctx.fillStyle = '#8a6a3a';
+    ctx.fillText(bi.again ? 'WANTED AGAIN · 시험이 끝나도 돌아왔다' : 'WANTED · 시험장 민폐', 0, y0 + 64);
+    // 얼굴: 빌런 그림 (듀오는 나란히)
+    const fx = x0 + 28;
+    const fy = y0 + 76;
+    const fw = PW - 56;
+    const fh = 116;
+    ctx.fillStyle = '#3a2a1a';
+    ctx.fillRect(fx - 3, fy - 3, fw + 6, fh + 6);
+    const bg = ctx.createLinearGradient(0, fy, 0, fy + fh);
+    bg.addColorStop(0, '#f6eed6');
+    bg.addColorStop(1, '#cdbd94');
+    ctx.fillStyle = bg;
+    ctx.fillRect(fx, fy, fw, fh);
+    const sprs = bi.duo ? [bossSprite(bi.tier + 1), bossSprite(bi.tier)] : [bossSprite(bi.tier)];
+    const gap = 8;
+    const totW = sprs.reduce((a, sp) => a + sp.w, 0) + gap * (sprs.length - 1);
+    const k = Math.min((fw - 16) / totW, (fh - 10) / Math.max(...sprs.map((sp) => sp.h)));
+    let sx = -(totW * k) / 2;
+    const frame = Math.floor(this.clock * 3);
+    for (const sp of sprs) {
+      ctx.drawImage(sp.frames[frame % sp.frames.length], Math.round(sx), Math.round(fy + fh - 4 - sp.h * k), sp.w * k, sp.h * k);
+      sx += (sp.w + gap) * k;
+    }
+    // 이름 · 죄목
+    const info = WANTED[bi.tier] ?? WANTED[13];
+    const name = bi.duo ? `${BOSS_NAMES[bi.tier + 1]} · ${BOSS_NAMES[bi.tier]}` : BOSS_NAMES[bi.tier];
+    this.fitFont(name, 19, 11, PW - 30);
+    ctx.fillStyle = '#1f1d2b';
+    ctx.fillText(name, 0, y0 + 212);
+    const crime = `죄목 · ${info.crime}`;
+    this.fitFont(crime, 11, 8, PW - 34);
+    ctx.fillStyle = '#5a4a3a';
+    ctx.fillText(crime, 0, y0 + 234);
+    // 포상금 = 전리품
+    const loot = trophyForBoss(bi.tier);
+    const bx = x0 + 20;
+    const by = y0 + 248;
+    const bw = PW - 40;
+    const bh = 44;
+    ctx.fillStyle = '#fff7de';
+    ctx.fillRect(bx, by, bw, bh);
+    ctx.strokeStyle = '#c8202e';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(bx + 1, by + 1, bw - 2, bh - 2);
+    ctx.textAlign = 'left';
+    ctx.font = '11px Galmuri, monospace';
+    ctx.fillStyle = '#c8202e';
+    ctx.fillText('포상금', bx + 10, by + bh / 2);
+    if (loot) {
+      const ic = iconCanvas(`trophy-${loot}`);
+      const isz = 26;
+      if (ic) ctx.drawImage(ic, Math.round(bx + 58), Math.round(by + (bh - isz) / 2), isz, isz);
+      const val = bi.duo ? `${TROPHIES[loot].name} (1억 × 2)` : TROPHIES[loot].name;
+      this.fitFont(val, 16, 9, bw - 100);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#1f1d2b';
+      ctx.fillText(val, bx + 92, by + bh / 2 + 1);
+    }
+    ctx.textAlign = 'center';
+    ctx.font = '9px Galmuri, monospace';
+    ctx.fillStyle = '#8a6a3a';
+    ctx.fillText('발견 즉시 격파 바람 · 제14시험장', 0, y0 + PH - 20);
+    // 접힌 자국 · 접힌 귀퉁이
+    ctx.fillStyle = 'rgba(90,60,20,0.12)';
+    ctx.fillRect(x0, y0 + PH * 0.5, PW, 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+    ctx.fillRect(x0, y0 + PH * 0.5 + 2, PW, 1);
+    ctx.fillStyle = '#d6c393';
+    ctx.beginPath();
+    ctx.moveTo(x0 + PW, y0 + PH - dog);
+    ctx.lineTo(x0 + PW - dog, y0 + PH);
+    ctx.lineTo(x0 + PW - dog, y0 + PH - dog);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(90,60,20,0.45)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    // 붉은 도장: 쾅 (크게 → 제자리)
+    if (age >= WANTED_STAMP) {
+      const st = Math.min(1, (age - WANTED_STAMP) / 0.12);
+      const sk = 1 + (1 - st) * 1.4;
+      ctx.save();
+      ctx.translate(x0 + PW - 58, y0 + 160);
+      ctx.rotate(-0.32);
+      ctx.scale(sk, sk);
+      ctx.globalAlpha *= 0.4 + st * 0.5;
+      this.fitFont(info.stamp, 21, 11, 108);
+      const tw = Math.max(72, ctx.measureText(info.stamp).width + 24);
+      ctx.strokeStyle = '#d8202e';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(-tw / 2, -20, tw, 40);
+      ctx.lineWidth = 1;
+      ctx.strokeRect(-tw / 2 + 4, -16, tw - 8, 32);
+      ctx.fillStyle = '#d8202e';
+      ctx.textAlign = 'center';
+      ctx.fillText(info.stamp, 0, 1);
+      ctx.restore();
+    }
     ctx.restore();
   }
 

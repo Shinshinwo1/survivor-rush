@@ -213,6 +213,11 @@ export const sfx = {
     for (let i = 0; i < 10; i++) tone(`alr${i}`, 0, i % 2 ? 780 : 1050, 0.12, 'square', 0.03, undefined, i * 0.13);
     for (let i = 0; i < 3; i++) tone(`alv${i}`, 0, 150, 0.3, 'sawtooth', 0.035, 130, i * 0.42);
   },
+  // 현상수배 전단이 벽에 철썩 꽂힌다
+  poster: () => {
+    noise('pst', 0.2, 0.14, 0.18, 1600);
+    tone('pst2', 0.2, 150, 0.2, 'sine', 0.14, 60);
+  },
   // 단추 스티커: 탁 탁 탁
   sticker: () => {
     for (let i = 0; i < 3; i++) {
