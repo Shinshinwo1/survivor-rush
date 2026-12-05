@@ -1285,7 +1285,7 @@ export class Game {
     );
   }
   private get goldMult() {
-    const cash = this.tl('money5');
+    const cash = this.tl('money1');
     const ticket = this.tl('ticket');
     return (1 + 0.15 * this.meta('gold')) * (this.relics.has('sage') ? 1.25 : 1) * (cash ? 1 + cashStats(cash).gold : 1) * (ticket ? 1 + ticketStats(ticket).gold : 1);
   }
@@ -2298,7 +2298,7 @@ export class Game {
     sfx.boss();
   }
 
-  // ---------- 수능 빌런 전리품: 아날로그 시계 · 보리차 보온병 · 5억원 · 10억원 · 수험표 ----------
+  // ---------- 수능 빌런 전리품: 아날로그 시계 · 보리차 보온병 · 1억원 · 2억원 · 수험표 ----------
   // 아날로그 시계: 째깍! 초침이 12시 방향부터 시계 방향으로 한 바퀴 돈다
   private startWatch(lv: number) {
     const st = watchStats(lv);
@@ -2364,7 +2364,7 @@ export class Game {
     return this.trophyCombos.has('tycoon') ? TYCOON_SKILL : 1;
   }
 
-  // 5억원: 가까운 적에게 오만원권 다발을 던진다 (꿰뚫는다)
+  // 1억원: 가까운 적에게 오만원권 다발을 던진다 (꿰뚫는다)
   private throwCash(lv: number) {
     const p = this.player;
     const st = cashStats(lv);
@@ -2379,7 +2379,7 @@ export class Game {
     sfx.coin();
   }
 
-  // 10억원: 화면 안의 적에게 돈벼락 (보스 · 우등생부터)
+  // 2억원: 화면 안의 적에게 돈벼락 (보스 · 우등생부터)
   private moneyBolt(lv: number) {
     const st = boltStats(lv);
     const p = this.player;
@@ -3397,7 +3397,7 @@ export class Game {
       // 스토리 5교시의 종합 선물 세트는 피날레로 이어진다 (보상은 피날레에서)
       const finale = !!this.story && this.story.phase === 'boss' && e.tier === 13;
       // 전리품: 시크릿 보스는 자기 것, 수능 빌런은 교시마다 하나
-      // (다리떨기 아날로그 시계 · 기침 보리차 보온병 · AI 안경 5억원 · 세무냥이와 리트라이 고양이 듀오 10억원 · 종합 선물 세트 수험표)
+      // (다리떨기 아날로그 시계 · 기침 보리차 보온병 · AI 안경 1억원 · 세무냥이와 리트라이 고양이 듀오 2억원(신고 포상금 1억 × 2명) · 종합 선물 세트 수험표)
       const loot = villain && e.tier === 12 ? 11 : e.tier;
       const trophy = !partner ? trophyForBoss(loot) : undefined;
       if (!partner && !finale) this.pickups.push(this.mkPickup(e.x, e.y, 'chest', 3));
@@ -4027,10 +4027,10 @@ export class Game {
     const tea = this.tl('tea');
     if (tea && this.tickTrophy('tea', dt, teaStats(tea).cd)) this.sipTea(tea);
     if (this.teaT > 0) this.teaT = Math.max(0, this.teaT - dt);
-    const cash = this.tl('money5');
-    if (cash && this.tickTrophy('money5', dt, cashStats(cash).cd)) this.throwCash(cash);
-    const bolt = this.tl('money10');
-    if (bolt && this.tickTrophy('money10', dt, boltStats(bolt).cd)) this.moneyBolt(bolt);
+    const cash = this.tl('money1');
+    if (cash && this.tickTrophy('money1', dt, cashStats(cash).cd)) this.throwCash(cash);
+    const bolt = this.tl('money2');
+    if (bolt && this.tickTrophy('money2', dt, boltStats(bolt).cd)) this.moneyBolt(bolt);
     if (this.trophyCombos.has('graduate')) this.updateGraduation(dt);
   }
 
@@ -4246,7 +4246,7 @@ export class Game {
     rewards.unshift({
       icon: `trophy-${id}`,
       name: `${def.name}${eff > 1 ? ` LV ${eff}` : ''}${eff > lv ? ' (졸업 +1)' : ''}`,
-      desc: `[${def.kind}] ${describeTrophy(id, eff)}${hints.length ? ` · 조합 힌트: ${hints.map((c) => `「${c.name}」`).join(' ')}` : ''}`,
+      desc: `[${def.kind}] ${describeTrophy(id, eff)}${def.lore ? ` · ${def.lore}` : ''}${hints.length ? ` · 조합 힌트: ${hints.map((c) => `「${c.name}」`).join(' ')}` : ''}`,
       color: def.color,
       evo: true,
     });
@@ -5626,7 +5626,7 @@ export class Game {
         continue;
       }
       if (pr.kind === 'cash') {
-        // 5억원: 빙글빙글 도는 오만원권 다발
+        // 1억원: 빙글빙글 도는 오만원권 다발
         const k = pr.r / 11;
         ctx.save();
         ctx.translate(pr.x, pr.y);

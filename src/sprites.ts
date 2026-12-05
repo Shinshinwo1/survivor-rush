@@ -1079,13 +1079,13 @@ const ICONS: Record<string, { rows: string[]; pal: Palette }> = {
     pal: { o: '#1a1424', K: '#40405e', h: '#8a8ab0', B: '#2a2a3c', Y: '#ffd23f' },
   },
   // ---- 수능 빌런 전리품 · 스토리 모드 ----
-  // 5억원: 오만원권 다발
-  'trophy-money5': {
+  // 1억원: 오만원권 다발
+  'trophy-money1': {
     rows: ['.OOOOOOOOO.', 'OYYYYYYYYYO', 'OYyYWWWYyYO', 'OYYYWkWYYYO', 'OYyYWWWYyYO', 'OYYYYYYYYYO', '.ooooooooo.', '.OOOOOOOOO.'],
     pal: { O: '#e8a020', o: '#b8700a', Y: '#ffd86a', y: '#e8b040', W: '#fffaf0', k: '#c83a3a' },
   },
-  // 10억원: 금괴 더미
-  'trophy-money10': {
+  // 2억원: 금괴 더미
+  'trophy-money2': {
     rows: ['....WWWYY....', '...YYYYYYYy..', '...yyyyyyyy..', '.WWWYYoWWWYY.', 'YYYYYYoYYYYYy', 'yyyyyyoyyyyyy'],
     pal: { Y: '#ffd23f', W: '#fff8c0', y: '#d89a1a', o: '#9a6a10' },
   },

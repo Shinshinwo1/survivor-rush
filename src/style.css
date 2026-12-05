@@ -1678,6 +1678,20 @@ h1 span::after {
   filter: none;
 }
 
+/* 듀오는 얼굴 둘을 겹쳐 한 칸에 */
+.dex-pair {
+  flex: none;
+  display: flex;
+}
+
+.dex-pair .dex-boss + .dex-boss {
+  margin-left: -16px;
+}
+
+.dex small.dex-lore {
+  color: var(--muted);
+}
+
 .dex span {
   display: grid;
   gap: 3px;

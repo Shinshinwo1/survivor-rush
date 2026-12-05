@@ -1525,7 +1525,7 @@ class Intro {
       const p = spots.hero;
       this.glow(p.x, p.y, p.r * 1.2, `rgba(255,220,120,${0.25 + Math.sin(t * 6) * 0.08})`);
     }
-    // 신고 포상금 1억: 눈앞에 동전이 아른거린다
+    // 신고 포상금 1억: 눈앞에 동전이 아른거린다 (커닝하는 빌런만: AI 안경 1억 + 냥이 둘 2억)
     if (b === BEAT.bounty) {
       const p = spots.hero;
       for (let i = 0; i < 7; i++) {
@@ -1539,7 +1539,7 @@ class Intro {
       }
       this.c.globalAlpha = 1;
       const rise = Math.min(bt, 0.3) * 40;
-      this.textShadow('포상금 1억 × 6 = ?!', p.x, p.y - 112 - rise, 18, '#ffe46a', 'center');
+      this.textShadow('커닝 3명 × 1억 = 3억?!', p.x, p.y - 112 - rise, 18, '#ffe46a', 'center');
     }
     // 찰칵! 카메라 플래시는 조명 위로 번쩍
     if (who === 12 && bt > 1.0 && bt < 1.6) this.rect(0, 0, W, H, `rgba(255,252,235,${0.9 * (1 - (bt - 1.0) / 0.6)})`);

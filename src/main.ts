@@ -699,30 +699,35 @@ function secretBook() {
 }
 
 // 스토리 모드에서 만난 수능 빌런과 빌런 전리품
-const VILLAIN_NOTES: Record<number, string> = {
-  8: '1교시 · 다리를 떨어 책상 진동 고리와 책상 지진을 일으킨다',
-  9: '2교시 · 침방울을 뿌리고, 한동안 남는 기침 구름을 피운다',
-  10: '3교시 · 스캔 레이저와 갈 곳을 미리 읽는 예측 사격',
-  11: '4교시 · 작년 커닝 페이퍼를 연사하고 옆자리를 훔쳐본다, 쓰러져도 한 번 재시험을 본다',
-  12: '4교시 · 초소형 카메라로 찰칵 찍어 AI에게 답을 받는 고양이, 짝꿍이 쓰러지면 강해진다',
-  13: '5교시 · 다른 빌런의 기술을 돌아가며 전부 쓴다',
-};
-// 빌런마다 전리품 하나 (듀오 리트라이 고양이 · 세무냥이는 10억원을 함께 준다)
+// 4교시 듀오(세무냥이 · 리트라이 고양이)는 한 칸에: 둘을 다 잡아야 2억원 (신고 포상금 1억 × 2명)
+const VILLAIN_CARDS: { tiers: number[]; note: string }[] = [
+  { tiers: [8], note: '1교시 · 다리를 떨어 책상 진동 고리와 책상 지진을 일으킨다' },
+  { tiers: [9], note: '2교시 · 침방울을 뿌리고, 한동안 남는 기침 구름을 피운다' },
+  { tiers: [10], note: '3교시 · 스캔 레이저와 갈 곳을 미리 읽는 예측 사격' },
+  { tiers: [12, 11], note: '4교시 듀오 · 세무냥이는 찰칵 찍어 AI에게 답을 받고, 리트라이 고양이는 커닝 페이퍼를 연사하며 쓰러져도 한 번 재시험을 본다. 한 명이 쓰러지면 남은 쪽이 강해진다' },
+  { tiers: [13], note: '5교시 · 다른 빌런의 기술을 돌아가며 전부 쓴다' },
+];
+// 빌런마다 전리품 하나 (듀오는 둘이 함께 2억원)
 const villainLoot = (tier: number): TrophyId | null => trophyForBoss(tier === 12 ? 11 : tier) ?? null;
 const unknownRecipe = (n: number, color: string, hint: string) =>
   `<div class="recipe unknown-recipe" style="--c:${color}"><div class="recipe-in">${Array.from({ length: n }, () => '<span class="recipe-item"><span class="unknown">?</span><small>???</small></span>').join('<b>+</b>')}<b>→</b></div><div class="recipe-out"><span class="unknown">?</span><span><strong>???</strong><small>${hint}</small></span></div></div>`;
 function villainBook() {
   const seen = save.discovered.villains;
-  const list = VILLAIN_TIERS.map((tier) => {
-    if (!seen.includes(String(tier))) {
-      return `<div class="dex"><img class="dex-boss" src="${bossPortrait(tier)}" alt="" /><span><strong>???</strong><small>스토리 모드에서 만날 수 있다</small></span></div>`;
+  const met = (card: (typeof VILLAIN_CARDS)[number]) => card.tiers.some((t) => seen.includes(String(t)));
+  const list = VILLAIN_CARDS.map((card) => {
+    const faces = card.tiers.map((t) => `<img class="dex-boss" src="${bossPortrait(t)}" alt="" />`).join('');
+    const pic = card.tiers.length > 1 ? `<div class="dex-pair">${faces}</div>` : faces;
+    if (!met(card)) {
+      return `<div class="dex">${pic}<span><strong>???</strong><small>스토리 모드에서 만날 수 있다</small></span></div>`;
     }
-    const loot = villainLoot(tier);
+    const loot = villainLoot(card.tiers[0]);
     const t = loot ? TROPHIES[loot] : null;
     return `<div class="dex known" style="--c:${t ? t.color : '#5ab0ff'}">
-        <img class="dex-boss" src="${bossPortrait(tier)}" alt="" />
-        <span><strong>${BOSS_NAMES[tier]}</strong><small>${VILLAIN_NOTES[tier]}</small>${
-          loot && t ? `<small>전리품 · ${ico(`trophy-${loot}`)} ${t.name} [${t.kind}]</small><small>${describeTrophy(loot, 1)}</small>` : ''
+        ${pic}
+        <span><strong>${card.tiers.map((x) => BOSS_NAMES[x]).join(' · ')}</strong><small>${card.note}</small>${
+          loot && t
+            ? `<small>전리품 · ${ico(`trophy-${loot}`)} ${t.name} [${t.kind}]</small>${t.lore ? `<small class="dex-lore">${t.lore}</small>` : ''}<small>${describeTrophy(loot, 1)}</small>`
+            : ''
         }</span>
       </div>`;
   }).join('');
@@ -753,7 +758,7 @@ function villainBook() {
           : '<span class="recipe-item"><span class="unknown">?</span><small>???</small></span>',
       ).join('<b>+</b>')}<b>→</b></div><div class="recipe-out"><span class="unknown">?</span><span><strong>???</strong><small>수능을 완주하면 기록됩니다</small></span></div></div>`;
   return `
-    <h3>수능 빌런 <em>스토리 모드에서 만난 빌런 · ${seen.length}/${VILLAIN_TIERS.length}</em></h3>
+    <h3>수능 빌런 <em>스토리 모드에서 만난 빌런 · ${VILLAIN_CARDS.filter(met).length}/${VILLAIN_CARDS.length}</em></h3>
     <div class="dex-grid">${list}</div>
     <h3>빌런 전리품 조합 <em>빌런마다 하나씩 · 모으면 합체</em></h3>${recipe}${liberation}`;
 }
