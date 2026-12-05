@@ -37,7 +37,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
       '피해량 +5, 재사용 대기시간 감소',
       '관통 +1, 샤프심 굵기 증가',
     ],
-    evo: { passive: 'haste', name: '황금 샤프', desc: '샤프심이 적에게 맞으면 가장 가까운 다음 적에게 튕겨 최대 5번까지 연쇄합니다.' },
+    evo: { passive: 'haste', name: '황금 샤프', desc: '샤프심이 1개 늘고, 적에게 맞으면 가장 가까운 다음 적에게 튕겨 최대 4번까지 연쇄합니다.' },
   },
   aura: {
     name: '헤드폰',
@@ -249,7 +249,7 @@ export const SYNERGIES: SynergyDef[] = [
   { id: 'crusade', parts: ['axe', 'cross'], name: '사전 비행기', lore: '사전을 찢어 접은 묵직한 종이비행기', desc: '사전·종이비행기 피해량 +40%, 크기 +25%' },
   { id: 'storm', parts: ['wand', 'lightning'], name: '번개 필기', lore: '벼락치기 중인 샤프에 전기가 흐른다', desc: '샤프심이 적중한 적에게 벼락이 떨어집니다.' },
   { id: 'superconduct', parts: ['frost', 'lightning'], name: '정전기', lore: '수정테이프를 당기면 찌릿한 정전기가 인다', desc: '벼락이 적을 굳히고, 둔화된 적에게 피해 +50%' },
-  { id: 'prism', parts: ['beam', 'wand'], name: '광속 필기', lore: '샤프심 끝에서 레이저가 갈라진다', desc: '레이저 +2, 샤프심 +2' },
+  { id: 'prism', parts: ['beam', 'wand'], name: '광속 필기', lore: '샤프심 끝에서 레이저가 갈라진다', desc: '레이저 +2, 샤프심 피해 +25%' },
   { id: 'napalm', parts: ['bomb', 'fire'], name: '형광 분필', lore: '분필 가루에 형광 잉크가 섞인다', desc: '폭발한 자리에 형광 자국이 남습니다.' },
   { id: 'ghostfire', parts: ['spirit', 'fire'], name: '형광 포스트잇', lore: '포스트잇마다 형광펜으로 별표를 친다', desc: '포스트잇 피해량 +40%, 맞힌 자리에 형광 자국이 남습니다.' },
   { id: 'bladestorm', parts: ['orbit', 'whip'], name: '제도 세트', lore: '자와 연필을 함께 쥐면 선이 반듯해진다', desc: '연필 +4, 자 피해량 +30%' },

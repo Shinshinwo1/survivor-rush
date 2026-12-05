@@ -3697,10 +3697,11 @@ export class Game {
       const evo = this.evolved.has('wand');
       const cd = evo ? 0.45 : Math.max(0.35, 1.0 - 0.06 * (wand - 1));
       if (this.tickTimer('wand', dt, cd)) {
-        const count = (evo ? 3 : 1 + (wand >= 3 ? 1 : 0) + (wand >= 6 ? 1 : 0)) + this.amount + (this.synergies.has('prism') ? 2 : 0);
-        const dmg = 12 + 5 * (Math.min(wand, 2) - 1) + (wand >= 4 ? 5 : 0) + (wand >= 7 ? 5 : 0) + (evo ? 12 : 0);
-        // 황금 샤프(각성): 관통 대신 다음 적에게 튕긴다 (pierce = 튕길 수 있는 횟수)
-        const pierce = evo ? 5 : 1 + (wand >= 5 ? 1 : 0) + (wand >= 8 ? 1 : 0);
+        const count = (evo ? 4 : 1 + (wand >= 3 ? 1 : 0) + (wand >= 6 ? 1 : 0)) + this.amount;
+        const dmg = (12 + 5 * (Math.min(wand, 2) - 1) + (wand >= 4 ? 5 : 0) + (wand >= 7 ? 5 : 0) + (evo ? 12 : 0)) * (this.synergies.has('prism') ? 1.25 : 1);
+        // 황금 샤프(각성): 샤프심 4개, 관통 대신 다음 적에게 튕긴다 (pierce = 맞힐 수 있는 적 수)
+        // 발사체가 늘 때마다 튕김이 통째로 곱해지므로 튕김 수는 낮게 두고, 광속 필기는 샤프심 수 대신 피해를 올린다
+        const pierce = evo ? 4 : 1 + (wand >= 5 ? 1 : 0) + (wand >= 8 ? 1 : 0);
         const targets = this.nearestEnemies(count, 650);
         const aim = targets[0] ? Math.atan2(targets[0].y - (p.y - 8), targets[0].x - p.x) : Math.atan2(p.dirY, p.dirX);
         this.tools.pen = { t: 0.28, ang: aim };
@@ -4765,7 +4766,7 @@ export class Game {
             this.zones.push({ x: e.x, y: e.y, r: 26 * this.areaMult, dps: 14, life: dur, maxLife: dur, tick: 0, evo: false });
           }
         }
-        if (storm && pr.src === 'wand' && Math.random() < 0.25) this.strike(e.x, e.y, 40 * this.areaMult, 30, 'wand');
+        if (storm && pr.src === 'wand' && Math.random() < 0.2) this.strike(e.x, e.y, 40 * this.areaMult, 30, 'wand');
         if (pr.kind === 'orb' && pr.evo && pr.pierce > 0) this.ricochet(pr, e);
       });
     }
