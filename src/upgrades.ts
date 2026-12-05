@@ -655,7 +655,7 @@ export function rollChoices(
 }
 
 // ---------- 시크릿 보스 전리품: 그 판 동안만 유지되는 스킬·패시브 ----------
-// money5 · money10: 스토리 모드의 수능 빌런(AI 안경 빌런 · 세무냥이와 생성형 AI 듀오)이 떨어뜨린다
+// money5 · money10: 스토리 모드의 수능 빌런(AI 안경 빌런 · 세무냥이와 재수냥이 듀오)이 떨어뜨린다
 export type TrophyId = 'mic' | 'whistle' | 'remote' | 'omr' | 'grit' | 'money5' | 'money10';
 export const TROPHY_MAX = 3;
 

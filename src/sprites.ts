@@ -539,51 +539,51 @@ function buildAll() {
       { H: '#1e1a2a', h: '#4a4060', S: '#f2c79b', G: '#2a2a38', c: '#3ad8ff', C: '#d8faff', E: '#ff2a3d', w: '#f4f4f8', W: '#ffffff', r: '#1e2a50', R: '#2e4a8a', B: '#3ad8ff', b: '#2a2a3a', k: '#1a1424' },
       5,
     ),
-    // 생성형 AI 빌런: 모니터 얼굴에 안테나, 다리 대신 공중에 뜬 빛 (2프레임: 눈 깜빡 · 안테나 점멸)
-    aibot: sprite(
+    // 재수냥이: 필승 머리띠를 맨 회색 고양이, 다크서클에 곁눈질, 손에는 작년 커닝 페이퍼 (2프레임: 눈알 굴리기)
+    jaesucat: sprite(
       [
         [
-          '.......YY.......',
-          '........g.......',
-          '..MMMMMMMMMMMM..',
-          '.MMDDDDDDDDDDMM.',
-          '.MDDccDDDDccDDM.',
-          '.MDDcCDDDDcCDDM.',
-          '.MDDDDDDDDDDDDM.',
-          '.MDDDcDDDDcDDDM.',
-          '.MDDDDccccDDDDM.',
-          '.MMDDDDDDDDDDMM.',
-          '..MMMMMMMMMMEM..',
-          '......gggg......',
-          '...BBBBBBBBBB...',
-          '..BBBbbLLbbBBB..',
-          '.gBBbbLCCLbbBBg.',
-          '.gBBBbbLLbbBBBg.',
-          '.gg.BBBBBBBB.gg.',
-          '....hhhhhhhh....',
+          '..GG........GG..',
+          '..GpG......GpG..',
+          '..GppGGGGGGppG..',
+          '..RRRRwRRwRRRRR.',
+          '..GGGgGGGGgGGGRR',
+          '..GGkkGGGGkkGG..',
+          '..GGYkGGGGYkGG..',
+          'wwGGddGnnGddGGww',
+          '..GGGWWkkWWGGG..',
+          '...GGWWWWWWGG...',
+          '....HHHwwHHH....',
+          'g..HHHHwwHHHHCCC',
+          'G..HHHHwwHHHHCcC',
+          'G..HHHhhhhHHWCcC',
+          'GGWHHHhhhhHHWCCC',
+          '.GGHHHHHHHHHH...',
+          '...bbbb..bbbb...',
+          '..kkkk....kkkk..',
         ],
         [
-          '.......WW.......',
-          '........g.......',
-          '..MMMMMMMMMMMM..',
-          '.MMDDDDDDDDDDMM.',
-          '.MDDDDDDDDDDDDM.',
-          '.MDDccDDDDccDDM.',
-          '.MDDDDDDDDDDDDM.',
-          '.MDDDcDDDDcDDDM.',
-          '.MDDDDccccDDDDM.',
-          '.MMDDDDDDDDDDMM.',
-          '..MMMMMMMMMMMM..',
-          '......gggg......',
-          '...BBBBBBBBBB...',
-          '..BBBbbLLbbBBB..',
-          '.gBBbbLLLLbbBBg.',
-          '.gBBBbbLLbbBBBg.',
-          '.gg.BBBBBBBB.gg.',
-          '...hhhhhhhhhh...',
+          '..GG........GG..',
+          '..GpG......GpG..',
+          '..GppGGGGGGppG..',
+          '..RRRRwRRwRRRRRR',
+          '..GGGgGGGGgGGG.R',
+          '..GGkkGGGGkkGG..',
+          '..GGkYGGGGkYGG..',
+          'wwGGddGnnGddGGww',
+          '..GGGWWkkWWGGG..',
+          '...GGWWWWWWGG...',
+          '....HHHwwHHH....',
+          '...HHHHwwHHHHCCC',
+          'g..HHHHwwHHHHCcC',
+          'G..HHHhhhhHHWCcC',
+          'GGWHHHhhhhHHWCCC',
+          '.GGHHHHHHHHHH...',
+          '...bbbb..bbbb...',
+          '..kkkk....kkkk..',
         ],
       ],
-      { Y: '#ffd23f', W: '#ffffff', g: '#8a90a8', M: '#d8dce8', D: '#1a2440', c: '#3ad8ff', C: '#d8faff', E: '#ff2a3d', B: '#5a6a88', b: '#3a4660', L: '#3ad8ff', h: '#7ae8ff' },
+      { G: '#a4a4b4', g: '#62627a', p: '#ff9aa8', R: '#e8383f', w: '#ffffff', k: '#1a1424', Y: '#f0d040', d: '#6a5a80', n: '#ff7a9a', W: '#f8f4ec', H: '#3a7a5a', h: '#2a5a44', C: '#fff2a0', c: '#5a5a6a', b: '#2a3a5a' },
       5,
     ),
     // 세무냥이: 정장 입은 고양이, 넥타이에 초소형 카메라, 손에는 스마트폰 (2프레임: 눈치 보기 · 화면 번쩍)
@@ -633,7 +633,7 @@ function buildAll() {
       { O: '#f0a040', o: '#c06a1c', p: '#ff9aa8', k: '#1a1424', G: '#7ae05a', n: '#ff7a9a', w: '#ffffff', W: '#f8f4ec', N: '#26305a', T: '#e8b030', E: '#ff2a3d', e: '#7a1a24', c: '#3ad8ff', C: '#e8fcff', b: '#2a2a3a' },
       5,
     ),
-    // 빌런 종합 선물 세트: 리본 · AI 안경 · 마스크 · 스마트폰 · 세금 고지서 · 떠는 다리 (2프레임)
+    // 빌런 종합 선물 세트: 리본 · 필승 머리띠 · AI 안경 · 마스크 · 스마트폰 · 세금 고지서 · 떠는 다리 (2프레임)
     giftset: sprite(
       [
         [
@@ -642,7 +642,7 @@ function buildAll() {
           '.......pqqKqqp......',
           '.....HHHHHHHHHH.....',
           '....HHHHHHhHHHHH....',
-          '....HSSSSSSSSSSH....',
+          '....RRRRWRRWRRRR....',
           '...GGGGGGGGGGGGGG...',
           '...GcCcGGSSGGcCcGE..',
           '...GcccGGSSGGcccG...',
@@ -667,7 +667,7 @@ function buildAll() {
           '.......pqqKqqp......',
           '.....HHHHHHHHHH.....',
           '....HHHHHHhHHHHH....',
-          '....HSSSSSSSSSSH....',
+          '....RRRRWRRWRRRR....',
           '...GGGGGGGGGGGGGG...',
           '...GcCcGGSSGGcCcGE..',
           '...GcccGGSSGGcccG...',
@@ -687,7 +687,7 @@ function buildAll() {
           '.............kkkk...',
         ],
       ],
-      { p: '#ff8ac0', K: '#d83a7a', H: '#2a1e24', h: '#5a4450', S: '#f2c79b', G: '#2a2a38', c: '#3ad8ff', C: '#d8faff', E: '#ff2a3d', W: '#ffffff', M: '#f4f4f8', m: '#b8c0d0', X: '#8a3ad8', x: '#b07aff', Y: '#ffd23f', y: '#e8383f', A: '#f4f0e8', a: '#b8b0a0', b: '#2a2a3a', k: '#1a1424', q: '#d84a9a' },
+      { p: '#ff8ac0', K: '#d83a7a', R: '#e8383f', H: '#2a1e24', h: '#5a4450', S: '#f2c79b', G: '#2a2a38', c: '#3ad8ff', C: '#d8faff', E: '#ff2a3d', W: '#ffffff', M: '#f4f4f8', m: '#b8c0d0', X: '#8a3ad8', x: '#b07aff', Y: '#ffd23f', y: '#e8383f', A: '#f4f0e8', a: '#b8b0a0', b: '#2a2a3a', k: '#1a1424', q: '#d84a9a' },
       5,
     ),
     // 학생주임: 분필을 던지는 선생님
@@ -1288,7 +1288,7 @@ export function iconUrl(id: string): string {
 // 보스 그림: 0~2 시험 · 3~7 시크릿 · 8~13 수능 빌런
 export function bossSprite(tier: number): Sprite {
   const s = sprites();
-  const all = [s.reaper, s.reaper2, s.reaper3, s.principal, s.coach, s.assess, s.omr, s.nsu, s.shaker, s.cougher, s.aiglass, s.aibot, s.semucat, s.giftset];
+  const all = [s.reaper, s.reaper2, s.reaper3, s.principal, s.coach, s.assess, s.omr, s.nsu, s.shaker, s.cougher, s.aiglass, s.jaesucat, s.semucat, s.giftset];
   return all[tier] ?? s.reaper;
 }
 

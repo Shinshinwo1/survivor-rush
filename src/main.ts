@@ -701,8 +701,8 @@ const VILLAIN_NOTES: Record<number, string> = {
   8: '1교시 · 다리를 떨어 책상 진동 고리와 책상 지진을 일으킨다',
   9: '2교시 · 침방울을 뿌리고, 한동안 남는 기침 구름을 피운다',
   10: '3교시 · 스캔 레이저와 갈 곳을 미리 읽는 예측 사격',
-  11: '4교시 · 답안 말풍선을 연사하고 환각 폭탄을 떨어뜨린다, 쓰러져도 한 번 재부팅된다',
-  12: '4교시 · 초소형 카메라로 찰칵 찍어 AI에게 묻는 고양이, 짝꿍이 쓰러지면 강해진다',
+  11: '4교시 · 작년 커닝 페이퍼를 연사하고 옆자리를 훔쳐본다, 쓰러져도 한 번 재시험을 본다',
+  12: '4교시 · 초소형 카메라로 찰칵 찍어 AI에게 답을 받는 고양이, 짝꿍이 쓰러지면 강해진다',
   13: '5교시 · 다른 빌런의 기술을 돌아가며 전부 쓴다',
 };
 const villainLoot = (tier: number): TrophyId | null => (tier === 10 ? 'money5' : tier === 11 || tier === 12 ? 'money10' : null);
@@ -1106,7 +1106,7 @@ game.onEnd = (r: RunResult) => {
     <div class="gold-stat"><span>받은 용돈</span><b><img src="${iconUrl('gold')}" alt="" />${r.gold.toLocaleString()}</b></div>`;
   const secretKills = r.bosses.filter((t) => t >= 3 && t <= 7).length;
   // 스토리 모드: 빌런 도장 (자유 시간에 다시 잡은 빌런은 개수로)
-  const STAMP_NAMES: Record<number, string> = { 8: '다리떨기', 9: '기침', 10: 'AI 안경', 11: '생성형 AI', 12: '세무냥이', 13: '종합 선물 세트' };
+  const STAMP_NAMES: Record<number, string> = { 8: '다리떨기', 9: '기침', 10: 'AI 안경', 11: '재수냥이', 12: '세무냥이', 13: '종합 선물 세트' };
   const again = Math.max(0, r.bosses.filter((t) => t >= 8).length - new Set(r.bosses.filter((t) => t >= 8)).size);
   $('.boss-stamps').innerHTML = story
     ? VILLAIN_TIERS.map((t, i) => `<span class="stamp villain ${r.bosses.includes(t) ? 'on' : ''}" style="animation-delay:${900 + i * 140}ms">${STAMP_NAMES[t]}${r.bosses.includes(t) ? ' 격파' : ''}</span>`).join('') +
