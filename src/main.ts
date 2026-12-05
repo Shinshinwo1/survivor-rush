@@ -4,6 +4,7 @@ import { isMusicOn, isSfxOn, setMusic, setMusicDuck, setSfx, sfx, startMusic, st
 import { BOSS_NAMES, BOSS_TIMES, Game, VICTORY_TIME, VILLAIN_TIERS, type ChestReward, type HudState, type RunResult } from './game';
 import { STORY_STAGES } from './story';
 import { bossPortrait, heroPortrait, heroSprite, iconUrl } from './sprites';
+import { introActive, introAdvance, introSkip, playStoryIntro } from './intro';
 import {
   CHARACTERS,
   HATS,
@@ -483,7 +484,7 @@ function renderHeroes() {
         <span class="hero-trait"><b>특성 · ${c.trait.name}</b> ${c.trait.desc}</span>
         <span class="hero-weapon"><img src="${iconUrl(c.weapon)}" alt="" />주무기 · ${w.name}</span>
       </div>`;
-    btn.addEventListener('click', () => startRun(c));
+    btn.addEventListener('click', () => beginRun(c));
     wrap.appendChild(btn);
   });
 }
@@ -739,6 +740,18 @@ function villainBook() {
 }
 
 // ---------- run ----------
+// 스토리 모드는 학생을 고르면 수능 날 아침 컷씬부터 (재도전은 바로 시험장으로)
+function beginRun(c: CharacterDef) {
+  if (runMode !== 'story') {
+    startRun(c);
+    return;
+  }
+  sfx.click();
+  currentChar = c;
+  show(null);
+  playStoryIntro({ hero: c, hat: save.hat, root: app, onDone: () => startRun(c) });
+}
+
 let runSnacks: SnackId[] = [];
 function startRun(c: CharacterDef) {
   currentChar = c;
@@ -1155,7 +1168,10 @@ function pollPad() {
   if (pad) {
     const now = pad.buttons.map((b) => b.pressed);
     const hit = (i: number) => Boolean(now[i] && !padPrev[i]);
-    if (!screens.levelup.hidden) {
+    if (introActive()) {
+      if (hit(0)) introAdvance();
+      else if (hit(9) || hit(1)) introSkip();
+    } else if (!screens.levelup.hidden) {
       if (hit(0)) pick(0);
       else if (hit(1)) pick(1);
       else if (hit(2)) pick(2);
@@ -1169,7 +1185,7 @@ function pollPad() {
     } else if (!screens.title.hidden && hit(0)) {
       $('.start-btn').click();
     } else if (!screens.select.hidden && hit(0)) {
-      startRun(currentChar);
+      beginRun(currentChar);
     } else if (!screens.end.hidden && hit(0)) {
       $('.retry-btn').click();
     }

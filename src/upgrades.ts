@@ -596,10 +596,10 @@ export function describeChoice(c: Choice, weapons: Map<WeaponId, number>, passiv
   };
 }
 
+// 레벨업에 필요한 경험치 (예전보다 15% 많이 든다: 빌드가 너무 빨리 완성되지 않게)
 export function xpForLevel(level: number): number {
-  if (level < 20) return 5 + (level - 1) * 5;
-  if (level < 40) return 100 + (level - 20) * 11;
-  return 320 + (level - 40) * 15;
+  const base = level < 20 ? 5 + (level - 1) * 5 : level < 40 ? 100 + (level - 20) * 11 : 320 + (level - 40) * 15;
+  return Math.round(base * 1.15);
 }
 
 function shuffle<T>(arr: T[]): T[] {

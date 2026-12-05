@@ -21,6 +21,10 @@ export const STORY_START = hm(8, 10);
 export const LUNCH = { start: hm(12, 10), end: hm(13, 0) };
 // 빌런은 시험 종료 몇 분 전에 나타나는지
 export const VILLAIN_LEAD = 10;
+// 예비령: 시험 시작 몇 분 전에 문제지를 나눠 주는지
+export const PREP_LEAD = 5;
+// 4교시: 한국사가 끝나고 탐구 영역이 시작하는 시각
+export const TAMGU_START = hm(15, 35);
 
 export const STORY_STAGES: StoryStage[] = [
   { period: '1교시', subject: '국어 영역', short: '국어', start: hm(8, 40), end: hm(10, 0), bosses: [8], wave: 150, anchor: 150, flavor: '지문이 끝없이 길다 · 시간 배분이 생명' },

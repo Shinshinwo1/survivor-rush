@@ -1,6 +1,6 @@
 import { setIntensity, sfx } from './audio';
-import { bossSprite, gradCap, hatCanvas, hatOffset, heroSprite, iconCanvas, sprites, type Sprite } from './sprites';
-import { LUNCH, STORY_START, STORY_STAGES, VILLAIN_LEAD, breakName, fmtClock, stageFrom, waveClock } from './story';
+import { bossSprite, gradCap, hatCanvas, hatOffset, heroSprite, iconCanvas, pixelArt, sprites, type Sprite } from './sprites';
+import { LUNCH, PREP_LEAD, STORY_START, STORY_STAGES, TAMGU_START, VILLAIN_LEAD, breakName, fmtClock, stageFrom, waveClock } from './story';
 import {
   LIMIT_BONUS,
   PASSIVES,
@@ -236,7 +236,9 @@ interface StoryState {
   diff: number; // 난이도 시간 (일반 모드의 몇 초에 해당하는지)
   diff0: number; // 이번 물결이 시작할 때의 난이도
   clock: number; // 화면 시계 (자정부터 분)
-  announced: number; // 시작 알림을 띄운 교시
+  announced: number; // 시작 알림(본령)을 띄운 교시
+  prepped: number; // 예비령을 띄운 교시
+  tamgu: boolean; // 4교시 탐구 영역 시작 알림
   lunch: number; // 0 점심 전 · 1 점심시간 · 2 점심 끝
   event: boolean; // 이번 물결에 기믹 이벤트를 띄웠는지
   warned: boolean; // 빌런 3초 전 알림
@@ -262,6 +264,8 @@ function newStory(): StoryState {
     diff0: 0,
     clock: STORY_START,
     announced: -1,
+    prepped: -1,
+    tamgu: false,
     lunch: 0,
     event: false,
     warned: false,
@@ -552,13 +556,46 @@ export const VICTORY_TIME = 600;
 const REROLL_GOLD = 50;
 // 보충수업에서 적 공격력은 10분에 1.2배로 뛰고, 15분까지 천천히 올라 1.4배에서 멈춘다 (잔몹 · 보스 공통)
 const OT_DMG_CAP = 1.4;
+// 난이도: 잔몹 공격력 · 보스(시험 · 시크릿 · 빌런) 체력과 탄 · 장판 공격력 배율
+const ENEMY_DMG = 1.25;
+const BOSS_HP = 1.2;
+const BOSS_DMG = 1.2;
+// 초반 완화: 시작할 때 0.6배에서 3분까지 서서히 1배로
+const EASE_START = 0.6;
+const EASE_TIME = 180;
 const OT_DMG_RAMP = 5; // 1.4배에 닿기까지 걸리는 시간(분)
 const MAX_ENEMIES = 460;
 const MAX_ENEMIES_OVERTIME = 500;
 const CELL = 64;
 export const BOSS_TIMES = [180, 360, 540];
 const DECOR_CHUNK = 360;
-type DecorKind = 'desk' | 'books' | 'plant' | 'lamp';
+// deskrow · bags · podium · phonebox: 스토리 모드(수능 시험장)에서만 나온다
+type DecorKind = 'desk' | 'books' | 'plant' | 'lamp' | 'deskrow' | 'bags' | 'podium' | 'phonebox';
+
+// 수능 시험장 소품: 감독관 교탁(봉인된 문제지 봉투 · 사인펜) · 휴대전화 제출 상자 · 교실 뒤 가방
+let examArt: { podium: HTMLCanvasElement; phonebox: HTMLCanvasElement; bags: HTMLCanvasElement[] } | null = null;
+function examDecor() {
+  examArt ??= {
+    podium: pixelArt(
+      ['..EEEEEEe.......', '..EEERREEe..kkk.', '..EEEEEEEe..kkk.', 'TTTTTTTTTTTTTTTT', 'tttttttttttttttt', 'MMMMMMMMMMMMMMMM', 'MmmmmmmmmmmmmmmM', 'MmMMMMMMMMMMMMmM', 'MmMMMMMMMMMMMMmM', 'MmmmmmmmmmmmmmmM', 'MMMMMMMMMMMMMMMM', 'mm............mm'],
+      { E: '#e4d2aa', e: '#b8a070', R: '#d8283a', k: '#2a2a34', T: '#c89058', t: '#a87038', M: '#9a6a3a', m: '#7a5228' },
+      4,
+    ),
+    phonebox: pixelArt(
+      ['.kc.kb.ky.kp..', '.kc.kb.ky.kp..', 'GGGGGGGGGGGGGG', 'GWWWWWWWWWWWWG', 'GWRRRRRRRRRRWG', 'GWWWWWWWWWWWWG', 'GGGGGGGGGGGGGG', 'gggggggggggggg'],
+      { k: '#2a2a34', c: '#7ad0ff', b: '#ffd23f', y: '#7dff9a', p: '#ff8aa0', G: '#8a9aaa', g: '#6a7a8a', W: '#ffffff', R: '#d8283a' },
+      3,
+    ),
+    bags: [
+      ['#e8603a', '#a8401f'],
+      ['#3a8ad8', '#24609a'],
+      ['#4ab85a', '#2e8040'],
+      ['#c85aa8', '#8a3a76'],
+      ['#e8b83a', '#a88020'],
+    ].map(([P, p]) => pixelArt(['..kkk..', '.k...k.', '.PPPPP.', 'PPpppPP', 'PPPPPPP', 'PPpppPP', 'PPPPPPP', '.PPPPP.'], { P, p, k: '#3a3a44' }, 3)),
+  };
+  return examArt;
+}
 
 const CHALK = ['#ffffff', '#ffd8e4', '#d8ecff', '#fff4b0'];
 const BEAM_EVO = '#9ad8ff';
@@ -1003,7 +1040,7 @@ export class Game {
     }
     this.bannerQueue = [];
     this.banner = this.story
-      ? { text: '수능 당일 아침', sub: '시험장 입실 완료 · 08:40 1교시 국어 영역 시작', life: 3.2, color: '#8ad0ff' }
+      ? { text: '수능 당일 아침', sub: '제12시험실 입실 완료 · 08:40 1교시 국어 영역 시작', life: 3.2, color: '#8ad0ff' }
       : { text: '시험을 격파하라!', sub: '방학까지 10분 · 중간고사 · 기말고사 · 수능', life: 2.8, color: '#ffe46a' };
     if (cfg.tutorial) {
       this.bannerQueue.push(
@@ -1506,9 +1543,9 @@ export class Game {
   private get otBossHp() {
     return this.dtime >= VICTORY_TIME ? Math.pow(1.1, this.overMinutes) : 1;
   }
-  // 초반 완화: 시작할 때 0.44배에서 4분까지 서서히 1배로 올라간다
+  // 초반 완화: 시작할 때 EASE_START배에서 EASE_TIME초까지 서서히 1배로 올라간다
   private get earlyEase() {
-    return Math.min(1, 0.44 + 0.56 * (this.dtime / 240));
+    return Math.min(1, EASE_START + (1 - EASE_START) * (this.dtime / EASE_TIME));
   }
 
   private get enemyCap() {
@@ -1553,9 +1590,15 @@ export class Game {
       const prog = Math.min(1, st.t / stage.wave);
       st.clock = waveClock(stage, stageFrom(st.stage), prog);
       st.diff = st.diff0 + (stage.anchor - st.diff0) * prog;
+      // 예비령: 시작 5분 전 문제지 배부 (차임) → 본령: 시험 시작 (종)
+      if (st.prepped < st.stage && st.clock >= stage.start - PREP_LEAD && st.clock < stage.start) {
+        st.prepped = st.stage;
+        this.announce({ text: '예비령', sub: `${stage.period} ${stage.subject} 문제지 배부 · 본령 전까지 넘기지 마세요`, life: 2.6, color: '#b8e0ff' });
+        sfx.chime();
+      }
       if (st.announced < st.stage && st.clock >= stage.start) {
         st.announced = st.stage;
-        this.announce({ text: `${stage.period} · ${stage.subject}`, sub: stage.flavor, life: 3, color: '#8ad0ff' });
+        this.announce({ text: `${stage.period} · ${stage.subject}`, sub: `본령 · ${stage.flavor}`, life: 3, color: '#8ad0ff' });
         sfx.bell();
         setIntensity(1);
       }
@@ -1565,12 +1608,18 @@ export class Game {
         const heal = Math.round(p.maxHp * 0.4);
         p.hp = Math.min(p.maxHp, p.hp + heal);
         this.texts.push({ x: p.x, y: p.y - 40, vy: -40, text: `+${heal}`, life: 1.2, max: 1.2, color: '#7dff9a', size: 18 });
-        this.announce({ text: '점심시간!', sub: '급식 먹고 체력 40% 회복 · 잠깐 숨 돌리기', life: 3, color: '#7dff9a' });
+        this.announce({ text: '점심시간!', sub: '싸 온 도시락 먹고 체력 40% 회복 · 잠깐 숨 돌리기', life: 3, color: '#7dff9a' });
         sfx.heal();
       }
       if (st.lunch === 1 && st.clock >= LUNCH.end) {
         st.lunch = 2;
         this.announce({ text: '점심시간 끝', sub: `곧 ${stage.period} ${stage.subject} · 자리로 돌아가세요`, life: 2.4, color: '#ffe46a' });
+      }
+      // 4교시: 한국사가 끝나면 탐구 영역 (문제지를 바꿔 끼우는 시간)
+      if (st.stage === 3 && !st.tamgu && st.clock >= TAMGU_START) {
+        st.tamgu = true;
+        this.announce({ text: '탐구 영역 시작', sub: '한국사 문제지 회수 · 선택 과목 순서를 어기면 부정행위', life: 2.6, color: '#8ad0ff' });
+        sfx.chime();
       }
       // 2교시부터는 시험 도중에 한 번씩 기믹 이벤트
       if (!st.event && st.stage >= 1 && prog >= 0.45 && st.clock >= stage.start) {
@@ -1623,7 +1672,7 @@ export class Game {
       e.r = def.r;
       e.speed = def.speed + (again ? 10 + st.villains * 3 : 0);
       const hp = again ? (4 + st.villains * 1.5) * (tiers.length > 1 ? 0.6 : 1) : def.hp;
-      e.maxHp = e.hp = ENEMY_DEFS.reaper.hp * hp * (1 + this.dtime / 240) * this.otBossHp;
+      e.maxHp = e.hp = ENEMY_DEFS.reaper.hp * hp * BOSS_HP * (1 + this.dtime / 240) * this.otBossHp;
       if (again) {
         e.dmg *= 1.2;
         e.xp = 300;
@@ -1650,7 +1699,7 @@ export class Game {
       return;
     }
     const next = STORY_STAGES[st.stage + 1];
-    this.announce({ text: `${stage.period} 종료!`, sub: `${breakName(stage.end)} · 다음은 ${next.period} ${next.subject}`, life: 3, color: '#ffe46a' });
+    this.announce({ text: `${stage.period} 종료!`, sub: `종료령 · ${breakName(stage.end)} · 다음은 ${next.period} ${next.subject}`, life: 3, color: '#ffe46a' });
     sfx.bell();
     st.stage++;
     st.phase = 'wave';
@@ -2254,7 +2303,7 @@ export class Game {
   private spawnEnemy(kind: EnemyKind, x?: number, y?: number): Enemy {
     const def = ENEMY_DEFS[kind];
     const [sx, sy] = x !== undefined && y !== undefined ? [x, y] : this.spawnPos();
-    const hpScale = 1 + (this.dtime / 60) * 0.5 + Math.pow(this.dtime / 300, 2) * 0.9;
+    const hpScale = 1 + (this.dtime / 60) * 0.6 + Math.pow(this.dtime / 300, 2) * 1.1;
     const hp = def.hp * hpScale * (kind === 'reaper' ? 1 : this.otHp * this.earlyEase);
     const e: Enemy = {
       id: this.nextId++,
@@ -2265,7 +2314,7 @@ export class Game {
       hp,
       maxHp: hp,
       speed: def.speed * (0.9 + Math.random() * 0.2) * (kind === 'reaper' ? 1 : this.otSpeed),
-      dmg: def.dmg * (1 + this.dmgTime / 220) * this.otDmg * (kind === 'reaper' ? 1 : this.earlyEase),
+      dmg: def.dmg * ENEMY_DMG * (1 + this.dmgTime / 200) * this.otDmg * (kind === 'reaper' ? 1 : this.earlyEase),
       xp: def.xp,
       flash: 0,
       kx: 0,
@@ -2304,14 +2353,14 @@ export class Game {
     if (st && st.phase === 'finale') return;
     const t = this.dtime;
     const over = t >= VICTORY_TIME;
-    const rate = over ? Math.min(44, 20 + this.overMinutes * 5) : Math.min(18, 0.8 + t / 16 + Math.pow(t / 170, 2));
+    const rate = over ? Math.min(48, 22 + this.overMinutes * 5) : Math.min(20, 1 + t / 14 + Math.pow(t / 160, 2));
     this.spawnAcc += dt * rate * this.earlyEase * this.storyRate;
     while (this.spawnAcc >= 1) {
       this.spawnAcc -= 1;
       if (this.enemies.length < this.enemyCap) {
         const e = this.spawnEnemy(this.pickKind());
         // 우등생: 1분 15초부터 가끔 왕관을 쓴 강화 개체가 섞여 나온다
-        const eliteChance = t < 100 ? 0 : 0.03 + 0.05 * Math.min(1, (t - 100) / 440) + (over ? 0.04 : 0);
+        const eliteChance = t < 90 ? 0 : 0.04 + 0.06 * Math.min(1, (t - 90) / 420) + (over ? 0.04 : 0);
         if (Math.random() < eliteChance) this.makeElite(e);
       }
     }
@@ -2357,7 +2406,7 @@ export class Game {
       this.bossIdx++;
       const boss = this.spawnEnemy('reaper');
       boss.tier = this.bossIdx - 1;
-      boss.maxHp = boss.hp = ENEMY_DEFS.reaper.hp * this.bossIdx * (1 + t / 240) * this.otBossHp;
+      boss.maxHp = boss.hp = ENEMY_DEFS.reaper.hp * this.bossIdx * BOSS_HP * (1 + t / 240) * this.otBossHp;
       boss.speed = ENEMY_DEFS.reaper.speed + this.bossIdx * 8;
       this.startBossIntro(boss.tier);
       this.shake = 12;
@@ -2375,7 +2424,7 @@ export class Game {
       this.secretCount++;
       const boss = this.spawnEnemy('reaper');
       boss.tier = tier;
-      boss.maxHp = boss.hp = ENEMY_DEFS.reaper.hp * (4 + this.secretCount * 1.5) * (1 + t / 240) * this.otBossHp;
+      boss.maxHp = boss.hp = ENEMY_DEFS.reaper.hp * (4 + this.secretCount * 1.5) * BOSS_HP * (1 + t / 240) * this.otBossHp;
       boss.speed = ENEMY_DEFS.reaper.speed + 10 + this.secretCount * 4;
       boss.dmg *= 1.2;
       boss.xp = 300;
@@ -2540,7 +2589,7 @@ export class Game {
 
   // ---------- boss skills ----------
   private bossDmg(base: number) {
-    return base * (1 + this.dmgTime / 240) * this.otDmg;
+    return base * BOSS_DMG * (1 + this.dmgTime / 220) * this.otDmg;
   }
 
   private shot(x: number, y: number, a: number, sp: number, dmg: number, look: ShotLook, r = 7, life = 4.5) {
@@ -4710,10 +4759,25 @@ export class Game {
     const y1 = Math.floor((this.cam.y + this.viewH / 2 + 120) / DECOR_CHUNK);
     for (let cx = x0; cx <= x1; cx++) {
       for (let cy = y0; cy <= y1; cy++) {
-        const n = Math.floor(hash2(cx, cy) * 4);
+        const exam = !!this.story;
+        const n = exam ? 1 + Math.floor(hash2(cx, cy) * 2) : Math.floor(hash2(cx, cy) * 4);
         for (let i = 0; i < n; i++) {
           const h = hash2(cx * 31 + i, cy * 17 - i);
-          const kind: DecorKind = h < 0.38 ? 'desk' : h < 0.6 ? 'books' : h < 0.82 ? 'plant' : 'lamp';
+          const kind: DecorKind = exam
+            ? h < 0.64
+              ? 'deskrow'
+              : h < 0.8
+                ? 'bags'
+                : h < 0.9
+                  ? 'podium'
+                  : 'phonebox'
+            : h < 0.38
+              ? 'desk'
+              : h < 0.6
+                ? 'books'
+                : h < 0.82
+                  ? 'plant'
+                  : 'lamp';
           items.push({
             x: cx * DECOR_CHUNK + hash2(cx + i * 7, cy - 3) * DECOR_CHUNK,
             y: cy * DECOR_CHUNK + hash2(cx - 5, cy + i * 11) * DECOR_CHUNK,
@@ -4729,6 +4793,10 @@ export class Game {
     const ctx = this.ctx;
     const s = sprites();
     for (const d of this.decorItems()) {
+      if (d.kind === 'deskrow' || d.kind === 'bags' || d.kind === 'podium' || d.kind === 'phonebox') {
+        this.drawExamDecor(d.x, d.y, d.kind);
+        continue;
+      }
       const spr = d.kind === 'lamp' ? s.desk : s[d.kind];
       ctx.fillStyle = 'rgba(0,0,0,0.28)';
       ctx.beginPath();
@@ -4744,6 +4812,51 @@ export class Game {
         ctx.drawImage(l.frames[0], Math.round(d.x + 6), Math.round(d.y - spr.h / 2 - l.h + 6));
       }
     }
+  }
+
+  // 수능 시험장: 수험번호 스티커가 붙은 책상 줄과 시험실 소품
+  private drawExamDecor(x: number, y: number, kind: 'deskrow' | 'bags' | 'podium' | 'phonebox') {
+    const ctx = this.ctx;
+    const shadow = (sx: number, sy: number, w: number) => {
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, w, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    if (kind === 'deskrow') {
+      const s = sprites();
+      const spr = s.desk;
+      const c = s.chair;
+      for (let i = -1; i <= 1; i++) {
+        const dx = Math.round(x + i * 84);
+        const top = Math.round(y - spr.h / 2);
+        shadow(dx, y + spr.h / 2 - 4, spr.w * 0.45);
+        ctx.drawImage(spr.frames[0], Math.round(dx - spr.w / 2), top);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(dx - 22, top + 6, 14, 7);
+        ctx.fillStyle = '#7a7a90';
+        ctx.fillRect(dx - 20, top + 9, 9, 2);
+        ctx.drawImage(c.frames[0], Math.round(dx - c.w / 2), Math.round(y + spr.h / 2 - c.h + 14));
+      }
+      return;
+    }
+    const art = examDecor();
+    if (kind === 'bags') {
+      const offs = [
+        [-24, 2],
+        [0, -4],
+        [24, 3],
+      ];
+      offs.forEach(([ox, oy], i) => {
+        const b = art.bags[Math.floor(hash2(Math.round(x) + i, Math.round(y)) * art.bags.length)];
+        shadow(x + ox, y + oy + b.height / 2 - 3, b.width * 0.45);
+        ctx.drawImage(b, Math.round(x + ox - b.width / 2), Math.round(y + oy - b.height / 2));
+      });
+      return;
+    }
+    const a = kind === 'podium' ? art.podium : art.phonebox;
+    shadow(x, y + a.height / 2 - 4, a.width * 0.45);
+    ctx.drawImage(a, Math.round(x - a.width / 2), Math.round(y - a.height / 2));
   }
 
   private drawZones() {

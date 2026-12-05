@@ -56,11 +56,11 @@ function tone(key: string, minGap: number, freq: number, dur: number, type: Osci
   osc.stop(now + dur + 0.02);
 }
 
-function noise(key: string, minGap: number, dur: number, vol: number, freq: number) {
+function noise(key: string, minGap: number, dur: number, vol: number, freq: number, delay = 0) {
   if (!sfxOn) return;
   const a = ac();
   if (!a || !sfxBus) return;
-  const now = a.currentTime;
+  const now = a.currentTime + delay;
   if (lastPlayed[key] !== undefined && now - lastPlayed[key] < minGap) return;
   lastPlayed[key] = now;
   const len = Math.floor(a.sampleRate * dur);
@@ -171,6 +171,37 @@ export const sfx = {
     noise('sh1', 0.25, 0.04, 0.22, 6000);
     tone('sh2', 0.25, 2400, 0.03, 'square', 0.03, 1200);
     tone('sh3', 0.25, 1600, 0.05, 'square', 0.035, 700, 0.08);
+  },
+  // ---- 스토리 오프닝 ----
+  // 자명종: 따르르릉 (두 종을 빠르게 번갈아 친다)
+  alarm: () => {
+    for (let i = 0; i < 16; i++) tone(`alm${i}`, 0, i % 2 ? 1760 : 1568, 0.05, 'square', 0.028, undefined, i * 0.055);
+  },
+  // 대사 글자 소리 (아주 작게, 말하는 사람마다 높이가 다르다)
+  blip: (pitch = 1) => tone('blip', 0.045, 440 * pitch * (0.94 + Math.random() * 0.12), 0.03, 'square', 0.011),
+  // 교내 방송 차임: 딩동댕동
+  chime: () => bellChime([523.3, 659.3, 784, 1046.5], 0.3),
+  // 후배들 함성: 와아~
+  cheer: () => {
+    noise('chr', 0.6, 0.9, 0.1, 2400);
+    tone('chw1', 0.6, 1300, 0.45, 'triangle', 0.016, 1900, 0.1);
+    tone('chw2', 0.6, 1600, 0.35, 'triangle', 0.012, 2300, 0.35);
+  },
+  // 경찰 오토바이: 삐뽀삐뽀
+  beepo: () => {
+    for (let i = 0; i < 4; i++) {
+      tone(`bp${i}a`, 0, 960, 0.2, 'square', 0.028, undefined, i * 0.44);
+      tone(`bp${i}b`, 0, 720, 0.2, 'square', 0.028, undefined, i * 0.44 + 0.22);
+    }
+  },
+  // 콜록 콜록
+  cough: () => {
+    noise('cof1', 0.5, 0.11, 0.22, 900);
+    noise('cof2', 0.5, 0.13, 0.18, 750, 0.2);
+  },
+  // 책상이 덜덜덜
+  rattle: () => {
+    for (let i = 0; i < 6; i++) noise(`rt${i}`, 0, 0.035, 0.07, 1400, i * 0.05);
   },
   // ---- 5콤보 · 졸업 선언 ----
   // 컷인: 휙 지나가는 바람 + 칼날 같은 금속음 + 묵직한 저음

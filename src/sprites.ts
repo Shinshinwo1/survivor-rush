@@ -117,6 +117,42 @@ const NAG: Palette = { W: '#ffffff', w: '#b8c0d0', R: '#e8383f', k: '#1a1424' };
 const CLOCK: Palette = { R: '#e03a3a', r: '#981e2a', Y: '#ffcf4a', W: '#fff8e8', k: '#1a1424', w: '#c8c0b0' };
 const TEACHER: Palette = { k: '#1e1a22', S: '#f2c79b', G: '#3a3a4a', g: '#bfe4ff', T: '#2f8a5a', t: '#1e5e3c', W: '#f4f4f8', P: '#2a3a5a', R: '#c83a3a' };
 
+// 학생주임 그림 (스토리 오프닝의 감독관도 같은 그림에 옷 색만 바꿔 쓴다)
+const TEACHER_FRAMES: string[][] = [
+  [
+    '....kkkk....',
+    '...kkkkkk...',
+    '...kSSSSk...',
+    '...GgSGgS...',
+    '...SSSSSS...',
+    '....SRRS....',
+    '..TTTWWTTT..',
+    '.TTTTWTTTT..',
+    '.TTTTWTTTSW.',
+    '.STTTTTTT...',
+    '..TTTTTTT...',
+    '..PPPPPPP...',
+    '..PP...PP...',
+    '..kk...kk...',
+  ],
+  [
+    '....kkkk....',
+    '...kkkkkk.W.',
+    '...kSSSSk.S.',
+    '...GgSGgS.T.',
+    '...SSSSSS.T.',
+    '....SRRS..T.',
+    '..TTTWWTTTT.',
+    '.TTTTWTTTT..',
+    '.TTTTWTTTT..',
+    '.STTTTTTT...',
+    '..TTTTTTT...',
+    '..PPPPPPP...',
+    '..PP...PP...',
+    '..kk...kk...',
+  ],
+];
+
 function examPalette(header: string, headerDark: string): Palette {
   return { W: '#f6f2e4', w: '#c8c2ae', H: header, h: headerDark, l: '#9ab0d8', k: '#1a1424', R: '#ff2a3d', r: '#e8383f' };
 }
@@ -691,44 +727,7 @@ function buildAll() {
       5,
     ),
     // 학생주임: 분필을 던지는 선생님
-    witch: sprite(
-      [
-        [
-          '....kkkk....',
-          '...kkkkkk...',
-          '...kSSSSk...',
-          '...GgSGgS...',
-          '...SSSSSS...',
-          '....SRRS....',
-          '..TTTWWTTT..',
-          '.TTTTWTTTT..',
-          '.TTTTWTTTSW.',
-          '.STTTTTTT...',
-          '..TTTTTTT...',
-          '..PPPPPPP...',
-          '..PP...PP...',
-          '..kk...kk...',
-        ],
-        [
-          '....kkkk....',
-          '...kkkkkk.W.',
-          '...kSSSSk.S.',
-          '...GgSGgS.T.',
-          '...SSSSSS.T.',
-          '....SRRS..T.',
-          '..TTTWWTTTT.',
-          '.TTTTWTTTT..',
-          '.TTTTWTTTT..',
-          '.STTTTTTT...',
-          '..TTTTTTT...',
-          '..PPPPPPP...',
-          '..PP...PP...',
-          '..kk...kk...',
-        ],
-      ],
-      TEACHER,
-      3,
-    ),
+    witch: sprite(TEACHER_FRAMES, TEACHER, 3),
     // 잔소리: 터지면 둘로 쪼개지는 말풍선
     slime: sprite(
       [
@@ -1283,6 +1282,22 @@ export function iconUrl(id: string): string {
   url = paint(rows, def.pal, 4, 'color').toDataURL();
   iconCache.set(id, url);
   return url;
+}
+
+// 컷씬처럼 게임 밖에서 쓰는 작은 픽셀 그림 (게임 그림과 같은 테두리)
+export function pixelArt(rows: string[], pal: Palette, scale: number): HTMLCanvasElement {
+  return paint(rows, pal, scale, 'color');
+}
+
+// 수능 감독관: 학생주임 그림에 정장 색을 입힌다 (0 정감독관 · 1 부감독관)
+const PROCTOR_PALS: Palette[] = [
+  { k: '#2a2228', S: '#f2c79b', G: '#3a3a4a', g: '#bfe4ff', T: '#34405e', t: '#232c44', W: '#f4f4f8', P: '#262a38', R: '#c8604e' },
+  { k: '#5a3a2a', S: '#f6cfa6', G: '#1a1020', g: '#f6cfa6', T: '#6a6e7a', t: '#4a4e5a', W: '#f4f4f8', P: '#3a3e4a', R: '#c8604e' },
+];
+const proctors: Sprite[] = [];
+export function proctorSprite(i: number): Sprite {
+  const k = i % PROCTOR_PALS.length;
+  return (proctors[k] ??= sprite(TEACHER_FRAMES, PROCTOR_PALS[k], 3));
 }
 
 // 보스 그림: 0~2 시험 · 3~7 시크릿 · 8~13 수능 빌런
