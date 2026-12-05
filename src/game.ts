@@ -202,6 +202,7 @@ interface Enemy {
   rage?: boolean; // 짝꿍이 쓰러져 강해졌다
   phantom?: boolean; // 피날레의 빌런 총집합 (공격하지도 맞지도 않는다)
   combo?: number; // 종합 선물 세트: 다음에 쓸 기술 · 세무냥이: 찰칵과 가산세 차례
+  burstKind?: 'cheat' | 'token'; // 종합 선물 세트: 지금 연사하는 탄 (커닝 페이퍼 · AI 답 말풍선)
 }
 
 // 기침 빌런의 기침 구름: 잠깐 피어오른 뒤 안에 있으면 계속 아프다
@@ -2050,12 +2051,13 @@ export class Game {
     this.say(e, '찰칵! 찍었다냥!');
     sfx.shutter();
     e.burst = e.enraged ? 6 : 4;
+    e.burstKind = 'token';
     e.shoot = 0.7;
     const mate = e.partner;
     if (mate && !mate.dead && !(mate.revT && mate.revT > 0)) this.say(mate, '나도 좀 보여줘냥!');
   }
 
-  // 종합 선물 세트: 빌런 다섯의 대표 기술
+  // 종합 선물 세트: 빌런 다섯의 대표 기술 (리트라이 고양이는 커닝 페이퍼 연사 + 곁눈질, 세무냥이는 찰칵 → AI 답 연사 · 냐옹 + 고지서)
   private giftMove(e: Enemy, i: number) {
     if (i === 0) this.villainQuake(e, false);
     else if (i === 1) {
@@ -2064,9 +2066,10 @@ export class Game {
     } else if (i === 2) this.villainScan(e, 7);
     else if (i === 3) {
       e.burst = 7;
+      e.burstKind = 'cheat';
       e.shoot = 0;
       this.villainPeek(e, 3);
-    } else if (i === 4) this.villainTax(e, 5);
+    } else if (i === 4) this.villainSnap(e);
     else this.villainMeow(e, 18);
   }
 
@@ -2905,7 +2908,8 @@ export class Game {
         if (e.burst > 0) {
           if (ready('shoot', 0.12)) {
             e.burst--;
-            this.villainCheat(e, 9);
+            if (e.burstKind === 'token') this.villainToken(e, 9);
+            else this.villainCheat(e, 9);
           }
           return [ux, uy, 0.5];
         }
