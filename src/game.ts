@@ -82,7 +82,7 @@ export const BOSS_NAMES = [
   '다리떨기 빌런',
   '기침 빌런',
   'AI 안경 빌런',
-  '재수냥이',
+  '리트라이 고양이',
   '세무냥이',
   '빌런 종합 선물 세트',
 ];
@@ -196,7 +196,7 @@ interface Enemy {
   fury: number;
   desperate: boolean;
   // ---- 수능 빌런 ----
-  lives?: number; // 재수냥이: 쓰러져도 한 번 재시험을 본다
+  lives?: number; // 리트라이 고양이: 쓰러져도 한 번 재시험을 본다
   revT?: number; // 다시 일어나는 중 (맞지 않는다)
   partner?: Enemy; // 듀오 짝꿍
   rage?: boolean; // 짝꿍이 쓰러져 강해졌다
@@ -1990,7 +1990,7 @@ export class Game {
     sfx.bossShot();
   }
 
-  // 재수냥이: 작년에 쓰던 커닝 페이퍼 한 장
+  // 리트라이 고양이: 작년에 쓰던 커닝 페이퍼 한 장
   private villainCheat(e: Enemy, dmg: number) {
     const p = this.player;
     const a = Math.atan2(p.y - e.y, p.x - e.x) + (Math.random() - 0.5) * 0.25;
@@ -1998,7 +1998,7 @@ export class Game {
     sfx.click();
   }
 
-  // 재수냥이: 옆자리 답안 훔쳐보기 (곁눈질 레이저, 가운데 줄은 학생을 노린다)
+  // 리트라이 고양이: 옆자리 답안 훔쳐보기 (곁눈질 레이저, 가운데 줄은 학생을 노린다)
   private villainPeek(e: Enemy, n: number) {
     const p = this.player;
     const base = Math.atan2(p.y - e.y, p.x - e.x);
@@ -2070,7 +2070,7 @@ export class Game {
     else this.villainMeow(e, 18);
   }
 
-  // 재수냥이: 쓰러져도 한 번은 재시험을 봐서 다시 일어난다
+  // 리트라이 고양이: 쓰러져도 한 번은 재시험을 봐서 다시 일어난다
   private retakeExam(e: Enemy) {
     e.lives = (e.lives ?? 1) - 1;
     e.hp = e.maxHp * 0.6;
@@ -2080,7 +2080,7 @@ export class Game {
     e.burst = 0;
     e.windup = 0;
     e.dash = 0;
-    this.announce({ text: '재시험!', sub: '재수냥이가 시험을 한 번 더 본다 · 체력 60%', life: 2.4, color: '#ff6a5a' }, true);
+    this.announce({ text: '재시험!', sub: '리트라이 고양이가 시험을 한 번 더 본다 · 체력 60%', life: 2.4, color: '#ff6a5a' }, true);
     this.say(e, '한 번 더 본다냥!');
     this.flash = Math.max(this.flash, 0.5);
     this.shake = Math.max(this.shake, 12);
@@ -2197,7 +2197,7 @@ export class Game {
     if (boss && boss.partner) {
       const pair = [boss, boss.partner];
       bossFrac = pair.reduce((a, x) => a + (x.dead ? 0 : Math.max(0, x.hp)), 0) / pair.reduce((a, x) => a + x.maxHp, 0);
-      bossName = '세무냥이 · 재수냥이';
+      bossName = '세무냥이 · 리트라이 고양이';
     }
     this.onHud({
       bossName,
@@ -2624,7 +2624,7 @@ export class Game {
   private bossSkill(e: Enemy, dt: number, ux: number, uy: number): [number, number, number] | null {
     const p = this.player;
     if (e.revT && e.revT > 0) {
-      // 재수냥이가 재시험 준비 중: 멈춰서 깜빡인다
+      // 리트라이 고양이가 재시험 준비 중: 멈춰서 깜빡인다
       e.revT -= dt;
       if (Math.floor(e.revT * 12) % 2 === 0) e.flash = 0.05;
       if (e.revT <= 0) {
@@ -2859,7 +2859,7 @@ export class Game {
           this.say(e, '정답 전송!');
         }
         break;
-      case 11: // 재수냥이: 작년 커닝 페이퍼 연사, 곁눈질 레이저, 돌진 (쓰러져도 한 번 재시험)
+      case 11: // 리트라이 고양이: 작년 커닝 페이퍼 연사, 곁눈질 레이저, 돌진 (쓰러져도 한 번 재시험)
         if (e.burst > 0) {
           if (ready('shoot', 0.12)) {
             e.burst--;
@@ -3140,7 +3140,7 @@ export class Game {
       const partner = e.partner && !e.partner.dead ? e.partner : null;
       // 스토리 5교시의 종합 선물 세트는 피날레로 이어진다 (보상은 피날레에서)
       const finale = !!this.story && this.story.phase === 'boss' && e.tier === 13;
-      // 전리품: 시크릿 보스는 자기 것, AI 안경은 5억원, 세무냥이 · 재수냥이 듀오는 10억원
+      // 전리품: 시크릿 보스는 자기 것, AI 안경은 5억원, 세무냥이 · 리트라이 고양이 듀오는 10억원
       const loot = villain ? (e.tier === 10 ? 10 : e.tier === 11 || e.tier === 12 ? 11 : -1) : e.tier;
       const trophy = !partner && loot >= 0 ? trophyForBoss(loot) : undefined;
       if (!partner && !finale) this.pickups.push(this.mkPickup(e.x, e.y, 'chest', 3));
@@ -5563,7 +5563,7 @@ export class Game {
         ctx.fillRect(-1, -2, 3, 3);
         ctx.fillRect(4, -2, 3, 3);
       } else if (s.look === 'cheat') {
-        // 재수냥이의 커닝 페이퍼 (작년 것)
+        // 리트라이 고양이의 커닝 페이퍼 (작년 것)
         ctx.rotate(s.life * 7);
         ctx.fillStyle = '#1a1424';
         ctx.fillRect(-7, -6, 14, 12);
@@ -7361,7 +7361,7 @@ export class Game {
     const tx = cx + sprW / 2 + 14;
     const maxW = this.w - tx - 12;
     const label = villain ? (bi.tier === 13 ? 'FINAL VILLAIN' : bi.duo ? 'SUNEUNG VILLAIN DUO' : 'SUNEUNG VILLAIN') : secret ? 'SECRET BOSS' : bi.tier === 2 ? 'FINAL EXAM' : 'EXAM BOSS';
-    const name = bi.duo ? '세무냥이 · 재수냥이' : BOSS_NAMES[bi.tier];
+    const name = bi.duo ? '세무냥이 · 리트라이 고양이' : BOSS_NAMES[bi.tier];
     const sub = bi.duo ? '둘 중 하나가 쓰러지면 남은 쪽이 강해진다' : BOSS_SUBS[bi.tier];
     this.fitFont(label, Math.round(12 * u), 9, maxW);
     ctx.fillStyle = villain ? '#9ad0ff' : secret ? '#d8b0ff' : '#ff9aa0';

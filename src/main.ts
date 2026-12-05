@@ -1106,7 +1106,7 @@ game.onEnd = (r: RunResult) => {
     <div class="gold-stat"><span>받은 용돈</span><b><img src="${iconUrl('gold')}" alt="" />${r.gold.toLocaleString()}</b></div>`;
   const secretKills = r.bosses.filter((t) => t >= 3 && t <= 7).length;
   // 스토리 모드: 빌런 도장 (자유 시간에 다시 잡은 빌런은 개수로)
-  const STAMP_NAMES: Record<number, string> = { 8: '다리떨기', 9: '기침', 10: 'AI 안경', 11: '재수냥이', 12: '세무냥이', 13: '종합 선물 세트' };
+  const STAMP_NAMES: Record<number, string> = { 8: '다리떨기', 9: '기침', 10: 'AI 안경', 11: '리트라이 고양이', 12: '세무냥이', 13: '종합 선물 세트' };
   const again = Math.max(0, r.bosses.filter((t) => t >= 8).length - new Set(r.bosses.filter((t) => t >= 8)).size);
   $('.boss-stamps').innerHTML = story
     ? VILLAIN_TIERS.map((t, i) => `<span class="stamp villain ${r.bosses.includes(t) ? 'on' : ''}" style="animation-delay:${900 + i * 140}ms">${STAMP_NAMES[t]}${r.bosses.includes(t) ? ' 격파' : ''}</span>`).join('') +

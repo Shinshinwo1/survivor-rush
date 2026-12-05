@@ -539,8 +539,8 @@ function buildAll() {
       { H: '#1e1a2a', h: '#4a4060', S: '#f2c79b', G: '#2a2a38', c: '#3ad8ff', C: '#d8faff', E: '#ff2a3d', w: '#f4f4f8', W: '#ffffff', r: '#1e2a50', R: '#2e4a8a', B: '#3ad8ff', b: '#2a2a3a', k: '#1a1424' },
       5,
     ),
-    // 재수냥이: 필승 머리띠를 맨 회색 고양이, 다크서클에 곁눈질, 손에는 작년 커닝 페이퍼 (2프레임: 눈알 굴리기)
-    jaesucat: sprite(
+    // 리트라이 고양이: 필승 머리띠를 맨 회색 고양이, 다크서클에 곁눈질, 손에는 작년 커닝 페이퍼 (2프레임: 눈알 굴리기)
+    retrycat: sprite(
       [
         [
           '..GG........GG..',
@@ -1288,7 +1288,7 @@ export function iconUrl(id: string): string {
 // 보스 그림: 0~2 시험 · 3~7 시크릿 · 8~13 수능 빌런
 export function bossSprite(tier: number): Sprite {
   const s = sprites();
-  const all = [s.reaper, s.reaper2, s.reaper3, s.principal, s.coach, s.assess, s.omr, s.nsu, s.shaker, s.cougher, s.aiglass, s.jaesucat, s.semucat, s.giftset];
+  const all = [s.reaper, s.reaper2, s.reaper3, s.principal, s.coach, s.assess, s.omr, s.nsu, s.shaker, s.cougher, s.aiglass, s.retrycat, s.semucat, s.giftset];
   return all[tier] ?? s.reaper;
 }
 
