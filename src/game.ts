@@ -1,5 +1,6 @@
 import { setIntensity, sfx } from './audio';
-import { gradCap, hatCanvas, hatOffset, heroSprite, iconCanvas, sprites, type Sprite } from './sprites';
+import { bossSprite, gradCap, hatCanvas, hatOffset, heroSprite, iconCanvas, sprites, type Sprite } from './sprites';
+import { LUNCH, STORY_START, STORY_STAGES, VILLAIN_LEAD, breakName, fmtClock, stageFrom, waveClock } from './story';
 import {
   LIMIT_BONUS,
   PASSIVES,
@@ -14,6 +15,10 @@ import {
   WEAPONS,
   describeTrophy,
   trophyComboText,
+  boltStats,
+  cashStats,
+  tycoonMight,
+  TYCOON_SKILL,
   fusableRelics,
   gritStats,
   micStats,
@@ -64,7 +69,23 @@ const ENEMY_DEFS: Record<EnemyKind, EnemyDef> = {
 };
 
 // tier 0~2: 정규 시험 보스 · tier 3~7: 10분 이후 무작위로 나오는 시크릿 보스
-export const BOSS_NAMES = ['중간고사', '기말고사', '수능', '교장 선생님', '체육 선생님', '수행평가 폭탄', 'OMR 카드', 'N수생의 망령'];
+// tier 8~13: 스토리 모드의 수능 빌런 (13은 마지막 빌런)
+export const BOSS_NAMES = [
+  '중간고사',
+  '기말고사',
+  '수능',
+  '교장 선생님',
+  '체육 선생님',
+  '수행평가 폭탄',
+  'OMR 카드',
+  'N수생의 망령',
+  '다리떨기 빌런',
+  '기침 빌런',
+  'AI 안경 빌런',
+  '볼펜 딸깍 빌런',
+  '비닐 바스락 빌런',
+  '빌런 종합 선물 세트',
+];
 const BOSS_SUBS = [
   '시험 범위: 1단원 ~ 3단원',
   '시험 범위: 교과서 전 범위',
@@ -74,6 +95,12 @@ const BOSS_SUBS = [
   '마감까지 1분, 전부 터진다',
   '마킹 실수는 용서 없다',
   '"딱 한 번만 더…"',
+  '책상이 쉬지 않고 흔들린다',
+  '콜록… 콜록… 마스크는 턱에',
+  '"정답 스캔 중… 99%"',
+  '딸깍 · 딸깍 · 딸깍 · 딸깍',
+  '시험 중에 과자 봉지를 뜯는다',
+  '모든 빌런의 짓을 혼자 다 한다',
 ];
 const ENRAGE_TEXT = [
   '서술형 문제 등장!',
@@ -84,8 +111,34 @@ const ENRAGE_TEXT = [
   '마감 임박!!',
   '수정테이프 사용 금지!',
   '이번엔 진짜 마지막…',
+  '책상 지진 발생!',
+  '기침 폭풍!',
+  '부정행위 모드 ON!',
+  '딸깍 연타!',
+  '봉지 폭발!',
+  '빌런 대방출!',
 ];
 const SECRET_TIERS = [3, 4, 5, 6, 7];
+export const VILLAIN_TIERS = [8, 9, 10, 11, 12, 13];
+const isSecret = (tier: number) => tier >= 3 && tier <= 7;
+const isVillain = (tier: number) => tier >= 8;
+// 수능 빌런: 체력 배율(보스 기본 체력 기준) · 이동 속도 · 크기
+const VILLAIN_DEFS: Record<number, { hp: number; speed: number; r: number }> = {
+  8: { hp: 1.0, speed: 62, r: 34 },
+  9: { hp: 1.7, speed: 80, r: 34 },
+  10: { hp: 2.6, speed: 84, r: 34 },
+  11: { hp: 1.5, speed: 92, r: 32 },
+  12: { hp: 1.5, speed: 76, r: 34 },
+  13: { hp: 5.5, speed: 70, r: 44 },
+};
+// 빌런 등장 3초 전 알림 아랫줄
+const VILLAIN_WARN: Record<number, string> = {
+  8: '어디선가 책상이 덜덜덜 흔들린다…',
+  9: '뒷자리에서 콜록… 콜록…',
+  10: '누군가의 안경이 수상하게 빛난다',
+  11: '딸깍… 딸깍… 바스락…',
+  13: '모든 소음이 한꺼번에 몰려온다',
+};
 
 // 방학 전 정해진 시각에 일어나는 기믹 이벤트 (10분 이후에는 50초마다 무작위)
 type EventKind = 'blackout' | 'quiz' | 'rush';
@@ -103,7 +156,7 @@ const EVENT_INFO: Record<EventKind, { text: string; sub: string; dur: number; co
 };
 const FIRST_SECRET = 605;
 
-type ShotLook = 'chalk' | 'paper' | 'bubble' | 'mark' | 'wave';
+type ShotLook = 'chalk' | 'paper' | 'bubble' | 'mark' | 'wave' | 'germ' | 'data' | 'ink' | 'crumb';
 
 interface Enemy {
   id: number;
@@ -142,7 +195,102 @@ interface Enemy {
   skill3: number;
   fury: number;
   desperate: boolean;
+  // ---- 수능 빌런 ----
+  lives?: number; // 볼펜 딸깍 빌런: 쓰러져도 한 번 다시 눌린다
+  revT?: number; // 다시 일어나는 중 (맞지 않는다)
+  partner?: Enemy; // 듀오 짝꿍
+  rage?: boolean; // 짝꿍이 쓰러져 강해졌다
+  phantom?: boolean; // 피날레의 빌런 총집합 (공격하지도 맞지도 않는다)
+  combo?: number; // 종합 선물 세트: 다음에 쓸 기술
 }
+
+// 기침 빌런의 기침 구름: 잠깐 피어오른 뒤 안에 있으면 계속 아프다
+interface Cloud {
+  x: number;
+  y: number;
+  r: number;
+  life: number;
+  max: number;
+  tick: number;
+  dmg: number;
+  seed: number;
+}
+
+// 해방 선언: 시험지가 원을 그리며 화면 끝까지 휘몰아친다 (적마다 한 번씩 맞는다)
+interface PaperRing {
+  x: number;
+  y: number;
+  t: number;
+  dur: number;
+  R: number;
+  dmg: number;
+  hit: Set<number>;
+}
+
+// 스토리 모드 진행 상태
+interface StoryState {
+  stage: number; // 지금 교시 (0~4)
+  phase: 'wave' | 'boss' | 'finale' | 'free';
+  t: number; // 지금 단계에서 흐른 시간
+  diff: number; // 난이도 시간 (일반 모드의 몇 초에 해당하는지)
+  diff0: number; // 이번 물결이 시작할 때의 난이도
+  clock: number; // 화면 시계 (자정부터 분)
+  announced: number; // 시작 알림을 띄운 교시
+  lunch: number; // 0 점심 전 · 1 점심시간 · 2 점심 끝
+  event: boolean; // 이번 물결에 기믹 이벤트를 띄웠는지
+  warned: boolean; // 빌런 3초 전 알림
+  bosses: Enemy[]; // 지금 싸우는 빌런
+  cleared: number; // 끝낸 교시 수
+  done: boolean; // 5교시 빌런까지 격파 (피날레 이후)
+  free: number; // 수능이 끝난 뒤 자유 시간(초)
+  nextVillain: number; // 자유 시간: 다음 빌런까지
+  villains: number; // 자유 시간에 돌아온 빌런 무리 수
+  villainBag: number[][];
+  villainWarned: boolean;
+  nextEvent: number;
+  liberation: boolean; // 해방 선언 능력
+  libTimer: number;
+}
+
+function newStory(): StoryState {
+  return {
+    stage: 0,
+    phase: 'wave',
+    t: 0,
+    diff: 0,
+    diff0: 0,
+    clock: STORY_START,
+    announced: -1,
+    lunch: 0,
+    event: false,
+    warned: false,
+    bosses: [],
+    cleared: 0,
+    done: false,
+    free: 0,
+    nextVillain: 0,
+    villains: 0,
+    villainBag: [],
+    villainWarned: false,
+    nextEvent: 0,
+    liberation: false,
+    libTimer: 0,
+  };
+}
+
+// 피날레: 빌런 총집합 → 「해방 선언」 컷인(시간 정지) → 시험지 폭풍 → 「완주」 도장 → 보상
+interface Finale {
+  t: number; // 피날레 시작부터 (게임 시간)
+  cut: number; // 컷인 경과 (실제 시간), -1이면 아직
+  after: number; // 컷인이 끝난 뒤 (게임 시간), -1이면 아직
+}
+const FIN_SUMMON = 1.8;
+const FIN_CAST = 4.4;
+const FIN_CUT = 1.0;
+const FIN_STAMP = 1.5;
+const FIN_STAMP_DUR = 1.7;
+const FIN_END = 3.4;
+const LIB_CD = 20;
 
 // 보스 스킬의 예고 장판(원)과 레이저(직선)
 interface Hazard {
@@ -163,7 +311,7 @@ interface Hazard {
 }
 
 interface Projectile {
-  kind: 'orb' | 'axe' | 'cross' | 'ice' | 'wisp' | 'bubble' | 'pencil';
+  kind: 'orb' | 'axe' | 'cross' | 'ice' | 'wisp' | 'bubble' | 'pencil' | 'cash';
   src: WeaponId | null;
   x: number;
   y: number;
@@ -346,6 +494,9 @@ export interface HudState {
   gold: number;
   boss: number;
   bossName: string;
+  bossClass: '' | 'secret' | 'villain';
+  // 스토리 모드: 시험장 시계와 교시 이름
+  story: { clock: string; label: string; late: boolean; free: boolean } | null;
   weapons: [WeaponId, number, boolean, number][];
   passives: [PassiveId, number][];
   relics: RelicId[];
@@ -364,6 +515,11 @@ export interface RunResult {
   bosses: number[];
   evolved: number;
   evolvedIds: WeaponId[];
+  mode: 'normal' | 'story';
+  storyStage: number; // 끝낸 교시 수
+  storyDone: boolean;
+  freeTime: number;
+  storyClock: string;
 }
 
 export interface ChestReward {
@@ -380,6 +536,7 @@ export interface RunConfig {
   tutorial?: boolean;
   snacks?: SnackId[]; // 매점에서 챙겨 온 간식 (이번 판에만)
   hat?: string | null; // 꾸미기 모자
+  mode?: 'normal' | 'story';
 }
 
 interface Banner {
@@ -415,6 +572,20 @@ const GRAD_END = 2.95;
 const GRAD_CD = 15;
 const GRAD_ORDER: TrophyId[] = ['mic', 'whistle', 'remote', 'omr', 'grit'];
 const GRAD_CONFETTI = ['#ffd23f', '#ff8aa0', '#7ad0ff', '#7dff9a', '#ffffff', '#c89aff'];
+interface CutinLook {
+  cap: boolean; // 학사모를 씌울지
+  icons: string[]; // 아래 줄 아이콘
+  bg: [string, string, string];
+}
+const GRAD_CUTIN: CutinLook = { cap: true, icons: GRAD_ORDER.map((id) => `trophy-${id}`), bg: ['#3a2466', '#120c24', '#2a1a4a'] };
+const FINALE_CUTIN: CutinLook = { cap: false, icons: ['liberation'], bg: ['#1e4a8a', '#0a1430', '#163a6a'] };
+interface StampLook {
+  main: string;
+  top: string;
+  bottom: string;
+}
+const GRAD_STAMP: StampLook = { main: '졸업', top: '전설의 졸업생', bottom: '★ ★ ★ ★ ★' };
+const FINALE_STAMP: StampLook = { main: '완주', top: '대학수학능력시험', bottom: '★ 수능 끝 ★' };
 // 학사모를 머리카락 맨 윗줄보다 이만큼 위에 그린다
 const CAP_OY = -19;
 // 5콤보 첫 발동 연출 (초)
@@ -665,7 +836,11 @@ export class Game {
   private event: { kind: EventKind; life: number; max: number; tick: number } | null = null;
   private eventIdx = 0;
   private nextOtEvent = 640;
-  private bossIntro: { tier: number; life: number; max: number } | null = null;
+  private bossIntro: { tier: number; life: number; max: number; duo: boolean } | null = null;
+  private story: StoryState | null = null;
+  private finale: Finale | null = null;
+  private paperRing: PaperRing | null = null;
+  private clouds: Cloud[] = [];
   shakeOn = localStorage.getItem('vs-shake') !== '0';
   // 졸업 선언 컷인(시간 정지 + 띠)을 매번 보여줄지. 기본은 판마다 처음 한 번만
   gradCutinAlways = localStorage.getItem('vs-gradcut') === '1';
@@ -685,10 +860,10 @@ export class Game {
   private joy: { id: number; ox: number; oy: number; x: number; y: number } | null = null;
 
   onLevelUp: (choices: Choice[]) => void = () => {};
-  onChest: (rewards: ChestReward[], title?: string) => void = () => {};
+  onChest: (rewards: ChestReward[], title?: string, eyebrow?: string) => void = () => {};
   onEnd: (r: RunResult) => void = () => {};
   // 도감 기록용: 시크릿 보스를 처음 만났을 때, 전리품 조합을 처음 발동했을 때
-  onDiscover: (kind: 'secret' | 'combo', id: string) => void = () => {};
+  onDiscover: (kind: 'secret' | 'combo' | 'villain', id: string) => void = () => {};
   onHud: (h: HudState) => void = () => {};
 
   constructor(canvas: HTMLCanvasElement) {
@@ -813,6 +988,10 @@ export class Game {
     this.warnPulse = 0;
     this.bossWarned = 0;
     this.secretWarnedAt = 0;
+    this.story = cfg.mode === 'story' ? newStory() : null;
+    this.finale = null;
+    this.paperRing = null;
+    this.clouds = [];
     this.revives = cfg.meta.revive + (this.snack('charm') ? 1 : 0);
     this.rerolls = 2 + cfg.meta.reroll;
     this.paidRerolls = 0;
@@ -822,7 +1001,9 @@ export class Game {
       this.pendingLevelUps = 1;
     }
     this.bannerQueue = [];
-    this.banner = { text: '시험을 격파하라!', sub: '방학까지 10분 · 중간고사 · 기말고사 · 수능', life: 2.8, color: '#ffe46a' };
+    this.banner = this.story
+      ? { text: '수능 당일 아침', sub: '시험장 입실 완료 · 08:40 1교시 국어 영역 시작', life: 3.2, color: '#8ad0ff' }
+      : { text: '시험을 격파하라!', sub: '방학까지 10분 · 중간고사 · 기말고사 · 수능', life: 2.8, color: '#ffe46a' };
     if (cfg.tutorial) {
       this.bannerQueue.push(
         { text: '이동만 하면 돼요', sub: '공격은 자동 · WASD / 방향키 / 화면 드래그 / 게임패드', life: 3.2, color: '#d8f04a' },
@@ -985,7 +1166,9 @@ export class Game {
       (this.snack('choco') ? 1.08 : 1) *
       this.ch.might *
       (1 + gritStats(this.tl('grit')).might) *
-      (this.trophyCombos.has('graduate') ? 1.25 : 1)
+      (this.trophyCombos.has('graduate') ? 1.25 : 1) *
+      (this.trophyCombos.has('tycoon') ? 1 + tycoonMight(this.shownGold) : 1) *
+      (this.story?.liberation ? 1.2 : 1)
     );
   }
   private get cdMult() {
@@ -1019,7 +1202,8 @@ export class Game {
     return (1 + 0.08 * this.pl('wisdom') + 0.08 * this.meta('growth')) * (this.relics.has('sage') ? 1.25 : 1) * (this.trait('lampkeeper') ? 1.15 : 1);
   }
   private get goldMult() {
-    return (1 + 0.15 * this.meta('gold')) * (this.relics.has('sage') ? 1.25 : 1);
+    const cash = this.tl('money5');
+    return (1 + 0.15 * this.meta('gold')) * (this.relics.has('sage') ? 1.25 : 1) * (cash ? 1 + cashStats(cash).gold : 1);
   }
   private get critMult() {
     return (this.relics.has('berserk') ? 3 : 2) + omrStats(this.tl('omr')).critDmg;
@@ -1113,12 +1297,19 @@ export class Game {
       this.updateGradFrozen(this.rdt);
       return;
     }
+    // 피날레 「해방 선언」 컷인 동안에도 시간이 멈춘다
+    if (this.finaleFrozen) {
+      this.updateFinaleFrozen(this.rdt);
+      return;
+    }
     if (this.grad.pending) {
       this.grad.pending = false;
       this.startGradIntro();
       return;
     }
     this.time += dt;
+    if (this.story) this.updateStory(dt);
+    if (this.finale) this.updateFinale(dt);
     const p = this.player;
 
     const [mx, my] = this.readMove();
@@ -1163,11 +1354,13 @@ export class Game {
     for (const tool of Object.values(this.tools)) tool.t = Math.max(0, tool.t - dt);
     this.updateWeapons(dt);
     this.updateTrophies(dt);
+    this.updatePaperRing(dt);
     this.updateSweeps(dt);
     this.updateSticky();
     this.updateProjectiles(dt);
     this.updateEnemyShots(dt);
     this.updateHazards(dt);
+    this.updateClouds(dt);
     this.updateZones(dt);
     this.updateBombs(dt);
     this.updatePickups(dt);
@@ -1204,8 +1397,9 @@ export class Game {
         return;
       }
     }
-    if (!this.cleared && this.time >= VICTORY_TIME) this.startOvertime();
-    if (this.pendingLevelUps > 0 && !this.paused) this.offerLevelUp();
+    if (!this.story && !this.cleared && this.time >= VICTORY_TIME) this.startOvertime();
+    // 피날레 연출 중에는 레벨업 창을 미뤘다가 완주 보상 창을 닫은 뒤에 띄운다
+    if (this.pendingLevelUps > 0 && !this.paused && !this.finale) this.offerLevelUp();
     this.emitHud();
   }
 
@@ -1229,16 +1423,22 @@ export class Game {
     sfx.siren();
   }
 
+  private randomEvent() {
+    const kinds: EventKind[] = ['blackout', 'quiz', 'rush'];
+    this.startEvent(kinds[Math.floor(Math.random() * kinds.length)]);
+  }
+
   private updateEvent(dt: number) {
     const t = this.time;
-    if (this.eventIdx < EVENTS.length && t >= EVENTS[this.eventIdx].t) {
-      this.startEvent(EVENTS[this.eventIdx].kind);
-      this.eventIdx++;
-    }
-    if (t >= VICTORY_TIME && t >= this.nextOtEvent) {
-      this.nextOtEvent += 50;
-      const kinds: EventKind[] = ['blackout', 'quiz', 'rush'];
-      this.startEvent(kinds[Math.floor(Math.random() * kinds.length)]);
+    if (!this.story) {
+      if (this.eventIdx < EVENTS.length && t >= EVENTS[this.eventIdx].t) {
+        this.startEvent(EVENTS[this.eventIdx].kind);
+        this.eventIdx++;
+      }
+      if (t >= VICTORY_TIME && t >= this.nextOtEvent) {
+        this.nextOtEvent += 50;
+        this.randomEvent();
+      }
     }
     const ev = this.event;
     if (!ev) return;
@@ -1263,8 +1463,8 @@ export class Game {
     return Math.min(1, (ev.max - ev.life) / 0.6, ev.life / 1.2);
   }
 
-  private startBossIntro(tier: number) {
-    this.bossIntro = { tier, life: 2.6, max: 2.6 };
+  private startBossIntro(tier: number, duo = false) {
+    this.bossIntro = { tier, life: 2.6, max: 2.6, duo };
     if (this.banner && this.banner.life > 0.3) this.banner.life = 0.3;
     this.slowmo = Math.max(this.slowmo, 0.7);
   }
@@ -1276,36 +1476,42 @@ export class Game {
     this.finish(true);
   }
 
+  // 난이도 시간: 일반 모드는 버틴 시간 그대로, 스토리 모드는 교시 진행에 맞춘 값 (자유 시간은 10분 + 자유 시간)
+  private get dtime() {
+    const st = this.story;
+    if (!st) return this.time;
+    return st.phase === 'free' ? VICTORY_TIME + st.free : st.diff;
+  }
   private get overMinutes() {
-    return Math.max(0, (this.time - VICTORY_TIME) / 60);
+    return Math.max(0, (this.dtime - VICTORY_TIME) / 60);
   }
   // 보충수업 잔몹 체력: 10분에 1.4배로 뛰고, 이후 분마다 1.25배씩
   private get otHp() {
-    return this.time >= VICTORY_TIME ? 1.4 * Math.pow(1.25, this.overMinutes) : 1;
+    return this.dtime >= VICTORY_TIME ? 1.4 * Math.pow(1.25, this.overMinutes) : 1;
   }
   // 보충수업 공격력 (잔몹 · 보스 공통): 10분에 1.2배로 뛰고, 15분까지 천천히 올라 1.4배에서 멈춘다
   private get otDmg() {
-    if (this.time < VICTORY_TIME) return 1;
+    if (this.dtime < VICTORY_TIME) return 1;
     return 1.2 + (OT_DMG_CAP - 1.2) * Math.min(1, this.overMinutes / OT_DMG_RAMP);
   }
   // 공격력이 시간에 따라 오르는 몫은 10분에서 멈춘다 (보충수업에서는 otDmg만 오른다)
   private get dmgTime() {
-    return Math.min(this.time, VICTORY_TIME);
+    return Math.min(this.dtime, VICTORY_TIME);
   }
   private get otSpeed() {
-    return this.time >= VICTORY_TIME ? Math.min(1.6, 1.1 + 0.05 * this.overMinutes) : 1;
+    return this.dtime >= VICTORY_TIME ? Math.min(1.6, 1.1 + 0.05 * this.overMinutes) : 1;
   }
   // 보충수업 보스 체력: 등장 순서 · 시간에 따라 오르는 몫에 분마다 1.1배를 더해 잔몹과 상승폭을 맞춘다
   private get otBossHp() {
-    return this.time >= VICTORY_TIME ? Math.pow(1.1, this.overMinutes) : 1;
+    return this.dtime >= VICTORY_TIME ? Math.pow(1.1, this.overMinutes) : 1;
   }
   // 초반 완화: 시작할 때 0.44배에서 4분까지 서서히 1배로 올라간다
   private get earlyEase() {
-    return Math.min(1, 0.44 + 0.56 * (this.time / 240));
+    return Math.min(1, 0.44 + 0.56 * (this.dtime / 240));
   }
 
   private get enemyCap() {
-    return this.time >= VICTORY_TIME ? MAX_ENEMIES_OVERTIME : MAX_ENEMIES;
+    return this.dtime >= VICTORY_TIME ? MAX_ENEMIES_OVERTIME : MAX_ENEMIES;
   }
 
   private revive() {
@@ -1328,25 +1534,626 @@ export class Game {
     this.flash = 0.6;
   }
 
+  // ======================= 스토리 모드: 수능 보러 가는 날 =======================
+  // 쉬는 시간 · 점심시간에는 잔몹이 덜 나온다 (1교시 전 입실 시간은 그대로)
+  private get storyRate() {
+    const st = this.story;
+    if (!st || st.phase !== 'wave' || st.stage === 0) return 1;
+    const stage = STORY_STAGES[st.stage];
+    if (st.clock >= stage.start) return 1;
+    return st.clock >= LUNCH.start && st.clock < LUNCH.end ? 0.4 : 0.6;
+  }
+
+  private updateStory(dt: number) {
+    const st = this.story!;
+    st.t += dt;
+    if (st.phase === 'wave') {
+      const stage = STORY_STAGES[st.stage];
+      const prog = Math.min(1, st.t / stage.wave);
+      st.clock = waveClock(stage, stageFrom(st.stage), prog);
+      st.diff = st.diff0 + (stage.anchor - st.diff0) * prog;
+      if (st.announced < st.stage && st.clock >= stage.start) {
+        st.announced = st.stage;
+        this.announce({ text: `${stage.period} · ${stage.subject}`, sub: stage.flavor, life: 3, color: '#8ad0ff' });
+        sfx.bell();
+        setIntensity(1);
+      }
+      if (st.lunch === 0 && st.clock >= LUNCH.start) {
+        st.lunch = 1;
+        const p = this.player;
+        const heal = Math.round(p.maxHp * 0.4);
+        p.hp = Math.min(p.maxHp, p.hp + heal);
+        this.texts.push({ x: p.x, y: p.y - 40, vy: -40, text: `+${heal}`, life: 1.2, max: 1.2, color: '#7dff9a', size: 18 });
+        this.announce({ text: '점심시간!', sub: '급식 먹고 체력 40% 회복 · 잠깐 숨 돌리기', life: 3, color: '#7dff9a' });
+        sfx.heal();
+      }
+      if (st.lunch === 1 && st.clock >= LUNCH.end) {
+        st.lunch = 2;
+        this.announce({ text: '점심시간 끝', sub: `곧 ${stage.period} ${stage.subject} · 자리로 돌아가세요`, life: 2.4, color: '#ffe46a' });
+      }
+      // 2교시부터는 시험 도중에 한 번씩 기믹 이벤트
+      if (!st.event && st.stage >= 1 && prog >= 0.45 && st.clock >= stage.start) {
+        st.event = true;
+        this.randomEvent();
+      }
+      if (!st.warned && st.t >= stage.wave - 3) {
+        st.warned = true;
+        this.announce({ text: `시험 종료 ${VILLAIN_LEAD}분 전…`, sub: VILLAIN_WARN[stage.bosses[0]] ?? '무언가 다가온다', life: 2.6, color: '#5ab0ff' }, true);
+        this.warnPulse = 3;
+        sfx.siren();
+      }
+      if (st.t >= stage.wave) this.spawnStoryVillains();
+    } else if (st.phase === 'boss') {
+      // 빌런과 싸우는 동안 시계는 종료 1분 전까지 천천히 다가간다
+      const stage = STORY_STAGES[st.stage];
+      st.clock = stage.end - VILLAIN_LEAD + (VILLAIN_LEAD - 1) * (1 - Math.exp(-st.t / 45));
+      st.diff = Math.min(VICTORY_TIME - 1, st.diff + 0.25 * dt);
+      if (st.bosses.every((e) => e.dead)) this.clearStage();
+    } else if (st.phase === 'free') {
+      st.free += dt;
+      this.updateFreeTime(dt);
+    }
+  }
+
+  private spawnStoryVillains() {
+    const st = this.story!;
+    const stage = STORY_STAGES[st.stage];
+    st.phase = 'boss';
+    st.t = 0;
+    st.bosses = this.spawnVillains(stage.bosses, false);
+    this.startBossIntro(stage.bosses[0], stage.bosses.length > 1);
+    this.shake = 12;
+    sfx.bell();
+    sfx.boss();
+    setIntensity(2);
+  }
+
+  // 빌런 무리를 화면 밖에서 불러낸다 (듀오는 서로 반대편에서). again: 자유 시간에 돌아온 빌런
+  private spawnVillains(tiers: number[], again: boolean): Enemy[] {
+    const st = this.story!;
+    const p = this.player;
+    const a0 = Math.random() * Math.PI * 2;
+    const d = Math.hypot(this.viewW, this.viewH) / 2 + 40;
+    const list = tiers.map((tier, i) => {
+      const a = a0 + (i * Math.PI * 2) / tiers.length;
+      const e = this.spawnEnemy('reaper', p.x + Math.cos(a) * d, p.y + Math.sin(a) * d);
+      const def = VILLAIN_DEFS[tier];
+      e.tier = tier;
+      e.r = def.r;
+      e.speed = def.speed + (again ? 10 + st.villains * 3 : 0);
+      const hp = again ? (4 + st.villains * 1.5) * (tiers.length > 1 ? 0.6 : 1) : def.hp;
+      e.maxHp = e.hp = ENEMY_DEFS.reaper.hp * hp * (1 + this.dtime / 240) * this.otBossHp;
+      if (again) {
+        e.dmg *= 1.2;
+        e.xp = 300;
+      }
+      if (tier === 11) e.lives = 1;
+      this.onDiscover('villain', String(tier));
+      return e;
+    });
+    if (list.length === 2) {
+      list[0].partner = list[1];
+      list[1].partner = list[0];
+    }
+    return list;
+  }
+
+  private clearStage() {
+    const st = this.story!;
+    const stage = STORY_STAGES[st.stage];
+    st.clock = stage.end;
+    st.cleared = st.stage + 1;
+    st.bosses = [];
+    if (st.stage === STORY_STAGES.length - 1) {
+      this.startFinale();
+      return;
+    }
+    const next = STORY_STAGES[st.stage + 1];
+    this.announce({ text: `${stage.period} 종료!`, sub: `${breakName(stage.end)} · 다음은 ${next.period} ${next.subject}`, life: 3, color: '#ffe46a' });
+    sfx.bell();
+    st.stage++;
+    st.phase = 'wave';
+    st.t = 0;
+    st.diff0 = st.diff;
+    st.warned = false;
+    st.event = false;
+    setIntensity(1);
+  }
+
+  // ---------- 피날레 ----------
+  private get finaleFrozen() {
+    const f = this.finale;
+    return !!f && f.cut >= 0 && f.cut < FIN_CUT;
+  }
+
+  // 5교시 빌런이 쓰러진 순간: 잔몹이 사라지고 고요해진다
+  private startFinale() {
+    const st = this.story!;
+    st.phase = 'finale';
+    st.t = 0;
+    this.finale = { t: 0, cut: -1, after: -1 };
+    for (const e of this.enemies) {
+      if (e.dead || e.kind === 'reaper') continue;
+      e.dead = true;
+      if (this.fx.length < 300) this.fx.push({ kind: 'puff', x: e.x, y: e.y, life: 0.6, max: 0.6, dir: 0, len: 0, r: e.r * 2.4, color: '#ffffff', seed: Math.random() * 1000 });
+    }
+    this.enemyShots = [];
+    this.hazards = [];
+    this.clouds = [];
+    this.event = null;
+    this.announce({ text: '5교시 종료!', sub: '…그런데 시험장이 아직 시끄럽다?', life: 2.2, color: '#ffe46a' }, true);
+    sfx.bell();
+    setIntensity(1);
+  }
+
+  private updateFinale(dt: number) {
+    const f = this.finale!;
+    const prev = f.t;
+    f.t += dt;
+    if (prev < FIN_SUMMON && f.t >= FIN_SUMMON) this.summonPhantoms();
+    if (f.cut < 0 && f.t >= FIN_CAST) {
+      // 해방 선언: 컷인이 나오는 동안 시간이 멈춘다
+      f.cut = 0;
+      this.flash = Math.max(this.flash, 0.6);
+      sfx.cutin();
+      return;
+    }
+    if (f.after >= 0) {
+      const pa = f.after;
+      f.after += dt;
+      if (pa < FIN_STAMP && f.after >= FIN_STAMP) {
+        this.flash = Math.max(this.flash, 0.7);
+        this.shake = Math.max(this.shake, 16);
+        sfx.stamp();
+      }
+      if (f.after >= FIN_END) this.endFinale();
+    }
+  }
+
+  // 빌런 총집합: 지금까지 쓰러뜨린 빌런이 한꺼번에 둘러싼다 (공격하지 않고 다가오기만 한다)
+  private summonPhantoms() {
+    const p = this.player;
+    const r = Math.max(150, Math.min(300, Math.min(this.viewW, this.viewH) / 2 - 50));
+    VILLAIN_TIERS.forEach((tier, i) => {
+      const a = -Math.PI / 2 + (i / VILLAIN_TIERS.length) * Math.PI * 2;
+      const e = this.spawnEnemy('reaper', p.x + Math.cos(a) * r, p.y + Math.sin(a) * r);
+      e.tier = tier;
+      e.phantom = true;
+      e.r = VILLAIN_DEFS[tier].r;
+      e.hp = e.maxHp = 1;
+      this.fx.push({ kind: 'puff', x: e.x, y: e.y, life: 0.7, max: 0.7, dir: 0, len: 0, r: 80, color: '#ffffff', seed: Math.random() * 1000 });
+    });
+    this.announce({ text: '빌런 총집합!', sub: '쓰러뜨린 빌런들이 한꺼번에 몰려왔다', life: 2.4, color: '#ff6a5a' }, true);
+    this.warnPulse = 2;
+    this.shake = 12;
+    sfx.siren();
+    sfx.boss();
+  }
+
+  // 컷인 동안: 연출 시계만 실제 시간으로 흐른다
+  private updateFinaleFrozen(dt: number) {
+    const f = this.finale!;
+    this.shake = Math.max(0, this.shake - dt * 30);
+    this.flash = Math.max(0, this.flash - dt * 3);
+    f.cut += dt;
+    if (f.cut >= FIN_CUT) {
+      f.cut = FIN_CUT;
+      f.after = 0;
+      // 시간이 다시 흐르는 순간: 시험 종료 종과 함께 시험지 폭풍이 빌런들을 쓸어 간다
+      const p = this.player;
+      this.paperRing = { x: p.x, y: p.y, t: 0, dur: 1.2, R: Math.hypot(this.viewW, this.viewH) / 2 + 80, dmg: 99999, hit: new Set() };
+      this.flash = 1;
+      this.shake = 14;
+      sfx.bell();
+      sfx.domain();
+    }
+  }
+
+  // 빌런 하나가 시험지 폭풍에 휩쓸려 사라진다
+  private popPhantom(e: Enemy) {
+    e.dead = true;
+    const spr = this.spriteFor(e);
+    this.fx.push({ kind: 'corpse', x: e.x, y: e.y, life: 0.25, max: 0.25, dir: 0, len: 0, r: 0, color: '', seed: 0, sprite: spr.white[0], flip: e.face });
+    this.fx.push({ kind: 'nova', x: e.x, y: e.y, life: 0.45, max: 0.45, dir: 0, len: 0, r: 120, color: '#ffd23f', seed: 0 });
+    for (let i = 0; i < 36 && this.particles.length < 840; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = 120 + Math.random() * 300;
+      const paper = i % 3 === 0;
+      this.particles.push({
+        x: e.x,
+        y: e.y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp - 120,
+        life: 1.2,
+        max: 1.2,
+        color: paper ? '#f6f2e4' : GRAD_CONFETTI[i % GRAD_CONFETTI.length],
+        size: paper ? 7 : 5,
+        grav: 240,
+        glow: false,
+        rot: Math.random() * 6,
+        spin: (Math.random() - 0.5) * 18,
+      });
+    }
+    this.texts.push({ x: e.x, y: e.y - e.r - 20, vy: -40, text: '퇴장!', life: 1, max: 1, color: '#ffd23f', size: 16 });
+    this.shake = Math.max(this.shake, 10);
+    sfx.boom();
+  }
+
+  // 피날레가 끝나면 해방 선언 능력을 받고 무한 자유 시간으로
+  private endFinale() {
+    this.finale = null;
+    for (const e of this.enemies) if (e.phantom && !e.dead) this.popPhantom(e);
+    this.startFreeTime();
+    this.paused = true;
+    this.gold += 300 / this.goldMult;
+    sfx.fanfare();
+    this.emitHud();
+    this.onChest(
+      [
+        {
+          icon: 'liberation',
+          name: '해방 선언',
+          desc: `${LIB_CD}초마다 「시험 종료」 종이 울리고 시험지 폭풍이 화면 끝까지 퍼지며 모든 적을 휩쓸어 버립니다. 모든 피해량 +20%`,
+          color: '#ffd23f',
+          evo: true,
+        },
+        { icon: 'gold', name: '수능 완주 보상', desc: '용돈 +300원', color: '#ffd04a', evo: false },
+      ],
+      '수능 완주! 새 능력 획득',
+      'SUNEUNG COMPLETE',
+    );
+  }
+
+  private startFreeTime() {
+    const st = this.story!;
+    st.phase = 'free';
+    st.done = true;
+    st.t = 0;
+    st.free = 0;
+    st.nextVillain = 90;
+    st.nextEvent = 40;
+    st.villainWarned = false;
+    st.liberation = true;
+    st.libTimer = 8;
+    this.cleared = true;
+    this.nextElite = Math.max(this.nextElite, VICTORY_TIME + 10);
+    this.nextSwarm = Math.max(this.nextSwarm, VICTORY_TIME + 20);
+    this.announce({ text: '무한 자유 시간', sub: '이제부터는 끝이 없다 · 빌런이 몇 분마다 돌아온다', life: 3.2, color: '#ffd23f' });
+    setIntensity(3);
+  }
+
+  private updateFreeTime(dt: number) {
+    const st = this.story!;
+    st.nextEvent -= dt;
+    if (st.nextEvent <= 0) {
+      st.nextEvent = 50;
+      this.randomEvent();
+    }
+    // 돌아온 빌런: 처음엔 90초, 점점 짧아져 60초마다 (듀오는 둘이 함께)
+    st.nextVillain -= dt;
+    if (!st.villainWarned && st.nextVillain <= 3) {
+      st.villainWarned = true;
+      this.announce({ text: '빌런이 돌아온다…', sub: '시험이 끝나도 소음은 끝나지 않는다', life: 2.6, color: '#5ab0ff' }, true);
+      this.warnPulse = 3;
+      sfx.siren();
+    }
+    if (st.nextVillain <= 0) {
+      st.villains++;
+      st.villainWarned = false;
+      st.nextVillain = Math.max(60, 90 - st.villains * 6);
+      if (!st.villainBag.length) st.villainBag = [[8], [9], [10], [11, 12], [13]].sort(() => Math.random() - 0.5);
+      const tiers = st.villainBag.pop()!;
+      st.bosses = st.bosses.filter((e) => !e.dead).concat(this.spawnVillains(tiers, true));
+      this.startBossIntro(tiers[0], tiers.length > 1);
+      this.shake = 14;
+      this.flash = 0.4;
+      sfx.bell();
+      sfx.boss();
+    }
+    // 해방 선언
+    if (st.liberation) {
+      st.libTimer -= dt;
+      if (st.libTimer <= 0 && !this.bossIntro && !this.paperRing) {
+        st.libTimer = LIB_CD * this.cdMult;
+        this.castLiberation();
+      }
+    }
+  }
+
+  private castLiberation() {
+    const p = this.player;
+    this.paperRing = { x: p.x, y: p.y, t: 0, dur: 0.8, R: Math.max(this.viewW, this.viewH) * 0.75, dmg: 260 * this.otHp, hit: new Set() };
+    this.texts.push({ x: p.x, y: p.y - 50, vy: -26, text: '시험 종료!', life: 1.2, max: 1.2, color: '#ffd23f', size: 18 });
+    this.flash = Math.max(this.flash, 0.35);
+    this.shake = Math.max(this.shake, 8);
+    sfx.bell();
+    sfx.domain();
+  }
+
+  // 시험지 폭풍: 고리가 지나간 적은 한 번씩 맞는다 (피날레의 빌런은 휩쓸려 사라진다)
+  private updatePaperRing(dt: number) {
+    const ring = this.paperRing;
+    if (!ring) return;
+    ring.t += dt;
+    const k = Math.min(1, ring.t / ring.dur);
+    const r = ring.R * (1 - Math.pow(1 - k, 2));
+    for (const e of this.enemies) {
+      if (e.dead || ring.hit.has(e.id)) continue;
+      if (Math.hypot(e.x - ring.x, e.y - ring.y) > r + e.r) continue;
+      ring.hit.add(e.id);
+      if (e.phantom) this.popPhantom(e);
+      else this.hitEnemy(e, ring.dmg, ring.x, ring.y, 500, null);
+    }
+    for (let i = 0; i < 4 && this.particles.length < 800; i++) {
+      const a = Math.random() * Math.PI * 2;
+      this.particles.push({
+        x: ring.x + Math.cos(a) * r,
+        y: ring.y + Math.sin(a) * r,
+        vx: Math.cos(a) * 160,
+        vy: Math.sin(a) * 160 - 60,
+        life: 0.7,
+        max: 0.7,
+        color: i % 2 ? '#f6f2e4' : '#ffe9a0',
+        size: 6,
+        grav: 180,
+        glow: false,
+        rot: Math.random() * 6,
+        spin: (Math.random() - 0.5) * 16,
+      });
+    }
+    if (ring.t >= ring.dur) this.paperRing = null;
+  }
+
+  private updateClouds(dt: number) {
+    const p = this.player;
+    for (const c of this.clouds) {
+      c.life -= dt;
+      c.tick -= dt;
+      if (c.tick > 0) continue;
+      c.tick = 0.5;
+      // 피어오르는 0.6초 동안은 예고만
+      if (c.max - c.life >= 0.6 && p.iframes <= 0 && Math.hypot(p.x - c.x, p.y - c.y) < c.r + p.r * 0.4) this.damagePlayer(c.dmg, c.x, c.y);
+    }
+    this.clouds = this.clouds.filter((c) => c.life > 0);
+  }
+
+  // 스토리 HUD: 시험장 시계 + 지금 교시
+  private storyHud(st: StoryState) {
+    if (st.phase === 'free') {
+      const s = Math.floor(st.free);
+      return { clock: `+${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`, label: '수능 끝 · 자유 시간', late: false, free: true };
+    }
+    if (st.phase === 'finale') return { clock: fmtClock(STORY_STAGES[STORY_STAGES.length - 1].end), label: '시험 종료', late: false, free: false };
+    const stage = STORY_STAGES[st.stage];
+    const label = st.clock < stage.start ? (st.stage === 0 ? '시험장 입실' : breakName(stageFrom(st.stage))) : `${stage.period} · ${stage.subject}`;
+    return { clock: fmtClock(st.clock), label, late: st.phase === 'boss', free: false };
+  }
+
+  // ---------- 수능 빌런 기술 ----------
+  // 다리떨기: 빌런에게서 학생 쪽으로 책상 지진이 갈라져 나간다 (폭주하면 세 갈래)
+  private villainQuake(e: Enemy, side: boolean) {
+    const p = this.player;
+    const base = Math.atan2(p.y - e.y, p.x - e.x);
+    const len = Math.min(640, Math.hypot(p.x - e.x, p.y - e.y) + 110);
+    const n = 7;
+    for (const off of side ? [0, -0.42, 0.42] : [0]) {
+      const a = base + off;
+      for (let i = 1; i <= n; i++) {
+        const d = (i / n) * len;
+        this.warnCircle(e.x + Math.cos(a) * d, e.y + Math.sin(a) * d, 46, 0.65 + i * 0.09, this.bossDmg(13), '#ffb03a');
+      }
+    }
+    this.say(e, '책상 지진!');
+    sfx.warn();
+  }
+
+  // 기침: 부채꼴로 튀는 침방울
+  private villainCough(e: Enemy, n: number) {
+    const p = this.player;
+    const base = Math.atan2(p.y - e.y, p.x - e.x);
+    for (let i = 0; i < n; i++) this.shot(e.x, e.y - 14, base + (Math.random() - 0.5) * 0.9, 140 + Math.random() * 110, this.bossDmg(8), 'germ', 8, 3.2);
+    sfx.bossShot();
+  }
+
+  // 기침 구름: 학생 근처에 피어올라 한동안 남는다
+  private villainClouds(e: Enemy, n: number) {
+    const p = this.player;
+    for (let i = 0; i < n && this.clouds.length < 14; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = i === 0 ? 0 : 80 + Math.random() * 120;
+      this.clouds.push({ x: p.x + p.dirX * 30 + Math.cos(a) * r, y: p.y + p.dirY * 30 + Math.sin(a) * r, r: 66, life: 5.5, max: 5.5, tick: 0, dmg: this.bossDmg(7), seed: Math.random() * 1000 });
+    }
+    this.say(e, '콜록콜록!');
+  }
+
+  // AI 안경: 부채꼴로 훑고 지나가는 스캔 레이저
+  private villainScan(e: Enemy, n: number) {
+    const p = this.player;
+    const base = Math.atan2(p.y - e.y, p.x - e.x);
+    const flip = Math.random() < 0.5 ? 1 : -1;
+    for (let i = 0; i < n; i++) {
+      const a = base + flip * (i / (n - 1) - 0.5) * 1.15;
+      this.warnLine(e.x + Math.cos(a) * 380, e.y + Math.sin(a) * 380, a, 380, 12, 0.7 + i * 0.1, this.bossDmg(15), '#3ad8ff', 0.25);
+    }
+    this.say(e, '정답 스캔 중…');
+    sfx.warn();
+  }
+
+  // AI 안경: 학생이 갈 곳을 미리 계산해서 쏜다
+  private villainPredict(e: Enemy, n: number) {
+    const p = this.player;
+    const sp = 270;
+    const t = Math.hypot(p.x - e.x, p.y - e.y) / sp;
+    const lead = p.moving ? this.moveSpeed * t * 0.55 : 0;
+    const base = Math.atan2(p.y + p.dirY * lead - e.y, p.x + p.dirX * lead - e.x);
+    for (let i = 0; i < n; i++) this.shot(e.x, e.y - 18, base + (n === 1 ? 0 : (i / (n - 1) - 0.5) * 0.22), sp, this.bossDmg(9), 'data', 7, 4);
+    sfx.bossShot();
+  }
+
+  // 볼펜 딸깍: 잉크 폭탄
+  private villainInk(e: Enemy, n: number) {
+    const p = this.player;
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = i === 0 ? 0 : 60 + Math.random() * 120;
+      this.warnCircle(p.x + p.dirX * 40 + Math.cos(a) * r, p.y + p.dirY * 40 + Math.sin(a) * r, 56, 1.0 + i * 0.08, this.bossDmg(14), '#3a6ad8');
+    }
+    this.say(e, '잉크 폭탄!');
+    sfx.warn();
+  }
+
+  // 볼펜 딸깍: 잉크 연사 한 발
+  private villainInkShot(e: Enemy, dmg: number) {
+    const p = this.player;
+    const a = Math.atan2(p.y - e.y, p.x - e.x) + (Math.random() - 0.5) * 0.25;
+    this.shot(e.x, e.y - 10, a, 300, this.bossDmg(dmg), 'ink', 6, 3.5);
+    sfx.click();
+  }
+
+  // 비닐 바스락: 과자 봉지 투하
+  private villainBags(e: Enemy, n: number) {
+    const p = this.player;
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = i === 0 ? 0 : 70 + Math.random() * 140;
+      this.warnCircle(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r, 62, 1.2 + i * 0.06, this.bossDmg(15), '#ff8a2a');
+    }
+    this.say(e, '봉지 폭탄!');
+    sfx.warn();
+  }
+
+  // 비닐 바스락: 부스럭 음파 고리 + 과자 부스러기
+  private villainRustle(e: Enemy, n: number) {
+    this.ring(e.x, e.y, n, Math.random(), 175, this.bossDmg(9), 'wave');
+    this.fan(e, 5, 0.8, 230, this.bossDmg(9), 'crumb');
+    this.say(e, '부스럭부스럭…');
+    sfx.whistle();
+  }
+
+  // 종합 선물 세트: 빌런 다섯의 대표 기술
+  private giftMove(e: Enemy, i: number) {
+    if (i === 0) this.villainQuake(e, false);
+    else if (i === 1) {
+      this.villainCough(e, 11);
+      this.villainClouds(e, 2);
+    } else if (i === 2) this.villainScan(e, 7);
+    else if (i === 3) {
+      e.burst = 7;
+      e.shoot = 0;
+      this.villainInk(e, 3);
+    } else if (i === 4) this.villainBags(e, 5);
+    else this.villainRustle(e, 18);
+  }
+
+  // 볼펜 딸깍 빌런: 쓰러져도 한 번은 '딸깍' 다시 눌려 일어난다
+  private clickRevive(e: Enemy) {
+    e.lives = (e.lives ?? 1) - 1;
+    e.hp = e.maxHp * 0.6;
+    e.revT = 1.6;
+    e.enraged = true;
+    e.desperate = false;
+    e.burst = 0;
+    e.windup = 0;
+    e.dash = 0;
+    this.announce({ text: '딸깍! 다시 눌렸다', sub: '볼펜 딸깍 빌런이 다시 일어난다 · 체력 60%', life: 2.4, color: '#5a8aff' }, true);
+    this.say(e, '딸깍!');
+    this.flash = Math.max(this.flash, 0.5);
+    this.shake = Math.max(this.shake, 12);
+    for (let i = 0; i < 24 && this.particles.length < 820; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = 80 + Math.random() * 220;
+      this.particles.push({ x: e.x, y: e.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.6, max: 0.6, color: i % 2 ? '#3a6ad8' : '#9ac0ff', size: 4, grav: 0, glow: true });
+    }
+    sfx.click();
+    sfx.boss();
+  }
+
+  // 듀오: 짝꿍이 쓰러지면 남은 쪽이 강해진다
+  private duoRage(o: Enemy) {
+    o.rage = true;
+    o.speed *= 1.25;
+    o.dmg *= 1.3;
+    o.r *= 1.12;
+    o.flash = 0.3;
+    this.say(o, '짝꿍의 복수다!');
+    sfx.boss();
+  }
+
+  // ---------- 수능 빌런 전리품: 5억원 · 10억원 ----------
+  private get tycoon() {
+    return this.trophyCombos.has('tycoon') ? TYCOON_SKILL : 1;
+  }
+
+  // 5억원: 가까운 적에게 오만원권 다발을 던진다 (꿰뚫는다)
+  private throwCash(lv: number) {
+    const p = this.player;
+    const st = cashStats(lv);
+    const targets = this.nearestEnemies(st.n, 560);
+    for (let i = 0; i < st.n; i++) {
+      const t = targets.length ? targets[i % targets.length] : null;
+      const base = t ? Math.atan2(t.y - p.y, t.x - p.x) : Math.atan2(p.dirY, p.dirX) + (i - (st.n - 1) / 2) * 0.35;
+      const a = base + (Math.random() - 0.5) * 0.14;
+      this.projectiles.push(this.mkProjectile('cash', null, p.x, p.y - 10, Math.cos(a) * 400, Math.sin(a) * 400, 11 * this.areaMult, st.dmg * this.tycoon * this.gradDmg, 5, 1.2, false));
+    }
+    if (Math.random() < 0.3) this.texts.push({ x: p.x, y: p.y - 44, vy: -24, text: '돈으로 해결!', life: 0.9, max: 0.9, color: '#ffd23f', size: 13 });
+    sfx.coin();
+  }
+
+  // 10억원: 화면 안의 적에게 돈벼락 (보스 · 우등생부터)
+  private moneyBolt(lv: number) {
+    const st = boltStats(lv);
+    const p = this.player;
+    const hw = this.viewW / 2;
+    const hh = this.viewH / 2;
+    const vis = this.enemies.filter((e) => !e.dead && !e.phantom && Math.abs(e.x - this.cam.x) < hw && Math.abs(e.y - this.cam.y) < hh);
+    vis.sort((a, b) => Number(b.kind === 'reaper') - Number(a.kind === 'reaper') || Number(b.elite) - Number(a.elite) || Math.random() - 0.5);
+    const r = st.r * this.areaMult;
+    for (let i = 0; i < st.n; i++) {
+      const e = vis[i];
+      const a = Math.random() * Math.PI * 2;
+      const x = e ? e.x : p.x + Math.cos(a) * 160;
+      const y = e ? e.y : p.y + Math.sin(a) * 160;
+      this.query(x, y, r, (o) => this.hitEnemy(o, st.dmg * this.tycoon * this.gradDmg, x, y, 160, null));
+      this.fx.push({ kind: 'bolt', x, y, life: 0.3, max: 0.3, dir: 0, len: 0, r, color: '#ffd23f', seed: Math.random() * 1000 });
+      this.fx.push({ kind: 'nova', x, y, life: 0.3, max: 0.3, dir: 0, len: 0, r: r * 1.2, color: '#ffd23f', seed: 0 });
+      for (let k = 0; k < 8 && this.particles.length < 800; k++) {
+        const pa = -Math.PI / 2 + (Math.random() - 0.5) * 2.2;
+        const sp = 120 + Math.random() * 200;
+        this.particles.push({ x, y, vx: Math.cos(pa) * sp, vy: Math.sin(pa) * sp, life: 0.8, max: 0.8, color: k % 2 ? '#ffd23f' : '#e8a83a', size: 5, grav: 420, glow: false, rot: Math.random() * 6, spin: (Math.random() - 0.5) * 14 });
+      }
+    }
+    this.shake = Math.max(this.shake, 6);
+    sfx.zap();
+    sfx.coin();
+  }
+
   private finish(victory: boolean) {
     if (this.ended) return;
     this.ended = true;
     this.running = false;
     this.joy = null;
     this.emitHud();
-    if (victory) sfx.victory();
+    const st = this.story;
+    const win = st ? st.done : victory;
+    if (win) sfx.victory();
     else sfx.gameOver();
     const goldMult = this.goldMult;
     this.onEnd({
-      victory,
+      victory: win,
       time: this.time,
       kills: this.kills,
       level: this.level,
-      gold: Math.round(this.gold * goldMult) + (victory ? 300 : 0) + Math.floor(this.overMinutes) * 80,
+      // 스토리 모드의 완주 보상 300원은 피날레에서 이미 받았다
+      gold: Math.round(this.gold * goldMult) + (win && !st ? 300 : 0) + Math.floor(this.overMinutes) * 80,
       damage: [...this.damageBy.entries()].sort((a, b) => b[1] - a[1]),
       bosses: [...this.bossKills],
       evolved: this.evolved.size,
       evolvedIds: [...this.evolved],
+      mode: st ? 'story' : 'normal',
+      storyStage: st ? st.cleared : 0,
+      storyDone: st ? st.done : false,
+      freeTime: st ? st.free : 0,
+      storyClock: st ? this.storyHud(st).clock : '',
     });
   }
 
@@ -1358,9 +2165,19 @@ export class Game {
   }
 
   private emitHud() {
-    const boss = this.enemies.find((e) => e.kind === 'reaper' && !e.dead);
+    const boss = this.enemies.find((e) => e.kind === 'reaper' && !e.dead && !e.phantom);
+    let bossFrac = boss ? boss.hp / boss.maxHp : -1;
+    let bossName = boss ? (isSecret(boss.tier) ? `시크릿 · ${BOSS_NAMES[boss.tier]}` : BOSS_NAMES[boss.tier]) : '';
+    // 듀오: 두 빌런의 체력을 합쳐 한 줄로
+    if (boss && boss.partner) {
+      const pair = [boss, boss.partner];
+      bossFrac = pair.reduce((a, x) => a + (x.dead ? 0 : Math.max(0, x.hp)), 0) / pair.reduce((a, x) => a + x.maxHp, 0);
+      bossName = '딸깍 · 바스락 듀오';
+    }
     this.onHud({
-      bossName: boss ? (boss.tier >= 3 ? `시크릿 · ${BOSS_NAMES[boss.tier]}` : BOSS_NAMES[boss.tier]) : '',
+      bossName,
+      bossClass: boss ? (isVillain(boss.tier) ? 'villain' : isSecret(boss.tier) ? 'secret' : '') : '',
+      story: this.story ? this.storyHud(this.story) : null,
       hp: this.player.hp,
       maxHp: this.player.maxHp,
       level: this.level,
@@ -1369,7 +2186,7 @@ export class Game {
       time: this.time,
       kills: this.kills,
       gold: this.shownGold,
-      boss: boss ? boss.hp / boss.maxHp : -1,
+      boss: bossFrac,
       weapons: [...this.weapons.entries()].map(([id, lv]) => [id, lv, this.evolved.has(id), this.limits.get(id) ?? 0]),
       passives: [...this.passives.entries()],
       relics: [...this.relics],
@@ -1387,7 +2204,7 @@ export class Game {
   }
 
   private pickKind(): EnemyKind {
-    const t = this.time;
+    const t = this.dtime;
     const r = Math.random();
     if (t >= VICTORY_TIME) return r < 0.05 ? 'bat' : r < 0.14 ? 'zombie' : r < 0.24 ? 'slime' : r < 0.42 ? 'skeleton' : r < 0.6 ? 'ghost' : r < 0.77 ? 'witch' : 'knight';
     if (t < 50) return r < 0.75 ? 'bat' : 'zombie';
@@ -1409,7 +2226,7 @@ export class Game {
   private spawnEnemy(kind: EnemyKind, x?: number, y?: number): Enemy {
     const def = ENEMY_DEFS[kind];
     const [sx, sy] = x !== undefined && y !== undefined ? [x, y] : this.spawnPos();
-    const hpScale = 1 + (this.time / 60) * 0.5 + Math.pow(this.time / 300, 2) * 0.9;
+    const hpScale = 1 + (this.dtime / 60) * 0.5 + Math.pow(this.dtime / 300, 2) * 0.9;
     const hp = def.hp * hpScale * (kind === 'reaper' ? 1 : this.otHp * this.earlyEase);
     const e: Enemy = {
       id: this.nextId++,
@@ -1454,10 +2271,13 @@ export class Game {
   }
 
   private spawn(dt: number) {
-    const t = this.time;
+    const st = this.story;
+    // 피날레 연출 동안에는 아무도 나오지 않는다
+    if (st && st.phase === 'finale') return;
+    const t = this.dtime;
     const over = t >= VICTORY_TIME;
     const rate = over ? Math.min(44, 20 + this.overMinutes * 5) : Math.min(18, 0.8 + t / 16 + Math.pow(t / 170, 2));
-    this.spawnAcc += dt * rate * this.earlyEase;
+    this.spawnAcc += dt * rate * this.earlyEase * this.storyRate;
     while (this.spawnAcc >= 1) {
       this.spawnAcc -= 1;
       if (this.enemies.length < this.enemyCap) {
@@ -1489,6 +2309,8 @@ export class Game {
       ];
       this.announce({ text: label, sub: '포위망을 뚫어라', life: 2.2, color: '#ff9a8a' });
     }
+    // 스토리 모드의 빌런은 교시 진행(updateStory)이 부른다
+    if (st) return;
 
     if (this.bossWarned === this.bossIdx && this.bossIdx < BOSS_TIMES.length && t >= BOSS_TIMES[this.bossIdx] - 3) {
       this.bossWarned++;
@@ -1587,6 +2409,15 @@ export class Game {
         const [nx, ny] = this.spawnPos();
         e.x = nx;
         e.y = ny;
+        continue;
+      }
+      if (e.phantom) {
+        // 피날레의 빌런 총집합: 공격하지 않고 천천히 다가오기만 한다
+        e.x += (dx / d) * 26 * dt;
+        e.y += (dy / d) * 26 * dt;
+        e.anim += dt * 5;
+        e.flash = Math.max(0, e.flash - dt);
+        if (Math.abs(dx) > 4) e.face = dx > 0 ? 1 : -1;
         continue;
       }
 
@@ -1767,9 +2598,19 @@ export class Game {
   // 반환값: [이동 x, 이동 y, 속도 배율] — null이면 기본 추적
   private bossSkill(e: Enemy, dt: number, ux: number, uy: number): [number, number, number] | null {
     const p = this.player;
+    if (e.revT && e.revT > 0) {
+      // 볼펜 딸깍 빌런이 다시 일어나는 중: 멈춰서 깜빡인다
+      e.revT -= dt;
+      if (Math.floor(e.revT * 12) % 2 === 0) e.flash = 0.05;
+      if (e.revT <= 0) {
+        this.ring(e.x, e.y, 20, Math.random(), 190, this.bossDmg(9), 'ink');
+        this.say(e, '딸깍딸깍!');
+      }
+      return [ux, uy, 0];
+    }
     if (!e.enraged && e.hp < e.maxHp * 0.5) {
       e.enraged = true;
-      this.announce({ text: `${BOSS_NAMES[e.tier]} · ${ENRAGE_TEXT[e.tier]}`, sub: '보스가 폭주한다!', life: 2.4, color: '#ff4a5a' });
+      this.announce({ text: `${BOSS_NAMES[e.tier]} · ${ENRAGE_TEXT[e.tier]}`, sub: isVillain(e.tier) ? '빌런이 폭주한다!' : '보스가 폭주한다!', life: 2.4, color: '#ff4a5a' });
       this.shake = Math.max(this.shake, 10);
       sfx.boss();
     }
@@ -1779,7 +2620,7 @@ export class Game {
       this.shake = Math.max(this.shake, 12);
       sfx.boss();
     }
-    const k = e.enraged ? 0.65 : 1;
+    const k = (e.enraged ? 0.65 : 1) * (e.rage ? 0.7 : 1);
     e.skill -= dt;
     e.skill2 -= dt;
     e.skill3 -= dt;
@@ -1946,6 +2787,104 @@ export class Game {
         }
         if (ready('skill2', 8)) this.summonRing('ghost', 6, 300, p.x, p.y);
         break;
+      case 8: // 다리떨기 빌런: 다리를 떨 때마다 책상 진동 고리, 책상 지진, 문제집 소환
+        if (Math.random() < dt * 4) this.shake = Math.max(this.shake, 2);
+        if (e.burst > 0) {
+          if (ready('shoot', 0.3)) {
+            e.burst--;
+            e.angle += 0.23;
+            this.ring(e.x, e.y + 16, e.enraged ? 18 : 14, e.angle, 165, this.bossDmg(9), 'wave');
+            this.shake = Math.max(this.shake, 4);
+            sfx.bossShot();
+          }
+          return [ux, uy, 0.3];
+        }
+        if (ready('skill', 3.6)) {
+          e.burst = 3;
+          e.shoot = 0;
+          this.say(e, '덜덜덜덜…');
+        }
+        if (ready('skill2', 6.5)) this.villainQuake(e, e.enraged);
+        if (ready('skill3', 11)) {
+          this.summonRing('skeleton', e.enraged ? 6 : 4, 90, e.x, e.y);
+          this.say(e, '문제집이 쏟아진다!');
+        }
+        break;
+      case 9: // 기침 빌런: 침방울 부채꼴, 기침 구름, 잔소리 소환, 폭주하면 나선형 기침
+        if (ready('skill', 2.6)) this.villainCough(e, e.enraged ? 13 : 9);
+        if (ready('skill2', 7)) this.villainClouds(e, e.enraged ? 4 : 3);
+        if (ready('skill3', 11)) {
+          this.summonRing('slime', 5, 80, e.x, e.y);
+          this.say(e, '에취!');
+        }
+        if (e.enraged && ready('shoot', 0.25)) {
+          e.angle += 0.45;
+          for (let i = 0; i < 2; i++) this.shot(e.x, e.y - 14, e.angle + i * Math.PI, 150, this.bossDmg(8), 'germ', 8, 3);
+        }
+        break;
+      case 10: // AI 안경 빌런: 스캔 레이저, 예측 사격, 알람 해킹, 폭주하면 정답 전송(OMR 레이저)
+        if (ready('skill', 5)) this.villainScan(e, e.enraged ? 9 : 7);
+        if (ready('shoot', 1.6)) this.villainPredict(e, 3);
+        if (ready('skill2', 10)) {
+          this.summonRing('knight', e.enraged ? 4 : 3, 230, p.x, p.y);
+          this.say(e, '알람 해킹 완료');
+        }
+        if (e.enraged && ready('skill3', 6.5)) {
+          this.omrLines(4, Math.random() < 0.5 ? 0 : Math.PI / 2, this.bossDmg(18), 1.0);
+          this.say(e, '정답 전송!');
+        }
+        break;
+      case 11: // 볼펜 딸깍 빌런: 잉크 연사, 잉크 폭탄, 돌진 (한 번 다시 일어난다)
+        if (e.burst > 0) {
+          if (ready('shoot', 0.12)) {
+            e.burst--;
+            this.villainInkShot(e, 8);
+          }
+          return [ux, uy, 0.45];
+        }
+        if (ready('skill', 3.2)) {
+          e.burst = e.enraged ? 9 : 6;
+          e.shoot = 0;
+          this.say(e, '딸깍딸깍딸깍!');
+        }
+        if (ready('skill2', 6)) this.villainInk(e, e.enraged ? 5 : 4);
+        if (ready('skill3', 7.5)) {
+          this.startDash(e, 0.5);
+          return [ux, uy, 0];
+        }
+        break;
+      case 12: // 비닐 바스락 빌런: 부스럭 음파 + 과자 부스러기, 과자 봉지 투하, 부스러기 소환
+        if (ready('skill', 3)) this.villainRustle(e, e.enraged ? 22 : 16);
+        if (ready('skill2', 6.5)) this.villainBags(e, e.enraged ? 6 : 5);
+        if (ready('skill3', 9)) {
+          this.summonRing('slimeling', 8, 60, e.x, e.y);
+          this.say(e, '과자 부스러기 공격!');
+        }
+        break;
+      case 13: {
+        // 빌런 종합 선물 세트: 다섯 빌런의 기술을 돌아가며 쓴다 (폭주하면 두 개씩)
+        if (Math.random() < dt * 3) this.shake = Math.max(this.shake, 2);
+        if (e.burst > 0) {
+          if (ready('shoot', 0.12)) {
+            e.burst--;
+            this.villainInkShot(e, 9);
+          }
+          return [ux, uy, 0.5];
+        }
+        if (ready('skill', 2.6)) {
+          const i = (e.combo ?? 0) % 6;
+          e.combo = (e.combo ?? 0) + 1;
+          this.giftMove(e, i);
+          if (e.enraged) this.giftMove(e, (i + 3) % 6);
+        }
+        if (ready('skill2', 12)) {
+          this.summonRing('skeleton', 4, 100, e.x, e.y);
+          this.summonRing('slime', 3, 60, e.x, e.y);
+          this.say(e, '빌런 대방출!');
+        }
+        if (ready('skill3', 1.9)) this.villainPredict(e, e.enraged ? 4 : 3);
+        break;
+      }
     }
     return null;
   }
@@ -2002,6 +2941,7 @@ export class Game {
 
   private damagePlayer(raw: number, fromX: number, fromY: number) {
     const p = this.player;
+    if (this.finale) return;
     // 지각 대장: 지각 회피술
     if (this.trait('hunter') && Math.random() < 0.15) {
       p.iframes = 0.35;
@@ -2027,7 +2967,7 @@ export class Game {
   }
 
   private hitEnemy(e: Enemy, dmg: number, fromX: number, fromY: number, knock: number, src: WeaponId | null) {
-    if (e.dead) return;
+    if (e.dead || e.phantom || (e.revT ?? 0) > 0) return;
     const crit = Math.random() < this.critChance;
     const chilled =
       (this.evolved.has('frost') && e.frozen > this.time ? 2 : 1) *
@@ -2090,11 +3030,15 @@ export class Game {
 
   private spriteFor(e: Enemy): Sprite {
     const s = sprites();
-    if (e.kind === 'reaper') return [s.reaper, s.reaper2, s.reaper3, s.principal, s.coach, s.assess, s.omr, s.nsu][e.tier] ?? s.reaper;
+    if (e.kind === 'reaper') return bossSprite(e.tier);
     return s[e.kind];
   }
 
   private killEnemy(e: Enemy) {
+    if (e.lives && e.lives > 0) {
+      this.clickRevive(e);
+      return;
+    }
     e.dead = true;
     this.kills++;
     sfx.kill();
@@ -2153,19 +3097,38 @@ export class Game {
 
     if (e.kind === 'reaper') {
       this.bossKills.push(e.tier);
-      this.pickups.push(this.mkPickup(e.x, e.y, 'chest', 3));
-      if (trophyForBoss(e.tier)) this.pickups.push(this.mkPickup(e.x + 50, e.y, 'trophy', e.tier));
+      const villain = isVillain(e.tier);
+      // 듀오: 먼저 쓰러진 쪽은 용돈만, 마지막 하나가 쓰러질 때 족보와 전리품
+      const partner = e.partner && !e.partner.dead ? e.partner : null;
+      // 스토리 5교시의 종합 선물 세트는 피날레로 이어진다 (보상은 피날레에서)
+      const finale = !!this.story && this.story.phase === 'boss' && e.tier === 13;
+      // 전리품: 시크릿 보스는 자기 것, AI 안경은 5억원, 딸깍바스락 듀오는 10억원
+      const loot = villain ? (e.tier === 10 ? 10 : e.tier === 11 || e.tier === 12 ? 11 : -1) : e.tier;
+      const trophy = !partner && loot >= 0 ? trophyForBoss(loot) : undefined;
+      if (!partner && !finale) this.pickups.push(this.mkPickup(e.x, e.y, 'chest', 3));
+      if (trophy) this.pickups.push(this.mkPickup(e.x + 50, e.y, 'trophy', loot));
       for (let i = 0; i < 12; i++) this.pickups.push(this.mkPickup(e.x + (Math.random() - 0.5) * 80, e.y + (Math.random() - 0.5) * 80, 'coin', 5));
+      if (partner) this.duoRage(partner);
       this.announce({
         text: `${BOSS_NAMES[e.tier]} 격파!`,
-        sub: e.tier >= 3 ? '보스 전리품과 전설의 족보를 챙기세요' : '전설의 족보를 획득하세요',
+        sub: partner
+          ? '남은 짝꿍이 복수하러 온다!'
+          : finale
+            ? '드디어 마지막 빌런까지…'
+            : villain
+              ? trophy
+                ? `전리품 「${TROPHIES[trophy].name}」과 족보를 챙기세요`
+                : '족보를 챙기세요'
+              : isSecret(e.tier)
+                ? '보스 전리품과 전설의 족보를 챙기세요'
+                : '전설의 족보를 획득하세요',
         life: 3,
-        color: e.tier >= 3 ? '#d08aff' : '#ffd36b',
+        color: villain ? '#5ab0ff' : isSecret(e.tier) ? '#d08aff' : '#ffd36b',
       });
       this.shake = 18;
       this.flash = 0.8;
       this.slowmo = 0.75;
-      setIntensity(this.time >= VICTORY_TIME ? 3 : 1);
+      setIntensity(this.dtime >= VICTORY_TIME ? 3 : partner ? 2 : 1);
     } else if (e.kind === 'golem') {
       this.pickups.push(this.mkPickup(e.x, e.y, 'chest', 1));
       // 무너진 참고서 탑에서 문제집이 쏟아진다
@@ -2761,6 +3724,10 @@ export class Game {
         }
       }
     }
+    const cash = this.tl('money5');
+    if (cash && this.tickTrophy('money5', dt, cashStats(cash).cd)) this.throwCash(cash);
+    const bolt = this.tl('money10');
+    if (bolt && this.tickTrophy('money10', dt, boltStats(bolt).cd)) this.moneyBolt(bolt);
     if (this.trophyCombos.has('graduate')) this.updateGraduation(dt);
   }
 
@@ -3423,7 +4390,8 @@ export class Game {
       if (d < p.r + 10) {
         // 족보 · 전리품 창은 한 번에 하나씩: 이번 프레임에 이미 창이 떴으면(겹쳐 떨어진 족보 등)
         // 바닥에 그대로 두고, 창을 닫은 뒤 다음 프레임에 줍는다. 같이 주우면 앞 창이 뒤 창에 덮여 사라진다
-        if (this.paused && (pk.kind === 'chest' || pk.kind === 'trophy')) continue;
+        // 피날레 연출 중에도 창이 끼어들지 않게 줍기를 미룬다
+        if ((this.paused || this.finale) && (pk.kind === 'chest' || pk.kind === 'trophy')) continue;
         pk.taken = true;
         this.collect(pk);
       }
@@ -3624,11 +4592,14 @@ export class Game {
     this.drawHeldTools();
     this.drawComboIcons();
     this.drawGradTop();
+    this.drawClouds();
+    this.drawPaperRing();
     this.drawHazards();
     this.drawEnemyShots();
     this.drawTexts();
     ctx.restore();
     this.drawGradFreeze(sx, sy);
+    this.drawFinaleFreeze(sx, sy);
 
     if (this.flash > 0) {
       ctx.fillStyle = `rgba(255,250,235,${this.flash * 0.35})`;
@@ -3656,8 +4627,9 @@ export class Game {
       }
       this.drawPointers();
       // 시간이 멈춘 컷인 동안에는 알림판을 숨겨 연출을 가리지 않는다 (멈춘 동안 알림 시간도 흐르지 않는다)
-      if (!this.gradFrozen) this.drawBanner();
+      if (!this.gradFrozen && !this.finaleFrozen) this.drawBanner();
       this.drawGradScreen();
+      this.drawFinaleScreen();
       this.drawBossIntro();
       this.drawJoystick();
     }
@@ -3861,11 +4833,12 @@ export class Game {
       if (e.kind === 'ghost') ctx.globalAlpha = 0.78;
       let jx = 0;
       if (e.kind === 'reaper' && e.tier === 7) ctx.globalAlpha = 0.8 * (e.windup > 0 ? Math.max(0.1, e.windup / 0.45) : 1);
-      else if ((e.kind === 'reaper' || e.kind === 'knight') && e.windup > 0) jx = (Math.random() - 0.5) * 6;
+      else if (((e.kind === 'reaper' || e.kind === 'knight') && e.windup > 0) || (e.revT ?? 0) > 0) jx = (Math.random() - 0.5) * 6;
       ctx.save();
       ctx.translate(Math.round(e.x + jx), Math.round(e.y - bob + (e.kind === 'bat' ? Math.sin(e.anim * 0.5) * 3 - 6 : 0)));
       if (e.face < 0) ctx.scale(-1, 1);
       if (e.elite) ctx.scale(1.3, 1.3);
+      if (e.rage) ctx.scale(1.12, 1.12);
       ctx.drawImage(img, -spr.w / 2, -spr.h / 2);
       const frozen = e.frozen > this.time;
       if (frozen || e.slow > this.time) {
@@ -4276,6 +5249,27 @@ export class Game {
         ctx.restore();
         continue;
       }
+      if (pr.kind === 'cash') {
+        // 5억원: 빙글빙글 도는 오만원권 다발
+        const k = pr.r / 11;
+        ctx.save();
+        ctx.translate(pr.x, pr.y);
+        ctx.rotate(pr.spin);
+        ctx.scale(k, k);
+        ctx.fillStyle = '#1a1424';
+        ctx.fillRect(-11, -7, 22, 14);
+        ctx.fillStyle = '#e8a83a';
+        ctx.fillRect(-10, -6, 20, 12);
+        ctx.fillStyle = '#ffd88a';
+        ctx.fillRect(-10, -6, 20, 3);
+        ctx.fillStyle = '#fff6e0';
+        ctx.fillRect(-2, -6, 4, 12);
+        ctx.fillStyle = '#c86a2a';
+        ctx.fillRect(-8, 1, 4, 3);
+        ctx.fillRect(4, 1, 4, 3);
+        ctx.restore();
+        continue;
+      }
       if (pr.kind === 'bubble') {
         // 교장 선생님의 마이크: 훈화 말씀 말풍선
         const r = pr.r;
@@ -4433,7 +5427,21 @@ export class Game {
     const ctx = this.ctx;
     for (const s of this.enemyShots) {
       const g = glow(
-        s.look === 'mark' ? 'rgba(255,90,130,0.6)' : s.look === 'wave' ? 'rgba(255,220,80,0.6)' : s.look === 'bubble' ? 'rgba(200,220,255,0.5)' : 'rgba(255,255,235,0.55)',
+        s.look === 'mark'
+          ? 'rgba(255,90,130,0.6)'
+          : s.look === 'wave'
+            ? 'rgba(255,220,80,0.6)'
+            : s.look === 'bubble'
+              ? 'rgba(200,220,255,0.5)'
+              : s.look === 'germ'
+                ? 'rgba(140,230,110,0.55)'
+                : s.look === 'data'
+                  ? 'rgba(60,220,255,0.6)'
+                  : s.look === 'ink'
+                    ? 'rgba(80,130,255,0.6)'
+                    : s.look === 'crumb'
+                      ? 'rgba(255,180,70,0.55)'
+                      : 'rgba(255,255,235,0.55)',
       );
       ctx.globalCompositeOperation = 'lighter';
       ctx.drawImage(g, s.x - 20, s.y - 20, 40, 40);
@@ -4477,6 +5485,63 @@ export class Game {
         ctx.fillRect(-s.r * 0.6 + 1, s.r * 0.2, 3, s.r - 1);
         ctx.fillStyle = '#1a1424';
         for (let i = -1; i <= 1; i++) ctx.fillRect(i * 3.5 - 1, -1, 2, 2);
+      } else if (s.look === 'germ') {
+        // 기침 빌런의 침방울
+        ctx.fillStyle = '#1a1424';
+        ctx.beginPath();
+        ctx.arc(0, 0, s.r + 1.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#8ad86a';
+        ctx.beginPath();
+        ctx.arc(0, 0, s.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#4a9a3a';
+        ctx.fillRect(s.r * 0.1, -s.r * 0.1, 3, 3);
+        ctx.fillRect(-s.r * 0.6, s.r * 0.2, 2, 2);
+        ctx.fillStyle = '#e8ffd8';
+        ctx.fillRect(-s.r * 0.5, -s.r * 0.6, 3, 3);
+      } else if (s.look === 'data') {
+        // AI 안경의 정답 데이터
+        ctx.rotate(Math.PI / 4 + s.life * 3);
+        ctx.fillStyle = '#1a1424';
+        ctx.fillRect(-7, -7, 14, 14);
+        ctx.fillStyle = '#3ad8ff';
+        ctx.fillRect(-6, -6, 12, 12);
+        ctx.fillStyle = '#d8faff';
+        ctx.fillRect(-2, -2, 4, 4);
+      } else if (s.look === 'ink') {
+        // 볼펜 잉크 방울
+        ctx.rotate(Math.atan2(s.vy, s.vx));
+        ctx.fillStyle = '#1a1424';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, s.r + 4, s.r + 1.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#2a5ad8';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, s.r + 2.5, s.r, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#9ac0ff';
+        ctx.fillRect(1, -s.r * 0.5, 3, 2);
+      } else if (s.look === 'crumb') {
+        // 과자 부스러기
+        ctx.rotate(s.life * 9);
+        ctx.fillStyle = '#1a1424';
+        ctx.beginPath();
+        ctx.moveTo(0, -9);
+        ctx.lineTo(8, 6);
+        ctx.lineTo(-8, 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#ffb84a';
+        ctx.beginPath();
+        ctx.moveTo(0, -6.5);
+        ctx.lineTo(5.8, 4.6);
+        ctx.lineTo(-5.8, 4.6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#d8742a';
+        ctx.fillRect(-2, 0, 2, 2);
+        ctx.fillRect(1, -3, 2, 2);
       } else if (s.look === 'paper') {
         // 시험지
         ctx.rotate(s.life * 6);
@@ -5343,17 +6408,131 @@ export class Game {
       if (a >= 0) {
         const dur = INTRO_END - (INTRO_HIT + 0.04);
         this.drawFocusLines(Math.min(1, a / 0.1, (dur - a) / 0.15));
-        this.drawCutin(a, dur, '전설의 졸업생', '5콤보 발동 · 시크릿 보스 5명 졸업');
+        this.drawCutin(a, dur, '전설의 졸업생', '5콤보 발동 · 시크릿 보스 5명 졸업', GRAD_CUTIN);
       }
       return;
     }
     if (g.t < 0) return;
     if (g.t < GRAD_CUT) {
       this.drawFocusLines(Math.min(1, g.t / 0.05, (GRAD_CUT - g.t) / 0.1));
-      this.drawCutin(g.t, GRAD_CUT, '졸업 선언', 'GRADUATION · 5 COMBO');
+      this.drawCutin(g.t, GRAD_CUT, '졸업 선언', 'GRADUATION · 5 COMBO', GRAD_CUTIN);
     }
     const sa = g.t - GRAD_FINALE;
-    if (sa >= 0 && sa < GRAD_END - GRAD_FINALE) this.drawStamp(sa, GRAD_END - GRAD_FINALE);
+    if (sa >= 0 && sa < GRAD_END - GRAD_FINALE) this.drawStamp(sa, GRAD_END - GRAD_FINALE, GRAD_STAMP);
+  }
+
+  // 피날레 「해방 선언」 컷인 동안: 세상이 잿빛으로 멈추고 학생만 빛난다
+  private drawFinaleFreeze(sx: number, sy: number) {
+    const f = this.finale;
+    if (!f || !this.finaleFrozen) return;
+    const k = Math.min(1, f.cut / 0.08, (FIN_CUT - f.cut) / 0.1);
+    if (k <= 0) return;
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.globalAlpha = k;
+    ctx.globalCompositeOperation = 'saturation';
+    ctx.fillStyle = '#808080';
+    ctx.fillRect(0, 0, this.w, this.h);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = 'rgba(6,10,24,0.5)';
+    ctx.fillRect(0, 0, this.w, this.h);
+    ctx.restore();
+    ctx.save();
+    ctx.translate(this.w / 2 + sx, this.h / 2 + sy);
+    ctx.scale(this.scale, this.scale);
+    ctx.translate(-this.cam.x, -this.cam.y);
+    ctx.globalAlpha = k;
+    ctx.globalCompositeOperation = 'lighter';
+    const s = 180;
+    ctx.drawImage(glow('rgba(120,200,255,0.5)'), this.player.x - s / 2, this.player.y - 14 - s / 2, s, s);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    this.drawPlayer();
+    ctx.restore();
+  }
+
+  private drawFinaleScreen() {
+    const f = this.finale;
+    if (!f) return;
+    if (this.finaleFrozen) {
+      this.drawFocusLines(Math.min(1, f.cut / 0.06, (FIN_CUT - f.cut) / 0.12));
+      this.drawCutin(f.cut, FIN_CUT, '해방 선언', '수능 끝 · 이제 자유다!', FINALE_CUTIN);
+    }
+    const sa = f.after - FIN_STAMP;
+    if (f.after >= 0 && sa >= 0 && sa < FIN_STAMP_DUR) this.drawStamp(sa, FIN_STAMP_DUR, FINALE_STAMP);
+  }
+
+  // 기침 구름: 피어오르는 동안은 점선으로 예고, 다 피어오르면 짙어진다
+  private drawClouds() {
+    const ctx = this.ctx;
+    for (const c of this.clouds) {
+      const age = c.max - c.life;
+      const grow = Math.min(1, age / 0.6);
+      const fade = Math.min(1, c.life / 0.8);
+      const armed = age >= 0.6;
+      const seed = Math.floor(c.seed);
+      for (let i = 0; i < 7; i++) {
+        const a = hash2(seed, i) * Math.PI * 2 + this.clock * 0.3 * (i % 2 ? 1 : -1);
+        const d = c.r * 0.45 * hash2(i, seed);
+        const rr = c.r * (0.42 + hash2(i + 3, seed) * 0.25) * (0.5 + grow * 0.5);
+        ctx.globalAlpha = (armed ? 0.4 : 0.2) * fade;
+        ctx.fillStyle = i % 2 ? '#a8e07a' : '#6aa84a';
+        ctx.beginPath();
+        ctx.arc(c.x + Math.cos(a) * d, c.y + Math.sin(a) * d * 0.7, rr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (!armed) {
+        ctx.globalAlpha = 0.85 * fade;
+        ctx.strokeStyle = '#a8e07a';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 5]);
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // 시험지 폭풍: 금빛 고리를 따라 시험지가 빙글빙글 돌며 퍼져 나간다
+  private drawPaperRing() {
+    const ring = this.paperRing;
+    if (!ring) return;
+    const ctx = this.ctx;
+    const k = Math.min(1, ring.t / ring.dur);
+    const r = ring.R * (1 - Math.pow(1 - k, 2));
+    const fade = 1 - Math.max(0, (k - 0.75) / 0.25);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = fade;
+    ctx.strokeStyle = 'rgba(255,214,90,0.35)';
+    ctx.lineWidth = 28;
+    ctx.beginPath();
+    ctx.arc(ring.x, ring.y, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,250,220,0.6)';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.globalCompositeOperation = 'source-over';
+    const n = Math.min(90, Math.max(20, Math.floor(r / 9)));
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + ring.t * 1.6 + hash2(i, 3) * 0.2;
+      const rr = r + (hash2(i, 7) - 0.5) * 34;
+      ctx.save();
+      ctx.translate(ring.x + Math.cos(a) * rr, ring.y + Math.sin(a) * rr);
+      ctx.rotate(a + ring.t * 9 + i);
+      ctx.fillStyle = '#1a1424';
+      ctx.fillRect(-6, -8, 12, 16);
+      ctx.fillStyle = i % 5 === 0 ? '#ffe9a0' : '#f6f2e4';
+      ctx.fillRect(-5, -7, 10, 14);
+      ctx.fillStyle = '#9ab0d8';
+      ctx.fillRect(-3, -3, 6, 1);
+      ctx.fillRect(-3, 0, 6, 1);
+      ctx.fillStyle = '#ff2a3d';
+      ctx.fillRect(-3, 3, 4, 1);
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
   }
 
   // 만화 집중선
@@ -5380,7 +6559,7 @@ export class Game {
   }
 
   // 컷인: 비스듬한 띠가 휙 들어와 학사모 쓴 학생과 기술 이름을 보여 주고 빠진다
-  private drawCutin(age: number, dur: number, title: string, sub: string) {
+  private drawCutin(age: number, dur: number, title: string, sub: string, look: CutinLook) {
     const spr = this.heroSprite;
     if (!spr) return;
     const ctx = this.ctx;
@@ -5397,9 +6576,9 @@ export class Game {
     ctx.translate(w / 2 + ox, h * 0.5);
     ctx.rotate(-0.1);
     const bg = ctx.createLinearGradient(0, -bh / 2, 0, bh / 2);
-    bg.addColorStop(0, '#3a2466');
-    bg.addColorStop(0.5, '#120c24');
-    bg.addColorStop(1, '#2a1a4a');
+    bg.addColorStop(0, look.bg[0]);
+    bg.addColorStop(0.5, look.bg[1]);
+    bg.addColorStop(1, look.bg[2]);
     ctx.fillStyle = bg;
     ctx.fillRect(-bw / 2, -bh / 2, bw, bh);
     ctx.fillStyle = '#ffd23f';
@@ -5443,8 +6622,10 @@ export class Game {
       ctx.drawImage(sil, pcx - pw / 2 + dx * k, footY - ph + dy * k, pw, ph);
     }
     ctx.drawImage(fr, pcx - pw / 2, footY - ph, pw, ph);
-    const cap = gradCap();
-    ctx.drawImage(cap, pcx - (cap.width * k) / 2, footY - ph + (3 + CAP_OY) * k, cap.width * k, cap.height * k);
+    if (look.cap) {
+      const cap = gradCap();
+      ctx.drawImage(cap, pcx - (cap.width * k) / 2, footY - ph + (3 + CAP_OY) * k, cap.width * k, cap.height * k);
+    }
     ctx.restore();
     // 기술 이름
     const textL = pcx + pw * 0.5 + 8;
@@ -5472,16 +6653,17 @@ export class Game {
     this.fitFont(sub, Math.round(bh * 0.11), 9, textR - textL);
     ctx.fillStyle = 'rgba(255,244,220,0.9)';
     ctx.fillText(sub, tx, bh * 0.2);
-    // 다섯 전리품
+    // 아래 줄 아이콘 (졸업 선언: 다섯 전리품)
     const isz = Math.round(bh * 0.15);
     const gap = isz + 6;
-    for (let i = 0; i < 5; i++) {
-      const ic = iconCanvas(`trophy-${GRAD_ORDER[i]}`);
+    const n = look.icons.length;
+    for (let i = 0; i < n; i++) {
+      const ic = iconCanvas(look.icons[i]);
       if (!ic) continue;
       const pop = Math.min(1, Math.max(0, (age - 0.1 - i * 0.04) / 0.1));
       if (pop <= 0) continue;
       const s2 = isz * pop;
-      ctx.drawImage(ic, tx + (i - 2) * gap - s2 / 2, bh * 0.36 - s2 / 2, s2, s2);
+      ctx.drawImage(ic, tx + (i - (n - 1) / 2) * gap - s2 / 2, bh * 0.36 - s2 / 2, s2, s2);
     }
     ctx.restore();
   }
@@ -5502,7 +6684,7 @@ export class Game {
   }
 
   // 「졸업」 도장: 크게 떨어져 쾅 찍힌다
-  private drawStamp(a: number, dur: number) {
+  private drawStamp(a: number, dur: number, look: StampLook) {
     const ctx = this.ctx;
     const s = Math.max(100, Math.min(176, Math.min(this.w, this.h) * 0.28));
     const inT = 0.1;
@@ -5554,10 +6736,10 @@ export class Game {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = `${Math.round(s * 0.36)}px Galmuri, monospace`;
-    ctx.fillText('졸업', 0, s * 0.04);
+    ctx.fillText(look.main, 0, s * 0.04);
     ctx.font = `${Math.round(s * 0.1)}px Galmuri, monospace`;
-    ctx.fillText('전설의 졸업생', 0, -s * 0.27);
-    ctx.fillText('★ ★ ★ ★ ★', 0, s * 0.3);
+    ctx.fillText(look.top, 0, -s * 0.27);
+    ctx.fillText(look.bottom, 0, s * 0.3);
     // 인주가 덜 묻은 자국
     ctx.fillStyle = 'rgba(255,241,228,0.22)';
     for (let i = 0; i < 16; i++) {
@@ -5691,7 +6873,9 @@ export class Game {
     for (const pr of this.projectiles) {
       if (pr.kind === 'axe' || pr.kind === 'pencil') continue;
       const g = glow(
-        pr.kind === 'cross'
+        pr.kind === 'cash'
+          ? 'rgba(255,200,80,0.45)'
+          : pr.kind === 'cross'
           ? 'rgba(220,230,255,0.16)'
           : pr.kind === 'ice'
             ? 'rgba(160,210,255,0.4)'
@@ -5741,7 +6925,17 @@ export class Game {
         ctx.drawImage(g, e.x - s / 2, e.y - s / 2, s, s);
       }
       if (e.kind === 'reaper') {
-        const g = glow(e.tier >= 3 ? 'rgba(190,80,255,0.65)' : 'rgba(255,30,60,0.6)');
+        const g = glow(
+          e.phantom
+            ? 'rgba(255,210,90,0.55)'
+            : e.rage
+              ? 'rgba(255,60,60,0.75)'
+              : isVillain(e.tier)
+                ? 'rgba(80,170,255,0.6)'
+                : isSecret(e.tier)
+                  ? 'rgba(190,80,255,0.65)'
+                  : 'rgba(255,30,60,0.6)',
+        );
         const s = 200 + Math.sin(this.clock * 5) * 20;
         ctx.drawImage(g, e.x - s / 2, e.y - s / 2, s, s);
       }
@@ -5916,8 +7110,8 @@ export class Game {
     const lh = this.light.height;
     const k = 1 / 3;
     // 해가 지며 점점 어두워지는 교실 (야자 시간)
-    const over = this.running && this.time >= VICTORY_TIME;
-    const baseDark = over ? Math.min(0.72, 0.62 + this.overMinutes * 0.02) : this.running ? Math.min(0.6, 0.28 + this.time / 1900) : 0.3;
+    const over = this.running && this.dtime >= VICTORY_TIME;
+    const baseDark = over ? Math.min(0.72, 0.62 + this.overMinutes * 0.02) : this.running ? Math.min(0.6, 0.28 + this.dtime / 1900) : 0.3;
     const bo = this.running ? this.blackout : 0;
     const darkness = baseDark + (0.93 - baseDark) * bo;
     l.globalCompositeOperation = 'source-over';
@@ -5927,7 +7121,7 @@ export class Game {
     l.globalCompositeOperation = 'destination-out';
 
     // 창문으로 들어오는 햇살: 시간이 지날수록 노을처럼 옅어진다
-    const sun = (over ? 0 : this.running ? Math.max(0, 1 - this.time / 420) : 1) * (1 - bo);
+    const sun = (over ? 0 : this.running ? Math.max(0, 1 - this.dtime / 420) : 1) * (1 - bo);
     if (sun > 0.02) {
       const skew = lh * 0.55;
       const drift = (((-this.cam.x * this.scale * k * 0.35 + this.clock * 4) % (lw + skew)) + lw + skew) % (lw + skew);
@@ -6006,7 +7200,7 @@ export class Game {
 
   // 화면 밖의 보스·족보·전리품을 가리키는 화살표
   private drawPointers() {
-    for (const e of this.enemies) if (e.kind === 'reaper' && !e.dead) this.edgeArrow(e.x, e.y, e.tier >= 3 ? '#b06aff' : '#ff2a3d', 1);
+    for (const e of this.enemies) if (e.kind === 'reaper' && !e.dead && !e.phantom) this.edgeArrow(e.x, e.y, isVillain(e.tier) ? '#5ab0ff' : isSecret(e.tier) ? '#b06aff' : '#ff2a3d', 1);
     for (const pk of this.pickups) {
       if (pk.kind === 'chest') this.edgeArrow(pk.x, pk.y, '#ffcf4a', 0.8);
       else if (pk.kind === 'trophy') this.edgeArrow(pk.x, pk.y, '#d08aff', 0.9);
@@ -6080,7 +7274,8 @@ export class Game {
     const outT = Math.min(1, bi.life / 0.3);
     const t = Math.min(inT, outT);
     const ease = 1 - Math.pow(1 - t, 3);
-    const secret = bi.tier >= 3;
+    const secret = isSecret(bi.tier);
+    const villain = isVillain(bi.tier);
     // 작은 화면(가로 모드 폰 등)에서는 띠와 이름표를 줄인다
     const u = Math.max(0.6, Math.min(1, this.h / 640, this.w / 460));
     // 위아래 검은 띠
@@ -6095,35 +7290,43 @@ export class Game {
     ctx.save();
     ctx.translate(-slide, 0);
     ctx.globalAlpha = 0.94;
-    ctx.fillStyle = secret ? '#2a1640' : '#3a1016';
+    ctx.fillStyle = villain ? '#10223e' : secret ? '#2a1640' : '#3a1016';
     ctx.fillRect(0, y0, this.w, bandH);
-    ctx.fillStyle = secret ? '#b06aff' : '#ff3a4a';
+    ctx.fillStyle = villain ? '#5ab0ff' : secret ? '#b06aff' : '#ff3a4a';
     ctx.fillRect(0, y0, this.w, 4);
     ctx.fillRect(0, y0 + bandH - 4, this.w, 4);
     ctx.globalAlpha = 1;
-    const s = sprites();
-    const spr = [s.reaper, s.reaper2, s.reaper3, s.principal, s.coach, s.assess, s.omr, s.nsu][bi.tier];
-    const k = spr ? Math.min(1, (bandH - 8) / spr.h) : 1;
-    const sprW = spr ? spr.w * k : 0;
+    // 듀오는 둘을 나란히
+    const sprs = bi.duo ? [bossSprite(bi.tier), bossSprite(bi.tier + 1)] : [bossSprite(bi.tier)];
+    const k = Math.min(1, (bandH - 8) / Math.max(...sprs.map((sp) => sp.h)));
+    const gap = 6;
+    const sprW = sprs.reduce((a, sp) => a + sp.w * k, 0) + gap * (sprs.length - 1);
     const cx = Math.max(12 + sprW / 2, this.w / 2 - 190 * u);
-    if (spr) ctx.drawImage(spr.frames[0], Math.round(cx - sprW / 2), Math.round(y0 + bandH - spr.h * k - 4), sprW, spr.h * k);
+    let sx0 = cx - sprW / 2;
+    for (const sp of sprs) {
+      ctx.drawImage(sp.frames[0], Math.round(sx0), Math.round(y0 + bandH - sp.h * k - 4), sp.w * k, sp.h * k);
+      sx0 += sp.w * k + gap;
+    }
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
     const tx = cx + sprW / 2 + 14;
     const maxW = this.w - tx - 12;
-    this.fitFont('SECRET BOSS', Math.round(12 * u), 9, maxW);
-    ctx.fillStyle = secret ? '#d8b0ff' : '#ff9aa0';
-    ctx.fillText(secret ? 'SECRET BOSS' : bi.tier === 2 ? 'FINAL EXAM' : 'EXAM BOSS', tx, y0 + 24 * u);
-    this.fitFont(BOSS_NAMES[bi.tier], Math.round(Math.max(22, Math.min(38, this.w / 18)) * u), 14, maxW);
+    const label = villain ? (bi.tier === 13 ? 'FINAL VILLAIN' : bi.duo ? 'SUNEUNG VILLAIN DUO' : 'SUNEUNG VILLAIN') : secret ? 'SECRET BOSS' : bi.tier === 2 ? 'FINAL EXAM' : 'EXAM BOSS';
+    const name = bi.duo ? '딸깍 · 바스락 듀오' : BOSS_NAMES[bi.tier];
+    const sub = bi.duo ? '둘 중 하나가 쓰러지면 남은 쪽이 강해진다' : BOSS_SUBS[bi.tier];
+    this.fitFont(label, Math.round(12 * u), 9, maxW);
+    ctx.fillStyle = villain ? '#9ad0ff' : secret ? '#d8b0ff' : '#ff9aa0';
+    ctx.fillText(label, tx, y0 + 24 * u);
+    this.fitFont(name, Math.round(Math.max(22, Math.min(38, this.w / 18)) * u), 14, maxW);
     ctx.lineWidth = 6;
     ctx.strokeStyle = '#0c0910';
-    ctx.strokeText(BOSS_NAMES[bi.tier], tx, y0 + 54 * u);
+    ctx.strokeText(name, tx, y0 + 54 * u);
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(BOSS_NAMES[bi.tier], tx, y0 + 54 * u);
-    this.fitFont(BOSS_SUBS[bi.tier], Math.round(13 * u), 9, maxW);
+    ctx.fillText(name, tx, y0 + 54 * u);
+    this.fitFont(sub, Math.round(13 * u), 9, maxW);
     ctx.fillStyle = '#e8dce0';
-    ctx.fillText(BOSS_SUBS[bi.tier], tx, y0 + 82 * u);
+    ctx.fillText(sub, tx, y0 + 82 * u);
     ctx.restore();
   }
 

@@ -655,7 +655,8 @@ export function rollChoices(
 }
 
 // ---------- 시크릿 보스 전리품: 그 판 동안만 유지되는 스킬·패시브 ----------
-export type TrophyId = 'mic' | 'whistle' | 'remote' | 'omr' | 'grit';
+// money5 · money10: 스토리 모드의 수능 빌런(AI 안경 · 딸깍바스락 듀오)이 떨어뜨린다
+export type TrophyId = 'mic' | 'whistle' | 'remote' | 'omr' | 'grit' | 'money5' | 'money10';
 export const TROPHY_MAX = 3;
 
 export interface TrophyDef {
@@ -672,6 +673,8 @@ export const TROPHIES: Record<TrophyId, TrophyDef> = {
   remote: { boss: 5, name: '마감 폭탄 스위치', kind: '스킬', color: '#ff7a3a' },
   omr: { boss: 6, name: '만점 OMR 카드', kind: '패시브', color: '#f07a8a' },
   grit: { boss: 7, name: 'N수생의 집념', kind: '패시브', color: '#a86aff' },
+  money5: { boss: 10, name: '5억원', kind: '스킬', color: '#ffb020' },
+  money10: { boss: 11, name: '10억원', kind: '스킬', color: '#ffd23f' },
 };
 
 export const trophyForBoss = (tier: number) => (Object.keys(TROPHIES) as TrophyId[]).find((id) => TROPHIES[id].boss === tier);
@@ -681,6 +684,13 @@ export const whistleStats = (lv: number) => ({ cd: Math.max(3, 7 - lv), r: 240 +
 export const remoteStats = (lv: number) => ({ cd: Math.max(2.2, 4.5 - 0.7 * lv), n: 3 + lv, dmg: 70 + 25 * (lv - 1) });
 export const omrStats = (lv: number) => ({ crit: 0.12 * lv, critDmg: 0.5 * lv });
 export const gritStats = (lv: number) => ({ might: 0.15 * lv });
+// 5억원: 오만원권 다발 투척 (용돈 획득도 늘어난다)
+export const cashStats = (lv: number) => ({ cd: Math.max(1.8, 3.6 - 0.5 * lv), n: 3 + lv, dmg: 55 + 20 * (lv - 1), gold: 0.15 * lv });
+// 10억원: 화면 안의 적에게 돈벼락 (보스부터 노린다)
+export const boltStats = (lv: number) => ({ cd: Math.max(2.6, 5.2 - 0.7 * lv), n: 2 + lv, dmg: 110 + 40 * (lv - 1), r: 70 });
+// 건물주(5억원 + 10억원): 돈 스킬 피해 배율, 용돈 100원마다 모든 피해량 +1% (최대 +30%)
+export const TYCOON_SKILL = 1.5;
+export const tycoonMight = (gold: number) => Math.min(0.3, Math.floor(gold / 100) * 0.01);
 
 export function describeTrophy(id: TrophyId, lv: number): string {
   if (id === 'mic') {
@@ -698,6 +708,14 @@ export function describeTrophy(id: TrophyId, lv: number): string {
   if (id === 'omr') {
     const s = omrStats(lv);
     return `치명타 확률 +${Math.round(s.crit * 100)}%, 치명타 피해 +${s.critDmg}배`;
+  }
+  if (id === 'money5') {
+    const s = cashStats(lv);
+    return `${s.cd.toFixed(1)}초마다 오만원권 다발 ${s.n}개를 던져 적을 꿰뚫습니다. 용돈 획득 +${Math.round(s.gold * 100)}%`;
+  }
+  if (id === 'money10') {
+    const s = boltStats(lv);
+    return `${s.cd.toFixed(1)}초마다 화면 안의 적 ${s.n}곳에 돈벼락을 내립니다 (보스 우선).`;
   }
   return `모든 피해량 +${Math.round(gritStats(lv).might * 100)}%, 얻을 때마다 재시험 +1회`;
 }
@@ -724,6 +742,13 @@ export const TROPHY_COMBOS: TrophyComboDef[] = [
   { id: 'perfect', parts: ['omr', 'grit'], name: 'N수 끝에 만점', lore: '드디어 받아 든 만점 성적표', desc: '치명타 확률 +10%, 치명타로 적을 맞힐 때마다 체력을 회복합니다.' },
   { id: 'cliff', parts: ['remote', 'grit'], name: '벼랑 끝 전술', lore: '마감 직전에야 비로소 진짜 실력이 나온다', desc: '체력이 40% 이하일 때 모든 피해량 +50%, 마감 폭탄 범위 +30%' },
   {
+    id: 'tycoon',
+    parts: ['money5', 'money10'],
+    name: '건물주',
+    lore: '조물주 위에 건물주',
+    desc: `돈다발 · 돈벼락 피해량 +${Math.round((TYCOON_SKILL - 1) * 100)}%, 가진 용돈 100원마다 모든 피해량 +1% (최대 +30%)`,
+  },
+  {
     id: 'graduate',
     parts: ['mic', 'whistle', 'remote', 'omr', 'grit'],
     name: '전설의 졸업생',
@@ -746,6 +771,9 @@ export function trophyComboReady(c: TrophyComboDef, trophies: Map<TrophyId, numb
 
 // ---------- 생활기록부 (업적) ----------
 export interface RecordStats {
+  mode: 'normal' | 'story';
+  storyDone: boolean; // 스토리 모드: 5교시 빌런까지 격파
+  freeTime: number; // 스토리 모드: 수능이 끝난 뒤 버틴 시간(초)
   victory: boolean;
   time: number;
   kills: number;
@@ -769,13 +797,15 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'mid', name: '첫 시험 통과', desc: '중간고사를 격파한다', reward: 100, check: (r) => r.bosses.includes(0) },
   { id: 'final', name: '기말 끝!', desc: '기말고사를 격파한다', reward: 150, check: (r) => r.bosses.includes(1) },
   { id: 'csat', name: '수능 만점', desc: '수능을 격파한다', reward: 250, check: (r) => r.bosses.includes(2) },
-  { id: 'vacation', name: '방학 맞이', desc: '10분을 버텨 방학을 맞이한다', reward: 300, check: (r) => r.victory },
-  { id: 'overtime5', name: '보충수업 개근', desc: '15분까지 버틴다', reward: 400, check: (r) => r.time >= 900 },
-  { id: 'overtime10', name: '전설의 N수생', desc: '20분까지 버틴다', reward: 800, check: (r) => r.time >= 1200 },
+  { id: 'vacation', name: '방학 맞이', desc: '10분을 버텨 방학을 맞이한다', reward: 300, check: (r) => r.mode === 'normal' && r.victory },
+  { id: 'overtime5', name: '보충수업 개근', desc: '15분까지 버틴다', reward: 400, check: (r) => r.mode === 'normal' && r.time >= 900 },
+  { id: 'overtime10', name: '전설의 N수생', desc: '20분까지 버틴다', reward: 800, check: (r) => r.mode === 'normal' && r.time >= 1200 },
   { id: 'kills', name: '문제 은행 털기', desc: '한 판에 1,000개를 격파한다', reward: 150, check: (r) => r.kills >= 1000 },
   { id: 'level', name: '공부의 신', desc: '한 판에 레벨 50을 달성한다', reward: 200, check: (r) => r.level >= 50 },
   { id: 'evolve', name: '각성의 순간', desc: '한 판에 필기구 3개를 각성시킨다', reward: 200, check: (r) => r.evolved >= 3 },
   { id: 'secrets', name: '10분 뒤의 진실', desc: '시크릿 보스 5종을 모두 만난다', reward: 500, check: (r) => r.secretsSeen >= 5 },
   { id: 'combos', name: '전리품 수집가', desc: '전리품 조합 6종을 모두 발동한다', reward: 500, check: (r) => r.combosSeen >= 6 },
   { id: 'students', name: '전교생과 친구', desc: '학생 7명으로 모두 플레이한다', reward: 300, check: (r) => r.studentsPlayed >= 7 },
+  { id: 'story', name: '수능 완주', desc: '스토리 모드에서 5교시까지 모든 빌런을 격파한다', reward: 500, check: (r) => r.mode === 'story' && r.storyDone },
+  { id: 'freedom', name: '자유의 몸', desc: '수능이 끝난 뒤 자유 시간을 5분 버틴다', reward: 600, check: (r) => r.mode === 'story' && r.freeTime >= 300 },
 ];

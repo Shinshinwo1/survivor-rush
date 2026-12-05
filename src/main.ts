@@ -1,7 +1,8 @@
 import './style.css';
 import fontUrl from 'galmuri/dist/Galmuri11-Bold.woff2?url';
 import { isMusicOn, isSfxOn, setMusic, setMusicDuck, setSfx, sfx, startMusic, stopMusic, unlockAudio } from './audio';
-import { BOSS_NAMES, BOSS_TIMES, Game, VICTORY_TIME, type ChestReward, type HudState, type RunResult } from './game';
+import { BOSS_NAMES, BOSS_TIMES, Game, VICTORY_TIME, VILLAIN_TIERS, type ChestReward, type HudState, type RunResult } from './game';
+import { STORY_STAGES } from './story';
 import { bossPortrait, heroPortrait, heroSprite, iconUrl } from './sprites';
 import {
   CHARACTERS,
@@ -30,6 +31,7 @@ import {
   type MetaId,
   type RelicId,
   type SnackId,
+  type TrophyId,
   type WeaponId,
 } from './upgrades';
 
@@ -47,7 +49,9 @@ interface Save {
   runs: number;
   achievements: string[];
   played: string[];
-  discovered: { secrets: string[]; combos: string[] };
+  discovered: { secrets: string[]; combos: string[]; villains: string[] };
+  // 스토리 모드 최고 기록: 끝낸 교시 수 · 완주 여부 · 자유 시간
+  storyBest: { stage: number; done: boolean; free: number; kills: number } | null;
   snacks: Record<SnackId, number>; // 매점에서 사 둔 간식 개수
   hats: HatId[]; // 산 모자
   hat: HatId | null; // 쓰고 있는 모자
@@ -62,7 +66,8 @@ function loadSave(): Save {
     runs: 0,
     achievements: [],
     played: [],
-    discovered: { secrets: [], combos: [] },
+    discovered: { secrets: [], combos: [], villains: [] },
+    storyBest: null,
     snacks: Object.fromEntries(Object.keys(SNACKS).map((k) => [k, 0])) as Record<SnackId, number>,
     hats: [],
     hat: null,
@@ -102,6 +107,7 @@ app.innerHTML = `
       </div>
       <div class="hud-center">
         <div class="clock">00:00</div>
+        <div class="period" hidden></div>
         <div class="boss-bar" hidden><span class="boss-name"></span><div><i></i></div></div>
       </div>
       <div class="hud-right">
@@ -122,6 +128,7 @@ app.innerHTML = `
       </div>
       <div class="menu">
         <button class="btn primary big start-btn">등교하기</button>
+        <button class="btn story-btn"><img src="${iconUrl('story')}" alt="" />수능 보러 가기 <small>스토리</small></button>
         <button class="btn shop-btn"><img src="${iconUrl('gold')}" alt="" />매점 · 학원 <b class="title-gold"></b></button>
         <div class="menu-row">
           <button class="btn book-btn"><img src="${iconUrl('synergy')}" alt="" />콤보 노트</button>
@@ -141,8 +148,8 @@ app.innerHTML = `
 
   <section class="screen select-screen" hidden>
     <div class="panel wide">
-      <p class="eyebrow">CHOOSE YOUR STUDENT</p>
-      <h2>오늘의 주인공은?</h2>
+      <p class="eyebrow select-eyebrow">CHOOSE YOUR STUDENT</p>
+      <h2 class="select-title">오늘의 주인공은?</h2>
       <p class="bag-line" hidden></p>
       <div class="heroes"></div>
       <button class="btn ghost back-btn">돌아가기</button>
@@ -282,7 +289,7 @@ function show(id: ScreenId | null) {
 
 const game = new Game(canvas);
 game.onDiscover = (kind, id) => {
-  const list = kind === 'secret' ? save.discovered.secrets : save.discovered.combos;
+  const list = kind === 'secret' ? save.discovered.secrets : kind === 'villain' ? save.discovered.villains : save.discovered.combos;
   if (list.includes(id)) return;
   list.push(id);
   persist();
@@ -353,15 +360,49 @@ syncToggles();
 function renderTitle() {
   $('.title-gold').textContent = save.gold.toLocaleString();
   $('.record-count').textContent = `${save.achievements.length}/${ACHIEVEMENTS.length}`;
-  $('.best').textContent = save.best ? `최고 기록 · ${fmt(save.best.time)} 생존 · ${save.best.kills.toLocaleString()}개 격파` : '';
+  const lines = [
+    save.best ? `최고 기록 · ${fmt(save.best.time)} 생존 · ${save.best.kills.toLocaleString()}개 격파` : '',
+    save.storyBest ? `수능 기록 · ${storyBestText(save.storyBest)}` : '',
+  ].filter(Boolean);
+  $('.best').innerHTML = lines.join('<br />');
+}
+
+// ---------- 스토리 모드 ----------
+let runMode: 'normal' | 'story' = 'normal';
+type StoryBest = NonNullable<Save['storyBest']>;
+function storyBestText(b: StoryBest) {
+  if (b.done) return b.free >= 1 ? `수능 완주 · 자유 시간 ${fmt(b.free)}` : '수능 완주';
+  return b.stage === 0 ? '1교시 도전 중' : `${b.stage}교시까지 통과`;
+}
+function storyBetter(a: StoryBest, b: StoryBest | null) {
+  if (!b) return true;
+  if (a.done !== b.done) return a.done;
+  if (a.done) return a.free > b.free + 0.5 || (Math.abs(a.free - b.free) <= 0.5 && a.kills > b.kills);
+  return a.stage > b.stage || (a.stage === b.stage && a.kills > b.kills);
+}
+function storyGrade(r: RunResult) {
+  if (r.storyDone) return r.freeTime >= 300 ? 'S' : 'A+';
+  return ['F', 'D', 'C', 'B', 'A'][Math.min(4, r.storyStage)];
+}
+// 학생 고르기 화면 문구
+function openSelect(mode: 'normal' | 'story') {
+  runMode = mode;
+  $('.select-eyebrow').textContent = mode === 'story' ? 'D-DAY · 대학수학능력시험' : 'CHOOSE YOUR STUDENT';
+  $('.select-title').textContent = mode === 'story' ? '수능 보러 갈 학생은?' : '오늘의 주인공은?';
+  renderHeroes();
+  show('select');
 }
 renderTitle();
 
 $('.start-btn').addEventListener('click', () => {
   unlockAudio();
   sfx.click();
-  renderHeroes();
-  show('select');
+  openSelect('normal');
+});
+$('.story-btn').addEventListener('click', () => {
+  unlockAudio();
+  sfx.click();
+  openSelect('story');
 });
 $('.shop-btn').addEventListener('click', () => {
   unlockAudio();
@@ -616,6 +657,9 @@ function renderBook() {
     ${secretBook()}`;
 }
 
+// 시크릿 보스 전리품 조합 (빌런 전리품 조합 「건물주」는 빌런 도감에서 따로)
+const SECRET_COMBOS = TROPHY_COMBOS.filter((c) => c.id !== 'tycoon');
+
 // 10분 뒤의 기록: 만나기 전에는 ??? 로 가려 둔다
 function secretBook() {
   const seen = save.discovered.secrets;
@@ -632,7 +676,7 @@ function secretBook() {
         : `<div class="dex"><img class="dex-boss" src="${bossPortrait(tier)}" alt="" /><span><strong>???</strong><small>아직 만나지 못했다</small></span></div>`;
     })
     .join('');
-  const combos = TROPHY_COMBOS.map((c) => {
+  const combos = SECRET_COMBOS.map((c) => {
     if (!save.discovered.combos.includes(c.id)) {
       return `<div class="recipe unknown-recipe" style="--c:#b06aff"><div class="recipe-in">${c.parts.map(() => '<span class="recipe-item"><span class="unknown">?</span><small>???</small></span>').join('<b>+</b>')}<b>→</b></div><div class="recipe-out"><span class="unknown">?</span><span><strong>???</strong><small>발동하면 기록됩니다</small></span></div></div>`;
     }
@@ -648,7 +692,50 @@ function secretBook() {
   return `
     <h3>10분 뒤에는… <em>보충수업에서 만난 것들 · ${seen.length}/5</em></h3>
     <div class="dex-grid">${bosses}</div>
-    <h3>전리품 조합 <em>발동한 조합만 기록 · ${save.discovered.combos.length}/${TROPHY_COMBOS.length}</em></h3>${combos}`;
+    <h3>전리품 조합 <em>발동한 조합만 기록 · ${SECRET_COMBOS.filter((c) => save.discovered.combos.includes(c.id)).length}/${SECRET_COMBOS.length}</em></h3>${combos}
+    ${villainBook()}`;
+}
+
+// 스토리 모드에서 만난 수능 빌런과 빌런 전리품
+const VILLAIN_NOTES: Record<number, string> = {
+  8: '1교시 · 다리를 떨어 책상 진동 고리와 책상 지진을 일으킨다',
+  9: '2교시 · 침방울을 뿌리고, 한동안 남는 기침 구름을 피운다',
+  10: '3교시 · 스캔 레이저와 갈 곳을 미리 읽는 예측 사격',
+  11: '4교시 · 잉크 연사와 돌진, 쓰러져도 한 번 다시 눌린다',
+  12: '4교시 · 부스럭 음파와 과자 봉지 폭탄, 짝꿍이 쓰러지면 강해진다',
+  13: '5교시 · 다른 빌런의 기술을 돌아가며 전부 쓴다',
+};
+const villainLoot = (tier: number): TrophyId | null => (tier === 10 ? 'money5' : tier === 11 || tier === 12 ? 'money10' : null);
+function villainBook() {
+  const seen = save.discovered.villains;
+  const list = VILLAIN_TIERS.map((tier) => {
+    if (!seen.includes(String(tier))) {
+      return `<div class="dex"><img class="dex-boss" src="${bossPortrait(tier)}" alt="" /><span><strong>???</strong><small>스토리 모드에서 만날 수 있다</small></span></div>`;
+    }
+    const loot = villainLoot(tier);
+    const t = loot ? TROPHIES[loot] : null;
+    return `<div class="dex known" style="--c:${t ? t.color : '#5ab0ff'}">
+        <img class="dex-boss" src="${bossPortrait(tier)}" alt="" />
+        <span><strong>${BOSS_NAMES[tier]}</strong><small>${VILLAIN_NOTES[tier]}</small>${
+          loot && t ? `<small>전리품 · ${ico(`trophy-${loot}`)} ${t.name} [${t.kind}]</small><small>${describeTrophy(loot, 1)}</small>` : ''
+        }</span>
+      </div>`;
+  }).join('');
+  const tycoon = TROPHY_COMBOS.find((c) => c.id === 'tycoon')!;
+  const recipe = save.discovered.combos.includes(tycoon.id)
+    ? recipeN(
+        tycoon.parts.map((id) => [`trophy-${id}`, TROPHIES[id].name] as [string, string]),
+        'trophy-combo',
+        tycoon.name,
+        tycoon.desc,
+        '#e8a020',
+        tycoon.lore,
+      )
+    : `<div class="recipe unknown-recipe" style="--c:#e8a020"><div class="recipe-in">${tycoon.parts.map(() => '<span class="recipe-item"><span class="unknown">?</span><small>???</small></span>').join('<b>+</b>')}<b>→</b></div><div class="recipe-out"><span class="unknown">?</span><span><strong>???</strong><small>발동하면 기록됩니다</small></span></div></div>`;
+  return `
+    <h3>수능 빌런 <em>스토리 모드에서 만난 빌런 · ${seen.length}/${VILLAIN_TIERS.length}</em></h3>
+    <div class="dex-grid">${list}</div>
+    <h3>빌런 전리품 조합 <em>5억원 + 10억원</em></h3>${recipe}`;
 }
 
 // ---------- run ----------
@@ -665,7 +752,7 @@ function startRun(c: CharacterDef) {
   show(null);
   hud.hidden = false;
   lastHudKey = '';
-  game.start({ character: c, meta: { ...save.meta }, tutorial: save.runs === 0, snacks: runSnacks, hat: save.hat });
+  game.start({ character: c, meta: { ...save.meta }, tutorial: save.runs === 0, snacks: runSnacks, hat: save.hat, mode: runMode });
   save.runs++;
   persist();
   startMusic();
@@ -681,6 +768,7 @@ const goldCount = $('.gold-count');
 const bossBar = $('.boss-bar');
 const bossFill = $('.boss-bar i');
 const bossName = $('.boss-name');
+const period = $('.period');
 
 interface SlotItem {
   icon: string;
@@ -711,16 +799,29 @@ game.onHud = (h) => {
   lastHud = h;
   xpFill.style.width = `${Math.min(100, (h.xp / h.xpNeed) * 100)}%`;
   xpLevel.textContent = `LV ${h.level}`;
-  clock.textContent = fmt(h.time);
-  clock.classList.toggle('late', h.time > VICTORY_TIME - 60 && h.time < VICTORY_TIME);
-  clock.classList.toggle('over', h.time >= VICTORY_TIME);
+  if (h.story) {
+    // 스토리 모드: 시험장 시계 + 지금 교시
+    clock.textContent = h.story.clock;
+    clock.classList.toggle('late', h.story.late);
+    clock.classList.remove('over');
+    clock.classList.toggle('free', h.story.free);
+    period.hidden = false;
+    period.textContent = h.story.label;
+  } else {
+    clock.textContent = fmt(h.time);
+    clock.classList.toggle('late', h.time > VICTORY_TIME - 60 && h.time < VICTORY_TIME);
+    clock.classList.toggle('over', h.time >= VICTORY_TIME);
+    clock.classList.remove('free');
+    period.hidden = true;
+  }
   killCount.textContent = h.kills.toLocaleString();
   goldCount.textContent = h.gold.toLocaleString();
   bossBar.hidden = h.boss < 0;
   if (h.boss >= 0) {
     bossFill.style.width = `${h.boss * 100}%`;
     bossName.textContent = h.bossName;
-    bossBar.classList.toggle('secret', h.bossName.startsWith('시크릿'));
+    bossBar.classList.toggle('secret', h.bossClass === 'secret');
+    bossBar.classList.toggle('villain', h.bossClass === 'villain');
   }
   const key = JSON.stringify([h.weapons, h.passives, h.relics, h.trophies, h.boss >= 0]);
   if (key !== lastHudKey) {
@@ -836,10 +937,10 @@ function rerollChoices(e?: Event) {
 $('.reroll-btn').addEventListener('click', rerollChoices);
 
 // ---------- chest ----------
-game.onChest = (rewards: ChestReward[], title?: string) => {
+game.onChest = (rewards: ChestReward[], title?: string, eyebrow?: string) => {
   armPopup();
   const evo = rewards.some((r) => r.evo);
-  $('.chest-screen .eyebrow').textContent = title ? 'SECRET BOSS LOOT' : 'SECRET NOTES';
+  $('.chest-screen .eyebrow').textContent = eyebrow ?? (title ? 'SECRET BOSS LOOT' : 'SECRET NOTES');
   $('.chest-title').textContent = title ?? (evo ? '필기구 각성!' : rewards.length > 1 ? '전설의 족보' : '족보 획득');
   screens.chest.classList.toggle('evo', evo);
   const wrap = $('.rewards');
@@ -951,10 +1052,20 @@ function endTitle(time: number) {
 game.onEnd = (r: RunResult) => {
   stopMusic();
   hud.hidden = true;
-  const isRecord = !save.best || r.time > save.best.time + 0.5 || (Math.abs(r.time - save.best.time) <= 0.5 && r.kills > save.best.kills);
-  if (isRecord) save.best = { time: r.time, kills: r.kills };
+  const story = r.mode === 'story';
+  const storyRun: StoryBest = { stage: r.storyStage, done: r.storyDone, free: r.freeTime, kills: r.kills };
+  const isRecord = story
+    ? storyBetter(storyRun, save.storyBest)
+    : !save.best || r.time > save.best.time + 0.5 || (Math.abs(r.time - save.best.time) <= 0.5 && r.kills > save.best.kills);
+  if (isRecord) {
+    if (story) save.storyBest = storyRun;
+    else save.best = { time: r.time, kills: r.kills };
+  }
   save.gold += r.gold;
   const stats = {
+    mode: r.mode,
+    storyDone: r.storyDone,
+    freeTime: r.freeTime,
     victory: r.victory,
     time: r.time,
     kills: r.kills,
@@ -962,7 +1073,7 @@ game.onEnd = (r: RunResult) => {
     bosses: r.bosses,
     evolved: r.evolved,
     secretsSeen: save.discovered.secrets.length,
-    combosSeen: save.discovered.combos.length,
+    combosSeen: save.discovered.combos.filter((id) => SECRET_COMBOS.some((c) => c.id === id)).length,
     studentsPlayed: save.played.length,
   };
   const unlocked = ACHIEVEMENTS.filter((a) => !save.achievements.includes(a.id) && a.check(stats));
@@ -975,10 +1086,16 @@ game.onEnd = (r: RunResult) => {
     .map((a, i) => `<span class="new-record" style="animation-delay:${1500 + i * 200}ms">생활기록부 · ${a.name} <b>+${a.reward}원</b></span>`)
     .join('');
 
-  const grade = gradeFor(r);
+  const grade = story ? storyGrade(r) : gradeFor(r);
   const extra = r.time - VICTORY_TIME;
-  $('.end-eyebrow').textContent = r.victory ? (extra >= 1 ? `SCHOOL'S OUT · 보충수업 +${fmt(extra)}` : "SCHOOL'S OUT") : 'REPORT CARD';
-  $('.end-title').textContent = r.victory ? (extra >= 1 ? '방학까지 버텼다!' : '방학이다!') : endTitle(r.time);
+  if (story) {
+    const at = STORY_STAGES[Math.min(r.storyStage, STORY_STAGES.length - 1)];
+    $('.end-eyebrow').textContent = r.storyDone ? (r.freeTime >= 1 ? `수능 완주 · 자유 시간 +${fmt(r.freeTime)}` : '수능 완주') : `REPORT CARD · ${r.storyClock}`;
+    $('.end-title').textContent = r.storyDone ? (r.freeTime >= 60 ? '수능 끝, 자유를 만끽했다!' : '수능 완주!') : `${at.period} ${at.short} 시간에 쓰러졌다…`;
+  } else {
+    $('.end-eyebrow').textContent = r.victory ? (extra >= 1 ? `SCHOOL'S OUT · 보충수업 +${fmt(extra)}` : "SCHOOL'S OUT") : 'REPORT CARD';
+    $('.end-title').textContent = r.victory ? (extra >= 1 ? '방학까지 버텼다!' : '방학이다!') : endTitle(r.time);
+  }
   $('.grade').textContent = grade;
   $('.grade').dataset.grade = grade[0];
   screens.end.classList.toggle('victory', r.victory);
@@ -987,10 +1104,15 @@ game.onEnd = (r: RunResult) => {
     <div><span>격파 수</span><b>${r.kills.toLocaleString()}</b></div>
     <div><span>도달 레벨</span><b>${r.level}</b></div>
     <div class="gold-stat"><span>받은 용돈</span><b><img src="${iconUrl('gold')}" alt="" />${r.gold.toLocaleString()}</b></div>`;
-  const secretKills = r.bosses.filter((t) => t >= 3).length;
-  $('.boss-stamps').innerHTML =
-    [0, 1, 2].map((t, i) => `<span class="stamp ${r.bosses.includes(t) ? 'on' : ''}" style="animation-delay:${900 + i * 180}ms">${BOSS_NAMES[t]}${r.bosses.includes(t) ? ' 격파' : ''}</span>`).join('') +
-    (secretKills ? `<span class="stamp on secret" style="animation-delay:1440ms">시크릿 보스 ×${secretKills}</span>` : '');
+  const secretKills = r.bosses.filter((t) => t >= 3 && t <= 7).length;
+  // 스토리 모드: 빌런 도장 (자유 시간에 다시 잡은 빌런은 개수로)
+  const STAMP_NAMES: Record<number, string> = { 8: '다리떨기', 9: '기침', 10: 'AI 안경', 11: '딸깍', 12: '바스락', 13: '종합 선물 세트' };
+  const again = Math.max(0, r.bosses.filter((t) => t >= 8).length - new Set(r.bosses.filter((t) => t >= 8)).size);
+  $('.boss-stamps').innerHTML = story
+    ? VILLAIN_TIERS.map((t, i) => `<span class="stamp villain ${r.bosses.includes(t) ? 'on' : ''}" style="animation-delay:${900 + i * 140}ms">${STAMP_NAMES[t]}${r.bosses.includes(t) ? ' 격파' : ''}</span>`).join('') +
+      (again ? `<span class="stamp on villain" style="animation-delay:1800ms">돌아온 빌런 ×${again}</span>` : '')
+    : [0, 1, 2].map((t, i) => `<span class="stamp ${r.bosses.includes(t) ? 'on' : ''}" style="animation-delay:${900 + i * 180}ms">${BOSS_NAMES[t]}${r.bosses.includes(t) ? ' 격파' : ''}</span>`).join('') +
+      (secretKills ? `<span class="stamp on secret" style="animation-delay:1440ms">시크릿 보스 ×${secretKills}</span>` : '');
   const max = Math.max(1, ...r.damage.map(([, d]) => d));
   $('.damage-table').innerHTML = r.damage.length
     ? `<h3>필기구별 피해량</h3>` +
@@ -1006,7 +1128,15 @@ game.onEnd = (r: RunResult) => {
         )
         .join('')
     : '';
-  $('.end-best').textContent = isRecord ? '새로운 최고 기록!' : save.best ? `최고 기록 · ${fmt(save.best.time)}` : '';
+  $('.end-best').textContent = isRecord
+    ? '새로운 최고 기록!'
+    : story
+      ? save.storyBest
+        ? `최고 기록 · ${storyBestText(save.storyBest)}`
+        : ''
+      : save.best
+        ? `최고 기록 · ${fmt(save.best.time)}`
+        : '';
   setTimeout(() => show('end'), 700);
 };
 

@@ -437,6 +437,259 @@ function buildAll() {
       { H: '#4a3a6a', h: '#2e2448', C: '#d8d0f0', k: '#1a1424', g: '#9ad8ff', u: '#8a78b8', B: '#e8742a', W: '#f4efe2' },
       5,
     ),
+    // ---- 수능 빌런 (스토리 모드) ----
+    // 다리떨기 빌런: 다리를 덜덜 떨어 책상을 흔든다 (2프레임)
+    shaker: sprite(
+      [
+        [
+          '.....HHHHHH.....',
+          '....HHhHHHHH....',
+          '...HHHHHHHHHH...',
+          '...HHSSSSSSHH...',
+          '...HSkkSSkkSH...',
+          '...HSSSSSSSSH...',
+          '....SSSSkkkS....',
+          '.....rWWWWr.....',
+          '...RRRWBBWRRR...',
+          '..SRRRRBBRRRRS..',
+          'DDDWWWWDDDDDDDDD',
+          'dddddddddddddddd',
+          '.g..bbb..bbb..g.',
+          '.g..bbb..bbb..g.',
+          '.g..bb....bb..g.',
+          '.g..bb....bb..g.',
+          '.g.kkk....kkk.g.',
+          '.gg..........gg.',
+        ],
+        [
+          '.....HHHHHH.....',
+          '....HHhHHHHH....',
+          '...HHHHHHHHHH...',
+          '...HHSSSSSSHH...',
+          '...HSkkSSkkSH...',
+          '...HSSSSSSSSH...',
+          '....SSSSkkkS....',
+          '.....rWWWWr.....',
+          '...RRRWBBWRRR...',
+          '..SRRRRBBRRRRS..',
+          'DDDWWWWDDDDDDDDD',
+          'dddddddddddddddd',
+          '.g..bbb..bbb..g.',
+          '.g..bbb..bbb..g.',
+          '.g..bb....bb..g.',
+          '.g.kkk....bb..g.',
+          '.g........kkk.g.',
+          '.gg..........gg.',
+        ],
+      ],
+      { H: '#2a1e24', h: '#5a4450', S: '#f2c79b', k: '#1a1424', r: '#1e2a50', W: '#f4f4f8', B: '#c83a3a', R: '#2e4a8a', D: '#d8a060', d: '#8a5428', g: '#8a8a98', b: '#2a2a3a' },
+      5,
+    ),
+    // 기침 빌런: 마스크는 턱에 걸치고 콜록콜록
+    cougher: sprite(
+      [
+        [
+          '.....HHHHHH.....',
+          '....HHHHHHHH....',
+          '...HHHhhHHHHH...',
+          '...HHSSSSSSHH...',
+          '...HSkkSSkkSH...',
+          '...HpSSrrSSpH...',
+          '....SSSkkSSS....',
+          '....MmMMMMmM....',
+          '...FFFFFFFFFF...',
+          '..GGGFfGGGGGGG..',
+          '.GGGGFfGGGGGGGG.',
+          'SGGGGFfGGGGGGGGT',
+          'S.GGGGGGGGGGGGTT',
+          '...bbbbbbbbbb...',
+          '...bbbb..bbbb...',
+          '...bbbb..bbbb...',
+          '...bbb....bbb...',
+          '..kkkk....kkkk..',
+        ],
+      ],
+      { H: '#3a2418', h: '#6a4430', S: '#f2c79b', k: '#1a1424', p: '#ff8aa0', r: '#e8383f', M: '#cfe8f8', m: '#8ab8d8', F: '#d83a3a', f: '#f4e4c8', G: '#3a6a4a', T: '#ffffff', b: '#2a2a3a' },
+      5,
+    ),
+    // AI 안경 빌런: 렌즈에 정답이 비치는 스마트 안경
+    aiglass: sprite(
+      [
+        [
+          '.....HHHHHH.....',
+          '....HHHHHHHH....',
+          '...HHHhHHHHHH...',
+          '...HSSSSSSSSH...',
+          '..GGGGGGGGGGGG..',
+          '..GcCcGSSGcCcGE.',
+          '..GcccGSSGcccG..',
+          '..GGGGGSSGGGGG..',
+          '..wHSSWWWWSSH...',
+          '....SSSSSSSS....',
+          '....rWWWWWWr....',
+          '..RRRRWBBWRRRR..',
+          '.RRRRRRBBRRRRRR.',
+          'SRRRRRRBBRRRRRRS',
+          'S.bbbbbbbbbbbb.S',
+          '...bbbb..bbbb...',
+          '...bbbb..bbbb...',
+          '..kkkkk..kkkkk..',
+        ],
+      ],
+      { H: '#1e1a2a', h: '#4a4060', S: '#f2c79b', G: '#2a2a38', c: '#3ad8ff', C: '#d8faff', E: '#ff2a3d', w: '#f4f4f8', W: '#ffffff', r: '#1e2a50', R: '#2e4a8a', B: '#3ad8ff', b: '#2a2a3a', k: '#1a1424' },
+      5,
+    ),
+    // 볼펜 딸깍 빌런: 볼펜을 쉬지 않고 딸깍 (2프레임)
+    clicker: sprite(
+      [
+        [
+          '.............ll.',
+          '....HHHHHH...ll.',
+          '...HHHHHHHH..PP.',
+          '..HHHHHHHHHH.Pw.',
+          '..HHSSSSSSHH.Pw.',
+          '..HSkkSSkkSH.PP.',
+          '..HSSSSSSSSH.PP.',
+          '...SSkWkWSS.SPPS',
+          '....rWWWWr..SPPS',
+          '..RRRRBBRRRRRtt.',
+          '.RRRRRBBRRRRR...',
+          'SRRRRRBBRRRR....',
+          'S.RRRRBBRRRR....',
+          '..bbbbbbbbbb....',
+          '..bbbb..bbbb....',
+          '..bbbb..bbbb....',
+          '..bbb....bbb....',
+          '.kkkk....kkkk...',
+        ],
+        [
+          '................',
+          '....HHHHHH...ll.',
+          '...HHHHHHHH..PP.',
+          '..HHHHHHHHHH.Pw.',
+          '..HHSSSSSSHH.Pw.',
+          '..HSkkSSkkSH.PP.',
+          '..HSSSSSSSSH.PP.',
+          '...SSkWkWSS.SPPS',
+          '....rWWWWr..SPPS',
+          '..RRRRBBRRRRRtt.',
+          '.RRRRRBBRRRRR...',
+          'SRRRRRBBRRRR....',
+          'S.RRRRBBRRRR....',
+          '..bbbbbbbbbb....',
+          '..bbbb..bbbb....',
+          '..bbbb..bbbb....',
+          '..bbb....bbb....',
+          '.kkkk....kkkk...',
+        ],
+      ],
+      { H: '#4a2a18', S: '#f2c79b', k: '#1a1424', W: '#ffffff', c: '#e8e8f0', r: '#1e2a50', R: '#8a3a3a', P: '#3a6ad8', t: '#c8c8d0', b: '#2a2a3a', l: '#e8e8f0', w: '#ffffff', B: '#e8c84a' },
+      5,
+    ),
+    // 비닐 바스락 빌런: 시험 중에 과자 봉지를 뜯는다 (2프레임)
+    rustler: sprite(
+      [
+        [
+          '.....HHHHHH.....',
+          '....HHHHHHHH....',
+          '...HHHHHhHHHH...',
+          '...HHSSSSSSHH...',
+          '...HSkSSSSkSH...',
+          '...HSSSSSSSSH...',
+          '....SySkkSSS....',
+          '.....rWWWWr.y...',
+          '...RRYyYyYYRR...',
+          '..RRAAAAAAAARR..',
+          '..RSAAWWWWAASR..',
+          '..RSAAWOOWAASR..',
+          '..RRAAAAAAAARR..',
+          '..bbbAAAAAAbbb..',
+          '...bbbb..bbbb...',
+          '...bbbb..bbbb...',
+          '...bbb....bbb...',
+          '..kkkk....kkkk..',
+        ],
+        [
+          '.....HHHHHH.....',
+          '....HHHHHHHH....',
+          '...HHHHHhHHHH...',
+          '...HHSSSSSSHH...',
+          '...HSkSSSSkSH...',
+          '...HSSSSSSSSH...',
+          '....SSSkkSyS....',
+          '.....rWWWWr.....',
+          '...RRyYyYyYRR...',
+          '..RRAaAAAAaARR..',
+          '..RSAAWWWWAASR..',
+          '..RSaAWOOWAaSR..',
+          '..RRAAAAAAAARR..',
+          '..bbbAAAAAAbbb..',
+          '...bbbb..bbbb...',
+          '...bbbb..bbbb...',
+          '...bbb....bbb...',
+          '..kkkk....kkkk..',
+        ],
+      ],
+      { H: '#2a2a1e', h: '#5a5a40', S: '#f2c79b', k: '#1a1424', y: '#ffd23f', r: '#1e2a50', W: '#ffffff', R: '#5a3a8a', Y: '#ffd23f', A: '#e8383f', a: '#ff9aa0', O: '#ff8a2a', b: '#2a2a3a' },
+      5,
+    ),
+    // 빌런 종합 선물 세트: 리본 · AI 안경 · 마스크 · 볼펜 · 과자 봉지 · 떠는 다리 (2프레임)
+    giftset: sprite(
+      [
+        [
+          '.......pp...pp......',
+          '......pqqp.pqqp.....',
+          '.......pqqKqqp......',
+          '.....HHHHHHHHHH.....',
+          '....HHHHHHhHHHHH....',
+          '....HSSSSSSSSSSH....',
+          '...GGGGGGGGGGGGGG...',
+          '...GcCcGGSSGGcCcGE..',
+          '...GcccGGSSGGcccG...',
+          '...GGGGGGSSGGGGGG...',
+          '....HSSWWWWWWSSH....',
+          '.....MmMMMMMMmM.....',
+          '.l.XXXXXXYYXXXXXX.y.',
+          '.PSXXXXXXYYXXXXXXSA.',
+          '.PSXXxXXXYYXXXxXXSA.',
+          '.PSYYYYYYYYYYYYYYSA.',
+          '.PSYYYYYYYYYYYYYYSA.',
+          '.t.XXXXXXYYXXXXXX.A.',
+          '...XXxXXXYYXXXxXX...',
+          '...XXXXXXYYXXXXXX...',
+          '....bbbb....bbbb....',
+          '....bbbb....bbbb....',
+          '...kkkk......kkkk...',
+        ],
+        [
+          '.......pp...pp......',
+          '......pqqp.pqqp.....',
+          '.......pqqKqqp......',
+          '.....HHHHHHHHHH.....',
+          '....HHHHHHhHHHHH....',
+          '....HSSSSSSSSSSH....',
+          '...GGGGGGGGGGGGGG...',
+          '...GcCcGGSSGGcCcGE..',
+          '...GcccGGSSGGcccG...',
+          '...GGGGGGSSGGGGGG...',
+          '....HSSWWWWWWSSH....',
+          '.....MmMMMMMMmM.....',
+          '...XXXXXXYYXXXXXX.y.',
+          '.lSXXXXXXYYXXXXXXSA.',
+          '.PSXXxXXXYYXXXxXXSA.',
+          '.PSYYYYYYYYYYYYYYSA.',
+          '.PSYYYYYYYYYYYYYYSA.',
+          '.P.XXXXXXYYXXXXXX.A.',
+          '.t.XXxXXXYYXXXxXX...',
+          '...XXXXXXYYXXXXXX...',
+          '....bbbb....bbbb....',
+          '...kkkk.....bbbb....',
+          '.............kkkk...',
+        ],
+      ],
+      { p: '#ff8ac0', P: '#3a6ad8', K: '#d83a7a', H: '#2a1e24', h: '#5a4450', S: '#f2c79b', G: '#2a2a38', c: '#3ad8ff', C: '#d8faff', E: '#ff2a3d', W: '#ffffff', M: '#f4f4f8', m: '#b8c0d0', X: '#8a3ad8', x: '#b07aff', Y: '#ffd23f', y: '#ffd23f', A: '#e8383f', t: '#c8c8d0', b: '#2a2a3a', k: '#1a1424', q: '#d84a9a', l: '#e8e8f0' },
+      5,
+    ),
     // 학생주임: 분필을 던지는 선생님
     witch: sprite(
       [
@@ -826,6 +1079,27 @@ const ICONS: Record<string, { rows: string[]; pal: Palette }> = {
     ],
     pal: { o: '#1a1424', K: '#40405e', h: '#8a8ab0', B: '#2a2a3c', Y: '#ffd23f' },
   },
+  // ---- 수능 빌런 전리품 · 스토리 모드 ----
+  // 5억원: 오만원권 다발
+  'trophy-money5': {
+    rows: ['.OOOOOOOOO.', 'OYYYYYYYYYO', 'OYyYWWWYyYO', 'OYYYWkWYYYO', 'OYyYWWWYyYO', 'OYYYYYYYYYO', '.ooooooooo.', '.OOOOOOOOO.'],
+    pal: { O: '#e8a020', o: '#b8700a', Y: '#ffd86a', y: '#e8b040', W: '#fffaf0', k: '#c83a3a' },
+  },
+  // 10억원: 금괴 더미
+  'trophy-money10': {
+    rows: ['....WWWYY....', '...YYYYYYYy..', '...yyyyyyyy..', '.WWWYYoWWWYY.', 'YYYYYYoYYYYYy', 'yyyyyyoyyyyyy'],
+    pal: { Y: '#ffd23f', W: '#fff8c0', y: '#d89a1a', o: '#9a6a10' },
+  },
+  // 해방 선언: 시험 종료 종
+  'liberation': {
+    rows: ['....Y.....', '...YYY....', '..YYWYY...', '..YWYYY...', '.YYYYYYY..', '.YYYYYYY..', 'YYYYYYYYY.', '....k.....', '...kkk....'],
+    pal: { Y: '#ffd23f', W: '#fff8c0', k: '#8a5a1a' },
+  },
+  // 스토리 모드: 수험표
+  'story': {
+    rows: ['BBBBBBBBBB', 'WWWWWWWWWW', 'WSSWkkkkkW', 'WSSWWWWWWW', 'WHHWkkkWWW', 'WWWWWWWWWW'],
+    pal: { B: '#3a6ad8', W: '#fffaf0', S: '#f2c79b', H: '#2a1e24', k: '#8a8a98' },
+  },
   'relic-berserk': relic('#ffd8b0', '#ff8a4a', '#9a3a10'),
   'relic-hourglass': relic('#d0f8ff', '#3ac8f0', '#16608a'),
   'relic-phoenix': relic('#ffd0c8', '#e8504a', '#8a1a1a'),
@@ -1011,12 +1285,18 @@ export function iconUrl(id: string): string {
   return url;
 }
 
+// 보스 그림: 0~2 시험 · 3~7 시크릿 · 8~13 수능 빌런
+export function bossSprite(tier: number): Sprite {
+  const s = sprites();
+  const all = [s.reaper, s.reaper2, s.reaper3, s.principal, s.coach, s.assess, s.omr, s.nsu, s.shaker, s.cougher, s.aiglass, s.clicker, s.rustler, s.giftset];
+  return all[tier] ?? s.reaper;
+}
+
 const bossPortraits = new Map<number, string>();
 export function bossPortrait(tier: number): string {
   let url = bossPortraits.get(tier);
   if (url) return url;
-  const s = sprites();
-  const spr = [s.reaper, s.reaper2, s.reaper3, s.principal, s.coach, s.assess, s.omr, s.nsu][tier];
+  const spr = bossSprite(tier);
   url = spr ? spr.frames[0].toDataURL() : '';
   bossPortraits.set(tier, url);
   return url;
