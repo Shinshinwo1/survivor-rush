@@ -82,8 +82,8 @@ export const BOSS_NAMES = [
   '다리떨기 빌런',
   '기침 빌런',
   'AI 안경 빌런',
-  '볼펜 딸깍 빌런',
-  '비닐 바스락 빌런',
+  '생성형 AI 빌런',
+  '세무냥이',
   '빌런 종합 선물 세트',
 ];
 const BOSS_SUBS = [
@@ -98,8 +98,8 @@ const BOSS_SUBS = [
   '책상이 쉬지 않고 흔들린다',
   '콜록… 콜록… 마스크는 턱에',
   '"정답 스캔 중… 99%"',
-  '딸깍 · 딸깍 · 딸깍 · 딸깍',
-  '시험 중에 과자 봉지를 뜯는다',
+  '"답안 생성 중… 잠시만 기다려 주세요"',
+  '"AI 안경은 안 썼다냥"',
   '모든 빌런의 짓을 혼자 다 한다',
 ];
 const ENRAGE_TEXT = [
@@ -114,8 +114,8 @@ const ENRAGE_TEXT = [
   '책상 지진 발생!',
   '기침 폭풍!',
   '부정행위 모드 ON!',
-  '딸깍 연타!',
-  '봉지 폭발!',
+  '과부하 모드!',
+  '들켰다냥!',
   '빌런 대방출!',
 ];
 const SECRET_TIERS = [3, 4, 5, 6, 7];
@@ -136,7 +136,7 @@ const VILLAIN_WARN: Record<number, string> = {
   8: '어디선가 책상이 덜덜덜 흔들린다…',
   9: '뒷자리에서 콜록… 콜록…',
   10: '누군가의 안경이 수상하게 빛난다',
-  11: '딸깍… 딸깍… 바스락…',
+  11: '찰칵… 띠링… 정답 수신 중…',
   13: '모든 소음이 한꺼번에 몰려온다',
 };
 
@@ -156,7 +156,7 @@ const EVENT_INFO: Record<EventKind, { text: string; sub: string; dur: number; co
 };
 const FIRST_SECRET = 605;
 
-type ShotLook = 'chalk' | 'paper' | 'bubble' | 'mark' | 'wave' | 'germ' | 'data' | 'ink' | 'crumb';
+type ShotLook = 'chalk' | 'paper' | 'bubble' | 'mark' | 'wave' | 'germ' | 'data' | 'token' | 'bill';
 
 interface Enemy {
   id: number;
@@ -196,12 +196,12 @@ interface Enemy {
   fury: number;
   desperate: boolean;
   // ---- 수능 빌런 ----
-  lives?: number; // 볼펜 딸깍 빌런: 쓰러져도 한 번 다시 눌린다
+  lives?: number; // 생성형 AI 빌런: 쓰러져도 한 번 재부팅된다
   revT?: number; // 다시 일어나는 중 (맞지 않는다)
   partner?: Enemy; // 듀오 짝꿍
   rage?: boolean; // 짝꿍이 쓰러져 강해졌다
   phantom?: boolean; // 피날레의 빌런 총집합 (공격하지도 맞지도 않는다)
-  combo?: number; // 종합 선물 세트: 다음에 쓸 기술
+  combo?: number; // 종합 선물 세트: 다음에 쓸 기술 · 세무냥이: 찰칵과 가산세 차례
 }
 
 // 기침 빌런의 기침 구름: 잠깐 피어오른 뒤 안에 있으면 계속 아프다
@@ -1990,44 +1990,63 @@ export class Game {
     sfx.bossShot();
   }
 
-  // 볼펜 딸깍: 잉크 폭탄
-  private villainInk(e: Enemy, n: number) {
+  // 생성형 AI: 그럴듯한 오답이 학생 주변에 쏟아진다 (환각 폭탄)
+  private villainHallucinate(e: Enemy, n: number) {
     const p = this.player;
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2;
       const r = i === 0 ? 0 : 60 + Math.random() * 120;
-      this.warnCircle(p.x + p.dirX * 40 + Math.cos(a) * r, p.y + p.dirY * 40 + Math.sin(a) * r, 56, 1.0 + i * 0.08, this.bossDmg(14), '#3a6ad8');
+      this.warnCircle(p.x + p.dirX * 40 + Math.cos(a) * r, p.y + p.dirY * 40 + Math.sin(a) * r, 56, 1.0 + i * 0.08, this.bossDmg(14), '#3ad8ff');
     }
-    this.say(e, '잉크 폭탄!');
+    this.say(e, '환각 폭탄!');
     sfx.warn();
   }
 
-  // 볼펜 딸깍: 잉크 연사 한 발
-  private villainInkShot(e: Enemy, dmg: number) {
+  // 생성형 AI: 답안 말풍선 한 발 (한 글자씩 생성하듯 좌우로 흔들리며 나온다)
+  private villainToken(e: Enemy, dmg: number) {
     const p = this.player;
-    const a = Math.atan2(p.y - e.y, p.x - e.x) + (Math.random() - 0.5) * 0.25;
-    this.shot(e.x, e.y - 10, a, 300, this.bossDmg(dmg), 'ink', 6, 3.5);
+    const a = Math.atan2(p.y - e.y, p.x - e.x) + Math.sin(e.burst * 1.3) * 0.18 + (Math.random() - 0.5) * 0.1;
+    this.shot(e.x, e.y - 10, a, 300, this.bossDmg(dmg), 'token', 6, 3.5);
     sfx.click();
   }
 
-  // 비닐 바스락: 과자 봉지 투하
-  private villainBags(e: Enemy, n: number) {
+  // 세무냥이: 가산세 폭탄
+  private villainTax(e: Enemy, n: number) {
     const p = this.player;
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2;
       const r = i === 0 ? 0 : 70 + Math.random() * 140;
-      this.warnCircle(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r, 62, 1.2 + i * 0.06, this.bossDmg(15), '#ff8a2a');
+      this.warnCircle(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r, 62, 1.2 + i * 0.06, this.bossDmg(15), '#ff5a3a');
     }
-    this.say(e, '봉지 폭탄!');
+    this.say(e, '가산세 폭탄이다냥!');
     sfx.warn();
   }
 
-  // 비닐 바스락: 부스럭 음파 고리 + 과자 부스러기
-  private villainRustle(e: Enemy, n: number) {
+  // 세무냥이: 냐옹 음파 고리 + 세금 고지서 부채꼴
+  private villainMeow(e: Enemy, n: number) {
     this.ring(e.x, e.y, n, Math.random(), 175, this.bossDmg(9), 'wave');
-    this.fan(e, 5, 0.8, 230, this.bossDmg(9), 'crumb');
-    this.say(e, '부스럭부스럭…');
-    sfx.whistle();
+    this.fan(e, 5, 0.8, 230, this.bossDmg(9), 'bill');
+    this.say(e, '고지서 발송이다냥~');
+    sfx.meow();
+  }
+
+  // 세무냥이: 초소형 카메라로 찰칵, 짝꿍 AI가 켜져 있으면 곧바로 답안을 보내 준다
+  private villainSnap(e: Enemy) {
+    const p = this.player;
+    const n = e.enraged ? 3 : 1;
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = i === 0 ? 0 : 90 + Math.random() * 60;
+      this.warnCircle(p.x + p.dirX * 30 + Math.cos(a) * r, p.y + p.dirY * 30 + Math.sin(a) * r, i === 0 ? 92 : 60, 1.1 + i * 0.1, this.bossDmg(16), '#fff2a8');
+    }
+    this.say(e, '찰칵! 찍었다냥!');
+    sfx.shutter();
+    const ai = e.partner;
+    if (ai && !ai.dead && ai.tier === 11 && !(ai.revT && ai.revT > 0) && ai.burst <= 0) {
+      ai.burst = 4;
+      ai.shoot = 0.5;
+      this.say(ai, '정답 전송!');
+    }
   }
 
   // 종합 선물 세트: 빌런 다섯의 대표 기술
@@ -2040,13 +2059,13 @@ export class Game {
     else if (i === 3) {
       e.burst = 7;
       e.shoot = 0;
-      this.villainInk(e, 3);
-    } else if (i === 4) this.villainBags(e, 5);
-    else this.villainRustle(e, 18);
+      this.villainHallucinate(e, 3);
+    } else if (i === 4) this.villainTax(e, 5);
+    else this.villainMeow(e, 18);
   }
 
-  // 볼펜 딸깍 빌런: 쓰러져도 한 번은 '딸깍' 다시 눌려 일어난다
-  private clickRevive(e: Enemy) {
+  // 생성형 AI 빌런: 쓰러져도 한 번은 재부팅해서 다시 켜진다
+  private aiReboot(e: Enemy) {
     e.lives = (e.lives ?? 1) - 1;
     e.hp = e.maxHp * 0.6;
     e.revT = 1.6;
@@ -2055,14 +2074,14 @@ export class Game {
     e.burst = 0;
     e.windup = 0;
     e.dash = 0;
-    this.announce({ text: '딸깍! 다시 눌렸다', sub: '볼펜 딸깍 빌런이 다시 일어난다 · 체력 60%', life: 2.4, color: '#5a8aff' }, true);
-    this.say(e, '딸깍!');
+    this.announce({ text: '시스템 재부팅…', sub: '생성형 AI가 다시 켜진다 · 체력 60%', life: 2.4, color: '#3ad8ff' }, true);
+    this.say(e, '재부팅 중…');
     this.flash = Math.max(this.flash, 0.5);
     this.shake = Math.max(this.shake, 12);
     for (let i = 0; i < 24 && this.particles.length < 820; i++) {
       const a = Math.random() * Math.PI * 2;
       const sp = 80 + Math.random() * 220;
-      this.particles.push({ x: e.x, y: e.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.6, max: 0.6, color: i % 2 ? '#3a6ad8' : '#9ac0ff', size: 4, grav: 0, glow: true });
+      this.particles.push({ x: e.x, y: e.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.6, max: 0.6, color: i % 2 ? '#3ad8ff' : '#d8faff', size: 4, grav: 0, glow: true });
     }
     sfx.click();
     sfx.boss();
@@ -2075,7 +2094,7 @@ export class Game {
     o.dmg *= 1.3;
     o.r *= 1.12;
     o.flash = 0.3;
-    this.say(o, '짝꿍의 복수다!');
+    this.say(o, o.tier === 11 ? '사용자 연결 끊김… 폭주 모드' : o.tier === 12 ? '혼자서도 찍을 수 있다냥!' : '짝꿍의 복수다!');
     sfx.boss();
   }
 
@@ -2172,7 +2191,7 @@ export class Game {
     if (boss && boss.partner) {
       const pair = [boss, boss.partner];
       bossFrac = pair.reduce((a, x) => a + (x.dead ? 0 : Math.max(0, x.hp)), 0) / pair.reduce((a, x) => a + x.maxHp, 0);
-      bossName = '딸깍 · 바스락 듀오';
+      bossName = '세무냥이 · AI 듀오';
     }
     this.onHud({
       bossName,
@@ -2599,12 +2618,12 @@ export class Game {
   private bossSkill(e: Enemy, dt: number, ux: number, uy: number): [number, number, number] | null {
     const p = this.player;
     if (e.revT && e.revT > 0) {
-      // 볼펜 딸깍 빌런이 다시 일어나는 중: 멈춰서 깜빡인다
+      // 생성형 AI 빌런이 재부팅하는 중: 멈춰서 깜빡인다
       e.revT -= dt;
       if (Math.floor(e.revT * 12) % 2 === 0) e.flash = 0.05;
       if (e.revT <= 0) {
-        this.ring(e.x, e.y, 20, Math.random(), 190, this.bossDmg(9), 'ink');
-        this.say(e, '딸깍딸깍!');
+        this.ring(e.x, e.y, 20, Math.random(), 190, this.bossDmg(9), 'token');
+        this.say(e, '재부팅 완료!');
       }
       return [ux, uy, 0];
     }
@@ -2834,31 +2853,35 @@ export class Game {
           this.say(e, '정답 전송!');
         }
         break;
-      case 11: // 볼펜 딸깍 빌런: 잉크 연사, 잉크 폭탄, 돌진 (한 번 다시 일어난다)
+      case 11: // 생성형 AI 빌런: 답안 말풍선 연사, 환각 폭탄, 돌진 (한 번 재부팅된다)
         if (e.burst > 0) {
           if (ready('shoot', 0.12)) {
             e.burst--;
-            this.villainInkShot(e, 8);
+            this.villainToken(e, 8);
           }
           return [ux, uy, 0.45];
         }
         if (ready('skill', 3.2)) {
           e.burst = e.enraged ? 9 : 6;
           e.shoot = 0;
-          this.say(e, '딸깍딸깍딸깍!');
+          this.say(e, '답안 생성 중…');
         }
-        if (ready('skill2', 6)) this.villainInk(e, e.enraged ? 5 : 4);
+        if (ready('skill2', 6)) this.villainHallucinate(e, e.enraged ? 5 : 4);
         if (ready('skill3', 7.5)) {
           this.startDash(e, 0.5);
           return [ux, uy, 0];
         }
         break;
-      case 12: // 비닐 바스락 빌런: 부스럭 음파 + 과자 부스러기, 과자 봉지 투하, 부스러기 소환
-        if (ready('skill', 3)) this.villainRustle(e, e.enraged ? 22 : 16);
-        if (ready('skill2', 6.5)) this.villainBags(e, e.enraged ? 6 : 5);
+      case 12: // 세무냥이: 냐옹 음파 + 고지서, 찰칵(카메라 플래시)과 가산세 폭탄을 번갈아, 납부 독촉 잔소리 소환
+        if (ready('skill', 3)) this.villainMeow(e, e.enraged ? 22 : 16);
+        if (ready('skill2', 6.5)) {
+          e.combo = (e.combo ?? 0) + 1;
+          if (e.combo % 2) this.villainSnap(e);
+          else this.villainTax(e, e.enraged ? 6 : 5);
+        }
         if (ready('skill3', 9)) {
           this.summonRing('slimeling', 8, 60, e.x, e.y);
-          this.say(e, '과자 부스러기 공격!');
+          this.say(e, '납부 독촉이다냥!');
         }
         break;
       case 13: {
@@ -2867,7 +2890,7 @@ export class Game {
         if (e.burst > 0) {
           if (ready('shoot', 0.12)) {
             e.burst--;
-            this.villainInkShot(e, 9);
+            this.villainToken(e, 9);
           }
           return [ux, uy, 0.5];
         }
@@ -3036,7 +3059,7 @@ export class Game {
 
   private killEnemy(e: Enemy) {
     if (e.lives && e.lives > 0) {
-      this.clickRevive(e);
+      this.aiReboot(e);
       return;
     }
     e.dead = true;
@@ -3102,7 +3125,7 @@ export class Game {
       const partner = e.partner && !e.partner.dead ? e.partner : null;
       // 스토리 5교시의 종합 선물 세트는 피날레로 이어진다 (보상은 피날레에서)
       const finale = !!this.story && this.story.phase === 'boss' && e.tier === 13;
-      // 전리품: 시크릿 보스는 자기 것, AI 안경은 5억원, 딸깍바스락 듀오는 10억원
+      // 전리품: 시크릿 보스는 자기 것, AI 안경은 5억원, 세무냥이 · AI 듀오는 10억원
       const loot = villain ? (e.tier === 10 ? 10 : e.tier === 11 || e.tier === 12 ? 11 : -1) : e.tier;
       const trophy = !partner && loot >= 0 ? trophyForBoss(loot) : undefined;
       if (!partner && !finale) this.pickups.push(this.mkPickup(e.x, e.y, 'chest', 3));
@@ -5437,10 +5460,10 @@ export class Game {
                 ? 'rgba(140,230,110,0.55)'
                 : s.look === 'data'
                   ? 'rgba(60,220,255,0.6)'
-                  : s.look === 'ink'
-                    ? 'rgba(80,130,255,0.6)'
-                    : s.look === 'crumb'
-                      ? 'rgba(255,180,70,0.55)'
+                  : s.look === 'token'
+                    ? 'rgba(120,225,255,0.6)'
+                    : s.look === 'bill'
+                      ? 'rgba(255,120,90,0.5)'
                       : 'rgba(255,255,235,0.55)',
       );
       ctx.globalCompositeOperation = 'lighter';
@@ -5509,39 +5532,32 @@ export class Game {
         ctx.fillRect(-6, -6, 12, 12);
         ctx.fillStyle = '#d8faff';
         ctx.fillRect(-2, -2, 4, 4);
-      } else if (s.look === 'ink') {
-        // 볼펜 잉크 방울
-        ctx.rotate(Math.atan2(s.vy, s.vx));
+      } else if (s.look === 'token') {
+        // 생성형 AI의 답안 말풍선
+        ctx.rotate(Math.sin(s.life * 8) * 0.15);
         ctx.fillStyle = '#1a1424';
-        ctx.beginPath();
-        ctx.ellipse(0, 0, s.r + 4, s.r + 1.5, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#2a5ad8';
-        ctx.beginPath();
-        ctx.ellipse(0, 0, s.r + 2.5, s.r, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#9ac0ff';
-        ctx.fillRect(1, -s.r * 0.5, 3, 2);
-      } else if (s.look === 'crumb') {
-        // 과자 부스러기
-        ctx.rotate(s.life * 9);
+        ctx.fillRect(-9, -7, 18, 12);
+        ctx.fillRect(-5, 4, 5, 5);
+        ctx.fillStyle = '#e8fbff';
+        ctx.fillRect(-8, -6, 16, 10);
+        ctx.fillRect(-4, 4, 3, 3);
+        ctx.fillStyle = '#1a9ad8';
+        ctx.fillRect(-6, -2, 3, 3);
+        ctx.fillRect(-1, -2, 3, 3);
+        ctx.fillRect(4, -2, 3, 3);
+      } else if (s.look === 'bill') {
+        // 세금 고지서
+        ctx.rotate(s.life * 5);
         ctx.fillStyle = '#1a1424';
-        ctx.beginPath();
-        ctx.moveTo(0, -9);
-        ctx.lineTo(8, 6);
-        ctx.lineTo(-8, 6);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = '#ffb84a';
-        ctx.beginPath();
-        ctx.moveTo(0, -6.5);
-        ctx.lineTo(5.8, 4.6);
-        ctx.lineTo(-5.8, 4.6);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = '#d8742a';
-        ctx.fillRect(-2, 0, 2, 2);
-        ctx.fillRect(1, -3, 2, 2);
+        ctx.fillRect(-7, -8, 14, 16);
+        ctx.fillStyle = '#fbf6ea';
+        ctx.fillRect(-6, -7, 12, 14);
+        ctx.fillStyle = '#e8383f';
+        ctx.fillRect(-6, -7, 12, 3);
+        ctx.fillRect(1, 3, 3, 3);
+        ctx.fillStyle = '#9a9080';
+        ctx.fillRect(-4, -2, 8, 1);
+        ctx.fillRect(-4, 1, 4, 1);
       } else if (s.look === 'paper') {
         // 시험지
         ctx.rotate(s.life * 6);
@@ -7297,7 +7313,7 @@ export class Game {
     ctx.fillRect(0, y0 + bandH - 4, this.w, 4);
     ctx.globalAlpha = 1;
     // 듀오는 둘을 나란히
-    const sprs = bi.duo ? [bossSprite(bi.tier), bossSprite(bi.tier + 1)] : [bossSprite(bi.tier)];
+    const sprs = bi.duo ? [bossSprite(bi.tier + 1), bossSprite(bi.tier)] : [bossSprite(bi.tier)];
     const k = Math.min(1, (bandH - 8) / Math.max(...sprs.map((sp) => sp.h)));
     const gap = 6;
     const sprW = sprs.reduce((a, sp) => a + sp.w * k, 0) + gap * (sprs.length - 1);
@@ -7313,7 +7329,7 @@ export class Game {
     const tx = cx + sprW / 2 + 14;
     const maxW = this.w - tx - 12;
     const label = villain ? (bi.tier === 13 ? 'FINAL VILLAIN' : bi.duo ? 'SUNEUNG VILLAIN DUO' : 'SUNEUNG VILLAIN') : secret ? 'SECRET BOSS' : bi.tier === 2 ? 'FINAL EXAM' : 'EXAM BOSS';
-    const name = bi.duo ? '딸깍 · 바스락 듀오' : BOSS_NAMES[bi.tier];
+    const name = bi.duo ? '세무냥이 · AI 듀오' : BOSS_NAMES[bi.tier];
     const sub = bi.duo ? '둘 중 하나가 쓰러지면 남은 쪽이 강해진다' : BOSS_SUBS[bi.tier];
     this.fitFont(label, Math.round(12 * u), 9, maxW);
     ctx.fillStyle = villain ? '#9ad0ff' : secret ? '#d8b0ff' : '#ff9aa0';
