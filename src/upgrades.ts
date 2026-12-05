@@ -797,7 +797,8 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'mid', name: '첫 시험 통과', desc: '중간고사를 격파한다', reward: 100, check: (r) => r.bosses.includes(0) },
   { id: 'final', name: '기말 끝!', desc: '기말고사를 격파한다', reward: 150, check: (r) => r.bosses.includes(1) },
   { id: 'csat', name: '수능 만점', desc: '수능을 격파한다', reward: 250, check: (r) => r.bosses.includes(2) },
-  { id: 'vacation', name: '방학 맞이', desc: '10분을 버텨 방학을 맞이한다', reward: 300, check: (r) => r.mode === 'normal' && r.victory },
+  // 10분을 넘기면 보충수업에서 쓰러져도 달성 (예전에는 보충수업 중에 직접 하교해야만 달성됐다)
+  { id: 'vacation', name: '보충수업 입성', desc: '10분을 버텨 보충수업에 들어간다', reward: 300, check: (r) => r.mode === 'normal' && r.time >= 600 },
   { id: 'overtime5', name: '보충수업 개근', desc: '15분까지 버틴다', reward: 400, check: (r) => r.mode === 'normal' && r.time >= 900 },
   { id: 'overtime10', name: '전설의 N수생', desc: '20분까지 버틴다', reward: 800, check: (r) => r.mode === 'normal' && r.time >= 1200 },
   { id: 'kills', name: '문제 은행 털기', desc: '한 판에 1,000개를 격파한다', reward: 150, check: (r) => r.kills >= 1000 },
